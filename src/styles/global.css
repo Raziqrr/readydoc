@@ -1,4 +1,7 @@
 @import "tailwindcss";
+@import "@fontsource/outfit/500.css";
+@import "@fontsource/outfit/600.css";
+@import "@fontsource/outfit/700.css";
 @import "@fontsource/plus-jakarta-sans/400.css";
 @import "@fontsource/plus-jakarta-sans/500.css";
 @import "@fontsource/plus-jakarta-sans/600.css";
@@ -10,14 +13,13 @@
 @layer base {
   :root {
     color-scheme: light;
-    --surface-paper: #f6f4ef;
-    --surface-desk: #edeae2;
+    --surface-sky: #eef5ff;
     --surface-card: #ffffff;
-    --ink-primary: #18181b;
-    --ink-secondary: #57534e;
-    --border-subtle: #e5e0d5;
-    --accent-primary: #1d4ed8;
-    --accent-trust: #15803d;
+    --ink-primary: #0f172a;
+    --ink-secondary: #475569;
+    --border-sky: #cbe0fc;
+    --accent-sky: #55abff;
+    --accent-azure: #1d76e8;
     --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
   }
 
@@ -28,13 +30,14 @@
   }
 
   html {
-    background-color: var(--surface-paper);
+    background-color: var(--surface-sky);
     color: var(--ink-primary);
     font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     scroll-behavior: smooth;
   }
 
-  h1, h2, h3 {
+  h1, h2, h3, .font-display {
+    font-family: "Outfit", "Plus Jakarta Sans", sans-serif;
     text-wrap: balance;
     scroll-margin-top: 5rem;
   }
@@ -49,7 +52,7 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--accent-primary);
+    outline: 2px solid var(--accent-azure);
     outline-offset: 2px;
   }
 
@@ -72,21 +75,27 @@
   font-variant-numeric: tabular-nums;
 }
 
+.pop-card {
+  border: 1.5px solid #cfe2fb;
+  background-color: #ffffff;
+  box-shadow: 0 3px 0 #d7e7fd;
+}
+
+.pop-pill-btn {
+  border: 1.5px solid #0f172a;
+  box-shadow: 0 2px 0 #0f172a;
+  transition: transform 120ms var(--ease-out-expo), box-shadow 120ms var(--ease-out-expo), background-color 140ms ease;
+}
+
+.pop-pill-btn:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 0 0 #0f172a;
+}
+
 @keyframes rdFadeUp {
   from {
     opacity: 0;
     transform: translateY(8px);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-@keyframes rdBannerIn {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
   }
   to {
     opacity: 1;
@@ -107,10 +116,6 @@
 
 .rd-enter {
   animation: rdFadeUp 220ms var(--ease-out-expo) both;
-}
-
-.rd-banner-in {
-  animation: rdBannerIn 160ms var(--ease-out-expo) both;
 }
 
 .rd-receipt-in {

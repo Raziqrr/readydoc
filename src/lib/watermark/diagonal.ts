@@ -20,10 +20,12 @@ export const diagonalRenderer: WatermarkLayerRenderer = {
     const startY = -((lines.length - 1) * lineStep) / 2;
     const maxTextWidth = Math.hypot(bounds.width, bounds.height) * 0.88;
 
+    const weightNum =
+      layer.fontWeight === 'normal' ? '500' : layer.fontWeight === 'heavy' ? '900' : '800';
     lines.forEach((line, index) => {
       const isMain = index === 0;
       const size = isMain ? fontPx : Math.max(10, Math.round(fontPx * 0.65));
-      ctx.font = `${isMain ? '800' : '600'} ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+      ctx.font = `${isMain ? weightNum : '600'} ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
       ctx.fillText(line, 0, startY + index * lineStep, maxTextWidth);
     });
 

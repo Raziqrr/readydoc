@@ -18,7 +18,7 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#18181b" />
+    <meta name="theme-color" content="#55abff" />
     <meta name="description" content={description} />
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
@@ -28,33 +28,27 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
       )
     }
   </head>
-  <body class="min-h-screen bg-[#f6f4ef] text-zinc-900 antialiased">
+  <body class="min-h-screen bg-[#eef5ff] text-slate-900 antialiased">
     <a
       href="#main-content"
-      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-lg focus:bg-zinc-900 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
+      class="sr-only focus:not-sr-only focus:fixed focus:top-3 focus:left-3 focus:z-50 focus:rounded-xl focus:bg-slate-900 focus:px-4 focus:py-2 focus:text-sm focus:font-semibold focus:text-white"
     >
-      Skip to main content
+      Skip to content
     </a>
 
-    <header class="border-b border-[#e5e0d5] bg-[#f6f4ef]/95 backdrop-blur-xs">
+    <header class="border-b border-[#cfe2fb] bg-white/85 backdrop-blur-xs">
       <div class="mx-auto flex h-14 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6">
-        <div class="flex min-w-0 items-center gap-3">
-          <a href="/" class="flex shrink-0 items-center gap-2 text-zinc-900 no-underline">
-            <img src="/favicon.svg" alt="" width="24" height="24" class="h-6 w-6 rounded-md" />
-            <span translate="no" class="text-base font-bold tracking-tight">ReadyDoc</span>
-          </a>
-          <span class="hidden items-center gap-1.5 text-xs text-stone-600 sm:inline-flex">
-            <span class="h-1.5 w-1.5 rounded-full bg-emerald-600" aria-hidden="true"></span>
-            Runs locally in your browser
-          </span>
-        </div>
+        <a href="/" class="flex shrink-0 items-center gap-2.5 text-slate-950 no-underline">
+          <img src="/favicon.svg" alt="" width="26" height="26" class="h-6.5 w-6.5 rounded-lg" />
+          <span translate="no" class="font-display text-lg font-bold tracking-tight">ReadyDoc</span>
+        </a>
 
-        <nav aria-label="Primary" class="flex shrink-0 items-center gap-4 text-xs font-medium text-stone-600 sm:text-sm">
-          <a href="/guides/watermark-id-safely" class="transition-colors hover:text-zinc-950">
+        <nav aria-label="Primary" class="flex shrink-0 items-center gap-5 text-xs font-semibold text-slate-600 sm:text-sm">
+          <a href="/guides/watermark-id-safely" class="transition-colors hover:text-[#1d76e8]">
             Guides
           </a>
-          <a href="/privacy" class="transition-colors hover:text-zinc-950">Privacy</a>
-          <a href="/about" class="transition-colors hover:text-zinc-950">About</a>
+          <a href="/privacy" class="transition-colors hover:text-[#1d76e8]">Privacy</a>
+          <a href="/about" class="transition-colors hover:text-[#1d76e8]">About</a>
         </nav>
       </div>
     </header>
@@ -63,16 +57,14 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
       <slot />
     </main>
 
-    <footer class="mt-12 border-t border-[#e5e0d5] bg-[#f6f4ef] py-6 text-xs text-stone-600">
+    <footer class="mt-12 border-t border-[#cfe2fb] bg-white py-6 text-xs text-slate-600">
       <div class="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6">
-        <p>
-          <strong translate="no" class="text-zinc-900">ReadyDoc</strong> — Files stay in your browser. Nothing is uploaded.
-        </p>
-        <div class="flex flex-wrap gap-4">
-          <a href="/privacy" class="hover:text-zinc-950">Privacy Policy</a>
-          <a href="/terms" class="hover:text-zinc-950">Terms of Use</a>
-          <a href="/about" class="hover:text-zinc-950">About</a>
-          <a href="/guides/watermark-id-safely" class="hover:text-zinc-950">Guides</a>
+        <p class="font-semibold text-slate-900" translate="no">ReadyDoc</p>
+        <div class="flex flex-wrap gap-5 font-medium">
+          <a href="/privacy" class="hover:text-[#1d76e8]">Privacy Policy</a>
+          <a href="/terms" class="hover:text-[#1d76e8]">Terms of Use</a>
+          <a href="/about" class="hover:text-[#1d76e8]">About</a>
+          <a href="/guides/watermark-id-safely" class="hover:text-[#1d76e8]">Guides</a>
         </div>
       </div>
     </footer>

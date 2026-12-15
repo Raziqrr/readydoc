@@ -5,7 +5,7 @@ import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
 
 export default defineConfig({
   output: 'static',
-  site: 'https://readydoc.app',
+  site: 'https://readydoc.dev',
   integrations: [
     react(),
     AstroPWA({

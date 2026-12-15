@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { purgeCanvas, runWithMemoryStepDown } from '../src/lib/canvasLifecycle';
-import { renderPageToCanvas } from '../src/lib/compositor';
+import { doesLayerApplyToPage, renderPageToCanvas } from '../src/lib/compositor';
 import { WATERMARK_PRESETS } from '../src/lib/presets';
 import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage } from '../src/lib/types';
 
@@ -99,5 +99,29 @@ describe('Streaming memory lifecycle & modular SOLID compositor', () => {
     expect(drawCalls.some((c) => c.op === 'fillRect')).toBe(true);
     expect(drawCalls.some((c) => c.op === 'fillText' && c.args[0] === '<script>alert(1)</script>')).toBe(true);
     expect(drawCalls.some((c) => c.op === 'stroke')).toBe(true);
+  });
+
+  it('respects per-layer pageScope targeting specific pages only', () => {
+    const p1: DocumentPage = {
+      id: 'page-1',
+      sourceName: 'p1.png',
+      sourceType: 'image',
+      sourceBlob: new Blob(['1']),
+      width: 800,
+      height: 600,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: true,
+    };
+    const p2: DocumentPage = { ...p1, id: 'page-2', sourceName: 'p2.png' };
+
+    const allLayer = WATERMARK_PRESETS[0].buildLayers('16 Dec 2026')[0];
+    expect(doesLayerApplyToPage(allLayer, p1)).toBe(true);
+    expect(doesLayerApplyToPage(allLayer, p2)).toBe(true);
+
+    const selectiveLayer = { ...allLayer, pageScope: 'selected' as const, pageIds: ['page-2'] };
+    expect(doesLayerApplyToPage(selectiveLayer, p1)).toBe(false);
+    expect(doesLayerApplyToPage(selectiveLayer, p2)).toBe(true);
   });
 });

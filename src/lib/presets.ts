@@ -1,4 +1,113 @@
-import type { CompressionTarget, WatermarkLayer } from './types';
+import type { CompressionTarget, WatermarkLayer, WatermarkStyle } from './types';
+
+export interface WatermarkTypeOption {
+  style: WatermarkStyle;
+  label: string;
+  hint: string;
+}
+
+export const WATERMARK_TYPES: WatermarkTypeOption[] = [
+  { style: 'palang', label: 'Cross-line', hint: 'Parallel rails' },
+  { style: 'tiled', label: 'Tiled grid', hint: 'Repeat across page' },
+  { style: 'diagonal', label: 'Diagonal banner', hint: 'Single center slash' },
+  { style: 'stamp', label: 'Corner seal', hint: 'Boxed stamp' },
+];
+
+export function buildLayerForStyle(style: WatermarkStyle, dateText: string): WatermarkLayer {
+  if (style === 'tiled') {
+    return {
+      id: createLayerId('tiled'),
+      name: 'Tiled grid',
+      enabled: true,
+      style: 'tiled',
+      text: 'FOR VERIFICATION ONLY',
+      recipient: '',
+      dateText,
+      includeDate: true,
+      fontSize: 18,
+      color: '#0f172a',
+      opacity: 0.18,
+      angle: -32,
+      spacing: 2.2,
+      lineWidth: 2,
+      bandGap: 60,
+      palangSpan: 'corner',
+      fontWeight: 'bold',
+      pageScope: 'all',
+      pageIds: [],
+    };
+  }
+  if (style === 'diagonal') {
+    return {
+      id: createLayerId('diag'),
+      name: 'Diagonal banner',
+      enabled: true,
+      style: 'diagonal',
+      text: 'CONFIDENTIAL COPY',
+      recipient: '',
+      dateText,
+      includeDate: true,
+      fontSize: 30,
+      color: '#2b84f6',
+      opacity: 0.34,
+      angle: -35,
+      spacing: 2.2,
+      lineWidth: 3,
+      bandGap: 70,
+      palangSpan: 'full',
+      fontWeight: 'heavy',
+      pageScope: 'all',
+      pageIds: [],
+    };
+  }
+  if (style === 'stamp') {
+    return {
+      id: createLayerId('stamp'),
+      name: 'Corner seal',
+      enabled: true,
+      style: 'stamp',
+      text: 'DO NOT REDISTRIBUTE',
+      recipient: '',
+      dateText,
+      includeDate: true,
+      fontSize: 16,
+      color: '#0f172a',
+      opacity: 0.72,
+      angle: 0,
+      spacing: 2.0,
+      lineWidth: 2,
+      bandGap: 48,
+      palangSpan: 'corner',
+      cornerAnchor: 'br',
+      showRails: true,
+      pageScope: 'all',
+      pageIds: [],
+    };
+  }
+  return {
+    id: createLayerId('cross'),
+    name: 'Cross-line',
+    enabled: true,
+    style: 'palang',
+    text: 'FOR VERIFICATION ONLY',
+    recipient: '',
+    dateText,
+    includeDate: true,
+    fontSize: 22,
+    color: '#b91c1c',
+    opacity: 0.56,
+    angle: -38,
+    spacing: 2.0,
+    lineWidth: 3,
+    bandGap: 58,
+    palangSpan: 'corner',
+    cornerAnchor: 'tl',
+    fontWeight: 'bold',
+    showRails: true,
+    pageScope: 'all',
+    pageIds: [],
+  };
+}
 
 export function formatDefaultDate(date: Date = new Date()): string {
   return new Intl.DateTimeFormat('en-GB', {

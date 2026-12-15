@@ -15,6 +15,8 @@ import { decodePageSourceToCanvas } from '../lib/ingest';
 
 export type StageToolMode = 'preview' | 'redact' | 'crop';
 
+type DragHandle = 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
+
 interface StageCanvasProps {
   page: DocumentPage;
   layers: WatermarkLayer[];
@@ -32,6 +34,101 @@ interface StageCanvasProps {
 }
 
 const PREVIEW_MAX_EDGE = 1100;
+const MIN_BOX_SIZE = 0.02;
+
+const HANDLE_POINTS: Array<{
+  handle: Exclude<DragHandle, 'move'>;
+  xFrac: number;
+  yFrac: number;
+  cursor: string;
+}> = [
+  { handle: 'nw', xFrac: 0, yFrac: 0, cursor: 'nwse-resize' },
+  { handle: 'n', xFrac: 0.5, yFrac: 0, cursor: 'ns-resize' },
+  { handle: 'ne', xFrac: 1, yFrac: 0, cursor: 'nesw-resize' },
+  { handle: 'e', xFrac: 1, yFrac: 0.5, cursor: 'ew-resize' },
+  { handle: 'se', xFrac: 1, yFrac: 1, cursor: 'nwse-resize' },
+  { handle: 's', xFrac: 0.5, yFrac: 1, cursor: 'ns-resize' },
+  { handle: 'sw', xFrac: 0, yFrac: 1, cursor: 'nesw-resize' },
+  { handle: 'w', xFrac: 0, yFrac: 0.5, cursor: 'ew-resize' },
+];
+
+function hitTestBoxHandle(
+  rect: NormalizedRect,
+  nx: number,
+  ny: number,
+  surfaceW: number,
+  surfaceH: number
+): DragHandle | null {
+  const tolX = Math.max(0.018, 12 / Math.max(1, surfaceW));
+  const tolY = Math.max(0.018, 12 / Math.max(1, surfaceH));
+
+  for (const hp of HANDLE_POINTS) {
+    const hx = rect.x + rect.width * hp.xFrac;
+    const hy = rect.y + rect.height * hp.yFrac;
+    if (Math.abs(nx - hx) <= tolX && Math.abs(ny - hy) <= tolY) {
+      return hp.handle;
+    }
+  }
+
+  if (
+    nx >= rect.x &&
+    nx <= rect.x + rect.width &&
+    ny >= rect.y &&
+    ny <= rect.y + rect.height
+  ) {
+    return 'move';
+  }
+  return null;
+}
+
+function resizeRectWithHandle(
+  initial: NormalizedRect,
+  handle: DragHandle,
+  dx: number,
+  dy: number
+): NormalizedRect {
+  if (handle === 'move') {
+    return {
+      x: clamp01(Math.min(1 - initial.width, initial.x + dx)),
+      y: clamp01(Math.min(1 - initial.height, initial.y + dy)),
+      width: initial.width,
+      height: initial.height,
+    };
+  }
+
+  let left = initial.x;
+  let right = initial.x + initial.width;
+  let top = initial.y;
+  let bottom = initial.y + initial.height;
+
+  if (handle.includes('w')) {
+    left = Math.max(0, Math.min(right - MIN_BOX_SIZE, initial.x + dx));
+  }
+  if (handle.includes('e')) {
+    right = Math.min(1, Math.max(left + MIN_BOX_SIZE, initial.x + initial.width + dx));
+  }
+  if (handle.includes('n')) {
+    top = Math.max(0, Math.min(bottom - MIN_BOX_SIZE, initial.y + dy));
+  }
+  if (handle.includes('s')) {
+    bottom = Math.min(1, Math.max(top + MIN_BOX_SIZE, initial.y + initial.height + dy));
+  }
+
+  return {
+    x: left,
+    y: top,
+    width: right - left,
+    height: bottom - top,
+  };
+}
+
+function getCursorForHandle(handle: DragHandle | null, toolMode: StageToolMode, isDragging: boolean): string {
+  if (toolMode === 'preview') return 'default';
+  if (!handle) return 'crosshair';
+  if (handle === 'move') return isDragging ? 'grabbing' : 'grab';
+  const match = HANDLE_POINTS.find((h) => h.handle === handle);
+  return match?.cursor ?? 'crosshair';
+}
 
 export function StageCanvas({
   page,
@@ -55,27 +152,32 @@ export function StageCanvas({
   const [zoom, setZoom] = useState<number>(1);
   const [decoding, setDecoding] = useState<boolean>(false);
   const [decodeError, setDecodeError] = useState<string | null>(null);
+  const [hoverCursor, setHoverCursor] = useState<string>('default');
 
   const [draftBox, setDraftBox] = useState<NormalizedRect | null>(null);
   const dragStateRef = useRef<{
-    kind: 'draw' | 'move' | 'crop';
+    kind: 'draw' | 'handle' | 'crop-handle' | 'crop-draw';
+    handle?: DragHandle;
     startX: number;
     startY: number;
     boxId?: string;
-    initialRect?: NormalizedRect;
+    initialRect: NormalizedRect;
   } | null>(null);
 
   const [cropRect, setCropRect] = useState<NormalizedRect>(
-    page.prep.crop ?? { x: 0.05, y: 0.05, width: 0.9, height: 0.9 }
+    page.prep.crop ?? { x: 0.06, y: 0.06, width: 0.88, height: 0.88 }
   );
 
   useEffect(() => {
-    setCropRect(page.prep.crop ?? { x: 0.05, y: 0.05, width: 0.9, height: 0.9 });
+    setCropRect(page.prep.crop ?? { x: 0.06, y: 0.06, width: 0.88, height: 0.88 });
   }, [page.id, page.prep.crop]);
 
   useEffect(() => {
-    let cancelled = false;
+    setHoverCursor(toolMode === 'preview' ? 'default' : 'crosshair');
+  }, [toolMode]);
 
+  useEffect(() => {
+    let cancelled = false;
     async function loadSource() {
       if (sourceCacheRef.current?.pageId === page.id) return;
       if (sourceCacheRef.current) {
@@ -154,76 +256,168 @@ export function StageCanvas({
     return () => cancelAnimationFrame(rafId);
   }, [page, layers, toolMode, decoding, onRenderTiming]);
 
-  function getNormalizedPointer(clientX: number, clientY: number): { nx: number; ny: number } {
+  function getPointerMetrics(clientX: number, clientY: number) {
     const el = overlayRef.current;
-    if (!el) return { nx: 0, ny: 0 };
+    if (!el) return { nx: 0, ny: 0, w: 1, h: 1 };
     const rect = el.getBoundingClientRect();
     return {
       nx: clamp01((clientX - rect.left) / Math.max(1, rect.width)),
       ny: clamp01((clientY - rect.top) / Math.max(1, rect.height)),
+      w: rect.width,
+      h: rect.height,
     };
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     if (toolMode === 'preview') return;
     e.currentTarget.setPointerCapture(e.pointerId);
-    const { nx, ny } = getNormalizedPointer(e.clientX, e.clientY);
+    const { nx, ny, w, h } = getPointerMetrics(e.clientX, e.clientY);
 
     if (toolMode === 'crop') {
-      dragStateRef.current = { kind: 'crop', startX: nx, startY: ny };
-      setCropRect({ x: nx, y: ny, width: 0.02, height: 0.02 });
+      const hit = hitTestBoxHandle(cropRect, nx, ny, w, h);
+      if (hit) {
+        dragStateRef.current = {
+          kind: 'crop-handle',
+          handle: hit,
+          startX: nx,
+          startY: ny,
+          initialRect: { ...cropRect },
+        };
+        setHoverCursor(getCursorForHandle(hit, 'crop', true));
+      } else {
+        const init = { x: nx, y: ny, width: 0.02, height: 0.02 };
+        dragStateRef.current = {
+          kind: 'crop-draw',
+          startX: nx,
+          startY: ny,
+          initialRect: init,
+        };
+        setCropRect(init);
+        setHoverCursor('crosshair');
+      }
       return;
     }
 
-    const hit = [...page.redactions].reverse().find(
-      (b) => nx >= b.x && nx <= b.x + b.width && ny >= b.y && ny <= b.y + b.height
+    // In Redact mode: check selected box handles first, then any existing box
+    const selectedBox = selectedRedactionId
+      ? page.redactions.find((b) => b.id === selectedRedactionId)
+      : null;
+    if (selectedBox) {
+      const selHit = hitTestBoxHandle(selectedBox, nx, ny, w, h);
+      if (selHit) {
+        dragStateRef.current = {
+          kind: 'handle',
+          handle: selHit,
+          startX: nx,
+          startY: ny,
+          boxId: selectedBox.id,
+          initialRect: {
+            x: selectedBox.x,
+            y: selectedBox.y,
+            width: selectedBox.width,
+            height: selectedBox.height,
+          },
+        };
+        setHoverCursor(getCursorForHandle(selHit, 'redact', true));
+        return;
+      }
+    }
+
+    const hitBox = [...page.redactions].reverse().find(
+      (b) => hitTestBoxHandle(b, nx, ny, w, h) !== null
     );
-    if (hit) {
-      onSelectRedaction(hit.id);
+    if (hitBox) {
+      const handle = hitTestBoxHandle(hitBox, nx, ny, w, h) ?? 'move';
+      onSelectRedaction(hitBox.id);
       dragStateRef.current = {
-        kind: 'move',
+        kind: 'handle',
+        handle,
         startX: nx,
         startY: ny,
-        boxId: hit.id,
-        initialRect: { x: hit.x, y: hit.y, width: hit.width, height: hit.height },
+        boxId: hitBox.id,
+        initialRect: {
+          x: hitBox.x,
+          y: hitBox.y,
+          width: hitBox.width,
+          height: hitBox.height,
+        },
       };
+      setHoverCursor(getCursorForHandle(handle, 'redact', true));
       return;
     }
 
     onSelectRedaction(null);
-    dragStateRef.current = { kind: 'draw', startX: nx, startY: ny };
-    setDraftBox({ x: nx, y: ny, width: 0.01, height: 0.01 });
+    const draft = { x: nx, y: ny, width: 0.01, height: 0.01 };
+    dragStateRef.current = {
+      kind: 'draw',
+      startX: nx,
+      startY: ny,
+      initialRect: draft,
+    };
+    setDraftBox(draft);
+    setHoverCursor('crosshair');
   }
 
   function handlePointerMove(e: React.PointerEvent<HTMLDivElement>) {
+    const { nx, ny, w, h } = getPointerMetrics(e.clientX, e.clientY);
     const drag = dragStateRef.current;
-    if (!drag) return;
-    const { nx, ny } = getNormalizedPointer(e.clientX, e.clientY);
+
+    if (!drag) {
+      if (toolMode === 'crop') {
+        const hit = hitTestBoxHandle(cropRect, nx, ny, w, h);
+        setHoverCursor(getCursorForHandle(hit, 'crop', false));
+      } else if (toolMode === 'redact') {
+        const selectedBox = selectedRedactionId
+          ? page.redactions.find((b) => b.id === selectedRedactionId)
+          : null;
+        if (selectedBox) {
+          const hit = hitTestBoxHandle(selectedBox, nx, ny, w, h);
+          if (hit) {
+            setHoverCursor(getCursorForHandle(hit, 'redact', false));
+            return;
+          }
+        }
+        const anyHit = [...page.redactions].reverse().find(
+          (b) => hitTestBoxHandle(b, nx, ny, w, h) !== null
+        );
+        if (anyHit) {
+          const hKind = hitTestBoxHandle(anyHit, nx, ny, w, h);
+          setHoverCursor(getCursorForHandle(hKind, 'redact', false));
+        } else {
+          setHoverCursor('crosshair');
+        }
+      }
+      return;
+    }
+
+    const dx = nx - drag.startX;
+    const dy = ny - drag.startY;
 
     if (drag.kind === 'draw') {
       setDraftBox(
         normalizeRect({
           x: drag.startX,
           y: drag.startY,
-          width: nx - drag.startX,
-          height: ny - drag.startY,
+          width: dx,
+          height: dy,
         })
       );
-    } else if (drag.kind === 'crop') {
+    } else if (drag.kind === 'crop-draw') {
       setCropRect(
         normalizeRect({
           x: drag.startX,
           y: drag.startY,
-          width: nx - drag.startX,
-          height: ny - drag.startY,
+          width: dx,
+          height: dy,
         })
       );
-    } else if (drag.kind === 'move' && drag.boxId && drag.initialRect) {
-      const dx = nx - drag.startX;
-      const dy = ny - drag.startY;
-      const nextX = clamp01(Math.min(1 - drag.initialRect.width, drag.initialRect.x + dx));
-      const nextY = clamp01(Math.min(1 - drag.initialRect.height, drag.initialRect.y + dy));
-      onUpdateRedaction(drag.boxId, { x: nextX, y: nextY });
+    } else if (drag.kind === 'crop-handle' && drag.handle) {
+      setCropRect(resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy));
+    } else if (drag.kind === 'handle' && drag.handle && drag.boxId) {
+      onUpdateRedaction(
+        drag.boxId,
+        resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy)
+      );
     }
   }
 
@@ -234,9 +428,10 @@ export function StageCanvas({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
+    setHoverCursor(toolMode === 'preview' ? 'default' : 'crosshair');
 
     if (drag.kind === 'draw' && draftBox) {
-      if (draftBox.width >= 0.025 && draftBox.height >= 0.02) {
+      if (draftBox.width >= MIN_BOX_SIZE && draftBox.height >= MIN_BOX_SIZE) {
         const id = `red-${Math.random().toString(36).slice(2, 9)}`;
         onAddRedaction({
           id,
@@ -276,42 +471,41 @@ export function StageCanvas({
   }
 
   const safeTitle = page.sourceName.trim() || 'Untitled page';
+  const selectedBox =
+    toolMode === 'redact' && selectedRedactionId
+      ? page.redactions.find((b) => b.id === selectedRedactionId) ?? null
+      : null;
 
   return (
-    <div className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-[#e5e0d5] bg-white p-3">
-      {/* Stage Meta & Utility Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edeae2] pb-2">
+    <div className="pop-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-3">
+      {/* Stage Top Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2edfc] pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
           <span
             dir="auto"
             title={safeTitle}
-            className="min-w-0 truncate font-semibold text-zinc-900"
+            className="min-w-0 truncate font-semibold text-slate-900"
           >
             {safeTitle}
           </span>
-          <span className="font-mono-num shrink-0 rounded bg-[#f6f4ef] px-1.5 py-0.5 text-[11px] font-medium text-stone-700">
+          <span className="font-mono-num shrink-0 rounded-md bg-[#eef5ff] px-1.5 py-0.5 text-[11px] font-medium text-[#1d76e8]">
             {page.width}×{page.height}
           </span>
-          {!page.applyWatermark && (
-            <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
-              Watermark off on this page
-            </span>
-          )}
         </div>
 
         <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {toolMode === 'crop' && (
-            <>
+            <div className="flex items-center gap-1">
               <button
                 type="button"
                 onClick={() => {
                   onApplyCrop(cropRect);
                   onExitCrop();
                 }}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
+                className="pop-pill-btn inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Apply crop
+                Apply
               </button>
               <button
                 type="button"
@@ -319,31 +513,20 @@ export function StageCanvas({
                   onApplyCrop(null);
                   onExitCrop();
                 }}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#d6d0c4] bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 transition-colors hover:bg-[#f6f4ef]"
+                className="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff]"
               >
                 Reset
               </button>
-            </>
+            </div>
           )}
 
-          {toolMode === 'redact' && selectedRedactionId && (
-            <button
-              type="button"
-              onClick={() => onDeleteRedaction(selectedRedactionId)}
-              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100"
-            >
-              <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Remove box
-            </button>
-          )}
-
-          <div className="flex items-center rounded-lg border border-[#e5e0d5] bg-[#faf9f6] p-0.5">
+          <div className="flex items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-0.5">
             <button
               type="button"
               onClick={() => onRotatePage(-90)}
               aria-label="Rotate left 90 degrees"
               title="Rotate left 90°"
-              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
+              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -352,29 +535,29 @@ export function StageCanvas({
               onClick={() => onRotatePage(90)}
               aria-label="Rotate right 90 degrees"
               title="Rotate right 90°"
-              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
+              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
           </div>
 
-          <div className="flex items-center rounded-lg border border-[#e5e0d5] bg-[#faf9f6] p-0.5">
+          <div className="flex items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-0.5">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
               aria-label="Zoom out preview"
-              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
+              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <span className="font-mono-num px-1.5 text-xs font-medium text-zinc-800">
+            <span className="font-mono-num px-1.5 text-xs font-semibold text-slate-800">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
               aria-label="Zoom in preview"
-              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
+              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -382,59 +565,55 @@ export function StageCanvas({
         </div>
       </div>
 
-      {toolMode === 'redact' && (
-        <p className="rd-banner-in rounded-lg bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100">
-          Drag over numbers or names you want to hide. Click any box to move it, or press Arrow keys / Delete.
-        </p>
-      )}
-      {toolMode === 'crop' && (
-        <p className="rd-banner-in rounded-lg bg-blue-50 px-3 py-1.5 text-xs text-blue-950">
-          Drag across the page to set the crop area, then press Apply crop.
-        </p>
-      )}
-
       {decodeError ? (
         <div
           role="alert"
-          className="break-words rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          className="break-words rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
         >
           {decodeError}
         </div>
       ) : (
-        <div className="relative flex max-h-[66vh] min-h-[320px] items-center justify-center overflow-auto rounded-lg border border-[#e5e0d5] bg-[#edeae2] bg-[radial-gradient(#cfc8b8_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:p-6">
+        <div className="relative flex max-h-[68vh] min-h-[340px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-5 sm:p-8">
           <div
             ref={overlayRef}
             role={toolMode === 'redact' ? 'application' : undefined}
             tabIndex={toolMode === 'redact' ? 0 : undefined}
             aria-label={
               toolMode === 'redact'
-                ? 'Interactive redaction surface. Drag to draw boxes or use Arrow keys to move selected box.'
-                : 'Document preview'
+                ? 'Interactive blackout surface'
+                : toolMode === 'crop'
+                  ? 'Interactive snipping crop surface'
+                  : 'Document preview'
             }
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerLeave={() => {
+              if (!dragStateRef.current) setHoverCursor('default');
+            }}
             onKeyDown={handleKeyDown}
             style={{
               transform: `scale(${zoom})`,
               transformOrigin: 'center center',
               touchAction: toolMode === 'preview' ? 'auto' : 'none',
+              cursor: hoverCursor,
             }}
-            className={`relative inline-block shadow-[0_14px_38px_rgba(24,24,27,0.16)] ${
-              toolMode !== 'preview' ? 'cursor-crosshair select-none' : ''
+            className={`relative inline-block shadow-[0_18px_44px_rgba(15,23,42,0.16)] ${
+              toolMode !== 'preview' ? 'select-none' : ''
             }`}
           >
             <canvas
               ref={displayCanvasRef}
-              className="block max-h-[56vh] max-w-full rounded-xs bg-white"
+              className="block max-h-[56vh] max-w-full rounded-[2px] bg-white"
             />
 
             {decoding && (
-              <div className="absolute inset-0 flex items-center justify-center rounded-xs bg-white/80 text-xs font-medium text-zinc-700">
-                Loading preview…
+              <div className="absolute inset-0 flex items-center justify-center rounded-[2px] bg-white/85 text-xs font-semibold text-[#1d76e8] backdrop-blur-[1px]">
+                Rendering page…
               </div>
             )}
 
+            {/* Interactive Redaction Boxes + 8-Handle Snipping Frame */}
             {toolMode === 'redact' &&
               page.redactions.map((box) => {
                 const isSelected = box.id === selectedRedactionId;
@@ -447,12 +626,72 @@ export function StageCanvas({
                       width: `${box.width * 100}%`,
                       height: `${box.height * 100}%`,
                     }}
-                    className={`pointer-events-none absolute border-2 ${
-                      isSelected ? 'border-blue-600 ring-2 ring-blue-300' : 'border-amber-400/90'
+                    className={`pointer-events-none absolute ${
+                      isSelected
+                        ? 'border-2 border-[#3898ff] ring-2 ring-[#3898ff]/35'
+                        : 'border border-amber-400/90'
                     }`}
-                  />
+                  >
+                    {isSelected &&
+                      HANDLE_POINTS.map((hp) => (
+                        <span
+                          key={hp.handle}
+                          style={{
+                            left: `${hp.xFrac * 100}%`,
+                            top: `${hp.yFrac * 100}%`,
+                          }}
+                          className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-xs"
+                        />
+                      ))}
+                  </div>
                 );
               })}
+
+            {/* Selected Box Inline Mini Bar */}
+            {selectedBox && (
+              <div
+                onPointerDown={(e) => e.stopPropagation()}
+                style={{
+                  left: `${Math.min(82, Math.max(0, selectedBox.x * 100))}%`,
+                  top:
+                    selectedBox.y > 0.14
+                      ? `${selectedBox.y * 100}%`
+                      : `${(selectedBox.y + selectedBox.height) * 100}%`,
+                }}
+                className={`absolute z-20 flex items-center gap-1 rounded-full border border-slate-900 bg-slate-900 px-1.5 py-1 text-[10px] font-semibold text-white shadow-lg ${
+                  selectedBox.y > 0.14 ? '-translate-y-[calc(100%+6px)]' : 'translate-y-1.5'
+                }`}
+              >
+                {(
+                  [
+                    { id: 'solid-black', label: 'Black' },
+                    { id: 'solid-white', label: 'White' },
+                    { id: 'pixelate', label: 'Pixel' },
+                  ] as const
+                ).map((m) => (
+                  <button
+                    key={m.id}
+                    type="button"
+                    onClick={() => onUpdateRedaction(selectedBox.id, { mode: m.id })}
+                    className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
+                      selectedBox.mode === m.id
+                        ? 'bg-[#55abff] text-slate-950'
+                        : 'text-slate-200 hover:bg-white/15'
+                    }`}
+                  >
+                    {m.label}
+                  </button>
+                ))}
+                <button
+                  type="button"
+                  onClick={() => onDeleteRedaction(selectedBox.id)}
+                  aria-label="Delete selected box"
+                  className="ml-0.5 cursor-pointer rounded-full p-0.5 text-red-300 hover:bg-red-500/30 hover:text-white"
+                >
+                  <Trash2 className="h-3 w-3" aria-hidden="true" />
+                </button>
+              </div>
+            )}
 
             {draftBox && (
               <div
@@ -462,10 +701,11 @@ export function StageCanvas({
                   width: `${draftBox.width * 100}%`,
                   height: `${draftBox.height * 100}%`,
                 }}
-                className="pointer-events-none absolute border-2 border-dashed border-blue-600 bg-blue-500/20"
+                className="pointer-events-none absolute border-2 border-dashed border-[#3898ff] bg-[#3898ff]/20"
               />
             )}
 
+            {/* Snipping-Tool 8-Handle Crop Box */}
             {toolMode === 'crop' && (
               <div
                 style={{
@@ -474,8 +714,19 @@ export function StageCanvas({
                   width: `${cropRect.width * 100}%`,
                   height: `${cropRect.height * 100}%`,
                 }}
-                className="pointer-events-none absolute border-2 border-emerald-600 bg-emerald-500/10 shadow-[0_0_0_9999px_rgba(24,24,27,0.46)]"
-              />
+                className="pointer-events-none absolute border-2 border-white bg-[#3898ff]/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.48)]"
+              >
+                {HANDLE_POINTS.map((hp) => (
+                  <span
+                    key={hp.handle}
+                    style={{
+                      left: `${hp.xFrac * 100}%`,
+                      top: `${hp.yFrac * 100}%`,
+                    }}
+                    className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-sm"
+                  />
+                ))}
+              </div>
             )}
           </div>
         </div>

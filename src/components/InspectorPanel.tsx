@@ -8,17 +8,18 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
-  ShieldCheck,
   Trash2,
 } from 'lucide-react';
 import type {
   DocumentPage,
   ExportFormat,
   RedactionMode,
+  WatermarkAnchor,
   WatermarkLayer,
   WatermarkStyle,
+  WatermarkWeight,
 } from '../lib/types';
-import { SIZE_TARGETS, WATERMARK_COLORS, WATERMARK_PRESETS } from '../lib/presets';
+import { SIZE_TARGETS, WATERMARK_COLORS, WATERMARK_TYPES } from '../lib/presets';
 import type { StageToolMode } from './StageCanvas';
 
 export type InspectorTab = 'watermark' | 'redact' | 'export';
@@ -26,15 +27,16 @@ export type InspectorTab = 'watermark' | 'redact' | 'export';
 interface InspectorPanelProps {
   activeTab: InspectorTab;
   onTabChange: (tab: InspectorTab) => void;
+  pages: DocumentPage[];
+  activePage: DocumentPage | null;
   layers: WatermarkLayer[];
   activeLayerId: string | null;
   onSelectLayer: (id: string) => void;
-  onApplyPreset: (presetId: string) => void;
-  onAddLayer: () => void;
+  onAddLayerOfType: (style: WatermarkStyle) => void;
   onDuplicateLayer: (id: string) => void;
   onDeleteLayer: (id: string) => void;
   onUpdateLayer: (id: string, patch: Partial<WatermarkLayer>) => void;
-  activePage: DocumentPage | null;
+  onToggleLayerPage: (layerId: string, pageId: string) => void;
   toolMode: StageToolMode;
   onToolModeChange: (mode: StageToolMode) => void;
   activeRedactionMode: RedactionMode;
@@ -53,15 +55,22 @@ interface InspectorPanelProps {
   exportProgress: string | null;
   lastExportSummary: { filename: string; totalBytes: number; lowRes: boolean } | null;
   onExport: () => void;
-  pageCount: number;
 }
 
 const STYLE_LABELS: Record<WatermarkStyle, string> = {
-  palang: 'Palang (//)',
-  tiled: 'Repeat grid',
-  diagonal: 'Diagonal',
-  stamp: 'Corner note',
+  palang: 'Cross-line',
+  tiled: 'Tiled grid',
+  diagonal: 'Diagonal banner',
+  stamp: 'Corner seal',
 };
+
+const ANCHORS: Array<{ id: WatermarkAnchor; label: string }> = [
+  { id: 'tl', label: 'Top L' },
+  { id: 'tr', label: 'Top R' },
+  { id: 'center', label: 'Center' },
+  { id: 'bl', label: 'Bot L' },
+  { id: 'br', label: 'Bot R' },
+];
 
 function formatBytes(bytes: number): string {
   if (bytes < 1024) return `${bytes} B`;
@@ -77,15 +86,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
   const {
     activeTab,
     onTabChange,
+    pages,
+    activePage,
     layers,
     activeLayerId,
     onSelectLayer,
-    onApplyPreset,
-    onAddLayer,
+    onAddLayerOfType,
     onDuplicateLayer,
     onDeleteLayer,
     onUpdateLayer,
-    activePage,
+    onToggleLayerPage,
     toolMode,
     onToolModeChange,
     activeRedactionMode,
@@ -104,27 +114,27 @@ export function InspectorPanel(props: InspectorPanelProps) {
     exportProgress,
     lastExportSummary,
     onExport,
-    pageCount,
   } = props;
 
   const activeLayer = layers.find((l) => l.id === activeLayerId) ?? layers[0] ?? null;
+  const pageCount = pages.length;
 
   return (
     <aside
-      aria-label="Tool settings"
-      className="flex min-w-0 flex-col rounded-xl border border-[#e5e0d5] bg-white"
+      aria-label="Properties"
+      className="pop-card flex min-w-0 flex-col overflow-hidden rounded-2xl"
     >
-      {/* Contextual Header Switcher */}
+      {/* Collector Pill Tabs */}
       <div
         role="tablist"
-        aria-label="Tool sections"
-        className="grid grid-cols-3 border-b border-[#e5e0d5] bg-[#faf9f6] p-1"
+        aria-label="Tools"
+        className="grid grid-cols-3 gap-1 border-b border-[#dcebfa] bg-[#f4f9ff] p-1.5"
       >
         {(
           [
             { id: 'watermark', label: 'Watermark' },
             { id: 'redact', label: 'Hide & Crop' },
-            { id: 'export', label: 'Save' },
+            { id: 'export', label: 'Export' },
           ] as const
         ).map((tab) => {
           const selected = activeTab === tab.id;
@@ -142,10 +152,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   onToolModeChange('preview');
                 }
               }}
-              className={`cursor-pointer rounded-lg px-2 py-2 text-xs font-semibold transition-colors ${
+              className={`cursor-pointer rounded-xl px-2 py-2 text-xs font-bold transition-all ${
                 selected
-                  ? 'bg-white text-zinc-950 shadow-xs ring-1 ring-black/5'
-                  : 'text-stone-600 hover:text-zinc-950'
+                  ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-950'
               }`}
             >
               {tab.label}
@@ -154,53 +164,51 @@ export function InspectorPanel(props: InspectorPanelProps) {
         })}
       </div>
 
-      <div className="max-h-[68vh] space-y-4 overflow-y-auto overscroll-contain p-4">
+      <div className="max-h-[70vh] space-y-4 overflow-y-auto overscroll-contain p-4">
         {activeTab === 'watermark' && (
           <>
+            {/* Add Watermark by Type (No forced presets) */}
             <div>
-              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-stone-500">
-                Presets
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Add Type
               </span>
               <div className="grid grid-cols-2 gap-1.5">
-                {WATERMARK_PRESETS.map((preset) => (
+                {WATERMARK_TYPES.map((wt) => (
                   <button
-                    key={preset.id}
+                    key={wt.style}
                     type="button"
-                    onClick={() => onApplyPreset(preset.id)}
-                    className="cursor-pointer rounded-lg border border-[#e5e0d5] bg-[#faf9f6] p-2 text-left transition-colors hover:border-blue-600 hover:bg-blue-50/40"
+                    onClick={() => onAddLayerOfType(wt.style)}
+                    className="flex cursor-pointer items-center justify-between rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-2.5 py-2 text-left transition-all hover:border-[#3898ff] hover:bg-[#eef6ff] active:translate-y-[1px]"
                   >
-                    <div className="text-xs font-semibold text-zinc-900">{preset.name}</div>
-                    <div className="mt-0.5 text-[10px] text-stone-500">{preset.badge}</div>
+                    <div className="min-w-0">
+                      <div className="truncate text-xs font-bold text-slate-900">{wt.label}</div>
+                      <div className="truncate text-[10px] text-slate-500">{wt.hint}</div>
+                    </div>
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-[#1d76e8]" aria-hidden="true" />
                   </button>
                 ))}
               </div>
             </div>
 
+            {/* Active Layers List */}
             <div>
-              <div className="mb-1.5 flex items-center justify-between gap-2">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
-                  Layers ({layers.length})
-                </span>
-                <button
-                  type="button"
-                  onClick={onAddLayer}
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-md border border-[#d6d0c4] bg-white px-2 py-1 text-xs font-medium text-zinc-800 transition-colors hover:bg-[#f6f4ef]"
-                >
-                  <Plus className="h-3 w-3" aria-hidden="true" />
-                  Add layer
-                </button>
-              </div>
-
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Layers ({layers.length})
+              </span>
               <div className="space-y-1.5">
                 {layers.map((layer) => {
                   const isSelected = activeLayer?.id === layer.id;
+                  const scopeLabel =
+                    layer.pageScope === 'selected'
+                      ? `${layer.pageIds?.length ?? 0}/${pageCount} pg`
+                      : 'All pages';
                   return (
                     <div
                       key={layer.id}
-                      className={`flex items-center justify-between gap-2 rounded-lg border px-2.5 py-1.5 ${
+                      className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 transition-colors ${
                         isSelected
-                          ? 'border-blue-700 bg-blue-50/40'
-                          : 'border-[#e5e0d5] bg-white'
+                          ? 'border-[#1d76e8] bg-[#eef6ff] ring-1 ring-[#55abff]'
+                          : 'border-[#dcebfa] bg-white'
                       }`}
                     >
                       <button
@@ -208,11 +216,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onClick={() => onSelectLayer(layer.id)}
                         className="min-w-0 flex-1 cursor-pointer text-left"
                       >
-                        <div dir="auto" className="truncate text-xs font-semibold text-zinc-900">
+                        <div dir="auto" className="truncate text-xs font-bold text-slate-900">
                           {STYLE_LABELS[layer.style]} · {layer.text || 'Watermark'}
                         </div>
-                        <div className="font-mono-num text-[10px] text-stone-500">
-                          {Math.round(layer.opacity * 100)}% opacity · {layer.angle}°
+                        <div className="font-mono-num text-[10px] text-slate-500">
+                          {scopeLabel} · {Math.round(layer.opacity * 100)}% · {layer.angle}°
                         </div>
                       </button>
 
@@ -221,10 +229,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           type="button"
                           onClick={() => onUpdateLayer(layer.id, { enabled: !layer.enabled })}
                           aria-label={layer.enabled ? 'Hide layer' : 'Show layer'}
-                          className={`cursor-pointer rounded p-1 transition-colors ${
+                          className={`cursor-pointer rounded-lg p-1 transition-colors ${
                             layer.enabled
-                              ? 'text-emerald-700 hover:bg-emerald-100'
-                              : 'text-stone-400 hover:bg-stone-100'
+                              ? 'text-[#1d76e8] hover:bg-[#dcebfa]'
+                              : 'text-slate-400 hover:bg-slate-100'
                           }`}
                         >
                           {layer.enabled ? (
@@ -237,7 +245,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           type="button"
                           onClick={() => onDuplicateLayer(layer.id)}
                           aria-label="Duplicate layer"
-                          className="cursor-pointer rounded p-1 text-stone-600 transition-colors hover:bg-stone-100"
+                          className="cursor-pointer rounded-lg p-1 text-slate-600 transition-colors hover:bg-[#dcebfa]"
                         >
                           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -246,7 +254,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             type="button"
                             onClick={() => onDeleteLayer(layer.id)}
                             aria-label="Delete layer"
-                            className="cursor-pointer rounded p-1 text-stone-500 transition-colors hover:bg-red-100 hover:text-red-700"
+                            className="cursor-pointer rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-100 hover:text-red-700"
                           >
                             <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                           </button>
@@ -259,29 +267,130 @@ export function InspectorPanel(props: InspectorPanelProps) {
             </div>
 
             {activeLayer && (
-              <div className="space-y-3 border-t border-[#edeae2] pt-3">
-                <div>
-                  <label htmlFor="wm-style" className="mb-1 block text-xs font-medium text-zinc-800">
-                    Style
-                  </label>
-                  <select
-                    id="wm-style"
-                    value={activeLayer.style}
-                    onChange={(e) =>
-                      onUpdateLayer(activeLayer.id, { style: e.target.value as WatermarkStyle })
-                    }
-                    className="w-full rounded-lg border border-[#d6d0c4] bg-white px-2.5 py-1.5 text-sm text-zinc-900"
-                  >
-                    <option value="palang">Palang (// parallel lines)</option>
-                    <option value="tiled">Repeat across whole page</option>
-                    <option value="diagonal">Single diagonal</option>
-                    <option value="stamp">Corner note</option>
-                  </select>
+              <div className="space-y-3 border-t border-[#e2edfc] pt-3">
+                {/* Apply To Pages Scope */}
+                <div className="rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-2.5">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-xs font-bold text-slate-800">Apply to</span>
+                    <div className="inline-flex gap-1 rounded-lg bg-white p-0.5 border border-[#dcebfa]">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateLayer(activeLayer.id, { pageScope: 'all', pageIds: [] })
+                        }
+                        className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                          (activeLayer.pageScope ?? 'all') === 'all'
+                            ? 'bg-[#55abff] text-slate-950'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        All pages
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() =>
+                          onUpdateLayer(activeLayer.id, {
+                            pageScope: 'selected',
+                            pageIds:
+                              activeLayer.pageScope === 'selected' &&
+                              (activeLayer.pageIds?.length ?? 0) > 0
+                                ? activeLayer.pageIds
+                                : activePage
+                                  ? [activePage.id]
+                                  : [],
+                          })
+                        }
+                        className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                          activeLayer.pageScope === 'selected'
+                            ? 'bg-[#55abff] text-slate-950'
+                            : 'text-slate-600 hover:bg-slate-100'
+                        }`}
+                      >
+                        Pick pages
+                      </button>
+                    </div>
+                  </div>
+
+                  {activeLayer.pageScope === 'selected' && (
+                    <div className="mt-2 flex flex-wrap items-center gap-1">
+                      {pages.map((p, i) => {
+                        const checked = (activeLayer.pageIds ?? []).includes(p.id);
+                        return (
+                          <button
+                            key={p.id}
+                            type="button"
+                            onClick={() => onToggleLayerPage(activeLayer.id, p.id)}
+                            aria-pressed={checked}
+                            className={`font-mono-num min-w-7 cursor-pointer rounded-lg border px-2 py-1 text-xs font-bold transition-colors ${
+                              checked
+                                ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                : 'border-[#cfe2fb] bg-white text-slate-500 hover:border-[#3898ff]'
+                            }`}
+                          >
+                            {i + 1}
+                          </button>
+                        );
+                      })}
+                      {activePage && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            onUpdateLayer(activeLayer.id, { pageIds: [activePage.id] })
+                          }
+                          className="ml-auto cursor-pointer text-[11px] font-semibold text-[#1d76e8] hover:underline"
+                        >
+                          Current only
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-2 gap-2">
+                  <div>
+                    <label htmlFor="wm-style" className="mb-1 block text-xs font-semibold text-slate-800">
+                      Type
+                    </label>
+                    <select
+                      id="wm-style"
+                      value={activeLayer.style}
+                      onChange={(e) =>
+                        onUpdateLayer(activeLayer.id, { style: e.target.value as WatermarkStyle })
+                      }
+                      className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
+                    >
+                      {WATERMARK_TYPES.map((t) => (
+                        <option key={t.style} value={t.style}>
+                          {t.label}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+
+                  <div>
+                    <label htmlFor="wm-weight" className="mb-1 block text-xs font-semibold text-slate-800">
+                      Weight
+                    </label>
+                    <select
+                      id="wm-weight"
+                      value={activeLayer.fontWeight ?? 'bold'}
+                      onChange={(e) =>
+                        onUpdateLayer(activeLayer.id, {
+                          fontWeight: e.target.value as WatermarkWeight,
+                        })
+                      }
+                      className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-900"
+                    >
+                      <option value="normal">Regular</option>
+                      <option value="bold">Bold</option>
+                      <option value="heavy">Heavy</option>
+                    </select>
+                  </div>
                 </div>
 
                 <div>
-                  <label htmlFor="wm-text" className="mb-1 block text-xs font-medium text-zinc-800">
-                    Purpose text
+                  <label htmlFor="wm-text" className="mb-1 block text-xs font-semibold text-slate-800">
+                    Text
                   </label>
                   <input
                     id="wm-text"
@@ -290,15 +399,15 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     autoComplete="off"
                     value={activeLayer.text}
                     onChange={(e) => onUpdateLayer(activeLayer.id, { text: e.target.value })}
-                    placeholder="FOR VERIFICATION ONLY…"
-                    className="w-full rounded-lg border border-[#d6d0c4] bg-white px-2.5 py-1.5 text-sm text-zinc-900"
+                    placeholder="FOR VERIFICATION ONLY"
+                    className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm text-slate-900"
                   />
                 </div>
 
                 <div className="grid grid-cols-2 gap-2">
                   <div className="min-w-0">
-                    <label htmlFor="wm-recipient" className="mb-1 block text-xs font-medium text-zinc-800">
-                      Sent to
+                    <label htmlFor="wm-recipient" className="mb-1 block text-xs font-semibold text-slate-800">
+                      Recipient
                     </label>
                     <input
                       id="wm-recipient"
@@ -307,22 +416,23 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       autoComplete="off"
                       value={activeLayer.recipient}
                       onChange={(e) => onUpdateLayer(activeLayer.id, { recipient: e.target.value })}
-                      placeholder="Bank / Landlord…"
-                      className="w-full rounded-lg border border-[#d6d0c4] bg-white px-2.5 py-1.5 text-sm text-zinc-900"
+                      placeholder="Optional…"
+                      className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm text-slate-900"
                     />
                   </div>
                   <div className="min-w-0">
                     <div className="mb-1 flex items-center justify-between">
-                      <label htmlFor="wm-date" className="text-xs font-medium text-zinc-800">
+                      <label htmlFor="wm-date" className="text-xs font-semibold text-slate-800">
                         Date
                       </label>
-                      <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-stone-600">
+                      <label className="inline-flex cursor-pointer items-center gap-1 text-[11px] text-slate-600">
                         <input
                           type="checkbox"
                           checked={activeLayer.includeDate}
                           onChange={(e) =>
                             onUpdateLayer(activeLayer.id, { includeDate: e.target.checked })
                           }
+                          className="accent-[#1d76e8]"
                         />
                         Show
                       </label>
@@ -334,13 +444,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       disabled={!activeLayer.includeDate}
                       value={activeLayer.dateText}
                       onChange={(e) => onUpdateLayer(activeLayer.id, { dateText: e.target.value })}
-                      className="w-full rounded-lg border border-[#d6d0c4] bg-white px-2.5 py-1.5 text-sm text-zinc-900 disabled:bg-stone-100"
+                      className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm text-slate-900 disabled:bg-slate-100"
                     />
                   </div>
                 </div>
 
                 <div>
-                  <span className="mb-1.5 block text-xs font-medium text-zinc-800">Color</span>
+                  <span className="mb-1.5 block text-xs font-semibold text-slate-800">Color</span>
                   <div className="flex flex-wrap items-center gap-1.5">
                     {WATERMARK_COLORS.map((c) => (
                       <button
@@ -351,8 +461,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         style={{ backgroundColor: c.value }}
                         className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
                           activeLayer.color.toLowerCase() === c.value
-                            ? 'ring-2 ring-blue-700 ring-offset-1'
-                            : 'border-stone-300'
+                            ? 'ring-2 ring-[#1d76e8] ring-offset-1'
+                            : 'border-slate-300'
                         }`}
                       />
                     ))}
@@ -362,21 +472,51 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <input
                       id="wm-hex"
                       type="color"
-                      aria-label="Pick custom watermark color"
+                      aria-label="Custom color"
                       value={activeLayer.color}
                       onChange={(e) => onUpdateLayer(activeLayer.id, { color: e.target.value })}
-                      className="h-7 w-9 cursor-pointer rounded border border-[#d6d0c4] bg-white p-0.5"
+                      className="h-7 w-9 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white p-0.5"
                     />
                   </div>
                 </div>
 
+                {/* Anchor placement when using Cross-line corner or Corner seal */}
+                {((activeLayer.style === 'palang' && activeLayer.palangSpan === 'corner') ||
+                  activeLayer.style === 'stamp') && (
+                  <div>
+                    <span className="mb-1.5 block text-xs font-semibold text-slate-800">
+                      Position
+                    </span>
+                    <div className="grid grid-cols-5 gap-1">
+                      {ANCHORS.map((anc) => {
+                        const fallbackAnchor = activeLayer.style === 'stamp' ? 'br' : 'tl';
+                        const isActive = (activeLayer.cornerAnchor ?? fallbackAnchor) === anc.id;
+                        return (
+                          <button
+                            key={anc.id}
+                            type="button"
+                            onClick={() => onUpdateLayer(activeLayer.id, { cornerAnchor: anc.id })}
+                            className={`cursor-pointer rounded-lg border py-1 text-[10px] font-bold transition-colors ${
+                              isActive
+                                ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                : 'border-[#cfe2fb] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                            }`}
+                          >
+                            {anc.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-2.5">
                   <div>
                     <div className="mb-1 flex justify-between text-xs">
-                      <label htmlFor="wm-opacity" className="font-medium text-zinc-800">
+                      <label htmlFor="wm-opacity" className="font-semibold text-slate-800">
                         Opacity
                       </label>
-                      <span className="font-mono-num text-stone-600">
+                      <span className="font-mono-num text-slate-600">
                         {Math.round(activeLayer.opacity * 100)}%
                       </span>
                     </div>
@@ -389,12 +529,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       onChange={(e) =>
                         onUpdateLayer(activeLayer.id, { opacity: Number(e.target.value) / 100 })
                       }
-                      className="w-full cursor-pointer accent-blue-700"
+                      className="w-full cursor-pointer accent-[#1d76e8]"
                     />
                     {activeLayer.opacity > 0.65 && (
-                      <p className="mt-1 flex items-center gap-1.5 rounded bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
+                      <p className="mt-1 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        High opacity can hide ID numbers or face details.
+                        High opacity can hide document text.
                       </p>
                     )}
                   </div>
@@ -402,10 +542,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   <div className="grid grid-cols-2 gap-3">
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <label htmlFor="wm-size" className="font-medium text-zinc-800">
-                          Text size
+                        <label htmlFor="wm-size" className="font-semibold text-slate-800">
+                          Size
                         </label>
-                        <span className="font-mono-num text-stone-600">{activeLayer.fontSize}</span>
+                        <span className="font-mono-num text-slate-600">{activeLayer.fontSize}</span>
                       </div>
                       <input
                         id="wm-size"
@@ -416,16 +556,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { fontSize: Number(e.target.value) })
                         }
-                        className="w-full cursor-pointer accent-blue-700"
+                        className="w-full cursor-pointer accent-[#1d76e8]"
                       />
                     </div>
 
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <label htmlFor="wm-angle" className="font-medium text-zinc-800">
+                        <label htmlFor="wm-angle" className="font-semibold text-slate-800">
                           Angle
                         </label>
-                        <span className="font-mono-num text-stone-600">{activeLayer.angle}°</span>
+                        <span className="font-mono-num text-slate-600">{activeLayer.angle}°</span>
                       </div>
                       <input
                         id="wm-angle"
@@ -436,7 +576,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { angle: Number(e.target.value) })
                         }
-                        className="w-full cursor-pointer accent-blue-700"
+                        className="w-full cursor-pointer accent-[#1d76e8]"
                       />
                     </div>
                   </div>
@@ -444,10 +584,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   {activeLayer.style === 'tiled' && (
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
-                        <label htmlFor="wm-spacing" className="font-medium text-zinc-800">
-                          Grid spacing
+                        <label htmlFor="wm-spacing" className="font-semibold text-slate-800">
+                          Spacing
                         </label>
-                        <span className="font-mono-num text-stone-600">
+                        <span className="font-mono-num text-slate-600">
                           {activeLayer.spacing.toFixed(1)}×
                         </span>
                       </div>
@@ -460,87 +600,108 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { spacing: Number(e.target.value) / 10 })
                         }
-                        className="w-full cursor-pointer accent-blue-700"
+                        className="w-full cursor-pointer accent-[#1d76e8]"
                       />
                     </div>
                   )}
 
-                  {activeLayer.style === 'palang' && (
-                    <div className="space-y-2 rounded-lg border border-[#e5e0d5] bg-[#faf9f6] p-2.5">
-                      <div className="flex items-center justify-between text-xs">
-                        <span className="font-medium text-zinc-800">Placement</span>
-                        <div className="inline-flex rounded border border-[#d6d0c4] bg-white p-0.5">
-                          <button
-                            type="button"
-                            onClick={() => onUpdateLayer(activeLayer.id, { palangSpan: 'corner' })}
-                            className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium ${
-                              activeLayer.palangSpan === 'corner'
-                                ? 'bg-zinc-900 text-white'
-                                : 'text-stone-600'
-                            }`}
-                          >
-                            Corner
-                          </button>
-                          <button
-                            type="button"
-                            onClick={() => onUpdateLayer(activeLayer.id, { palangSpan: 'full' })}
-                            className={`cursor-pointer rounded px-2 py-0.5 text-[11px] font-medium ${
-                              activeLayer.palangSpan === 'full'
-                                ? 'bg-zinc-900 text-white'
-                                : 'text-stone-600'
-                            }`}
-                          >
-                            Full sheet
-                          </button>
-                        </div>
+                  {(activeLayer.style === 'palang' || activeLayer.style === 'stamp') && (
+                    <div className="space-y-2 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-2.5">
+                      <div className="flex items-center justify-between gap-2 text-xs">
+                        <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-800">
+                          <input
+                            type="checkbox"
+                            checked={activeLayer.showRails !== false}
+                            onChange={(e) =>
+                              onUpdateLayer(activeLayer.id, { showRails: e.target.checked })
+                            }
+                            className="accent-[#1d76e8]"
+                          />
+                          {activeLayer.style === 'stamp' ? 'Box border' : 'Parallel lines'}
+                        </label>
+
+                        {activeLayer.style === 'palang' && (
+                          <div className="inline-flex rounded-lg border border-[#cfe2fb] bg-white p-0.5">
+                            <button
+                              type="button"
+                              onClick={() =>
+                                onUpdateLayer(activeLayer.id, { palangSpan: 'corner' })
+                              }
+                              className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                activeLayer.palangSpan === 'corner'
+                                  ? 'bg-[#55abff] text-slate-950'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              Corner
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => onUpdateLayer(activeLayer.id, { palangSpan: 'full' })}
+                              className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                                activeLayer.palangSpan === 'full'
+                                  ? 'bg-[#55abff] text-slate-950'
+                                  : 'text-slate-600'
+                              }`}
+                            >
+                              Full sheet
+                            </button>
+                          </div>
+                        )}
                       </div>
 
-                      <div className="grid grid-cols-2 gap-3">
-                        <div>
-                          <div className="mb-1 flex justify-between text-[11px]">
-                            <label htmlFor="wm-rail-width" className="font-medium text-zinc-800">
-                              Line width
-                            </label>
-                            <span className="font-mono-num text-stone-600">
-                              {activeLayer.lineWidth} px
-                            </span>
+                      {activeLayer.showRails !== false && (
+                        <div className="grid grid-cols-2 gap-3">
+                          <div>
+                            <div className="mb-1 flex justify-between text-[11px]">
+                              <label htmlFor="wm-rail-width" className="font-semibold text-slate-700">
+                                Stroke
+                              </label>
+                              <span className="font-mono-num text-slate-600">
+                                {activeLayer.lineWidth} px
+                              </span>
+                            </div>
+                            <input
+                              id="wm-rail-width"
+                              type="range"
+                              min={1}
+                              max={12}
+                              step={0.5}
+                              value={activeLayer.lineWidth}
+                              onChange={(e) =>
+                                onUpdateLayer(activeLayer.id, {
+                                  lineWidth: Number(e.target.value),
+                                })
+                              }
+                              className="w-full cursor-pointer accent-[#1d76e8]"
+                            />
                           </div>
-                          <input
-                            id="wm-rail-width"
-                            type="range"
-                            min={1}
-                            max={12}
-                            step={0.5}
-                            value={activeLayer.lineWidth}
-                            onChange={(e) =>
-                              onUpdateLayer(activeLayer.id, { lineWidth: Number(e.target.value) })
-                            }
-                            className="w-full cursor-pointer accent-blue-700"
-                          />
-                        </div>
 
-                        <div>
-                          <div className="mb-1 flex justify-between text-[11px]">
-                            <label htmlFor="wm-rail-gap" className="font-medium text-zinc-800">
-                              Line gap
-                            </label>
-                            <span className="font-mono-num text-stone-600">
-                              {activeLayer.bandGap}
-                            </span>
-                          </div>
-                          <input
-                            id="wm-rail-gap"
-                            type="range"
-                            min={28}
-                            max={150}
-                            value={activeLayer.bandGap}
-                            onChange={(e) =>
-                              onUpdateLayer(activeLayer.id, { bandGap: Number(e.target.value) })
-                            }
-                            className="w-full cursor-pointer accent-blue-700"
-                          />
+                          {activeLayer.style === 'palang' && (
+                            <div>
+                              <div className="mb-1 flex justify-between text-[11px]">
+                                <label htmlFor="wm-rail-gap" className="font-semibold text-slate-700">
+                                  Line gap
+                                </label>
+                                <span className="font-mono-num text-slate-600">
+                                  {activeLayer.bandGap}
+                                </span>
+                              </div>
+                              <input
+                                id="wm-rail-gap"
+                                type="range"
+                                min={28}
+                                max={150}
+                                value={activeLayer.bandGap}
+                                onChange={(e) =>
+                                  onUpdateLayer(activeLayer.id, { bandGap: Number(e.target.value) })
+                                }
+                                className="w-full cursor-pointer accent-[#1d76e8]"
+                              />
+                            </div>
+                          )}
                         </div>
-                      </div>
+                      )}
                     </div>
                   )}
                 </div>
@@ -552,14 +713,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
         {activeTab === 'redact' && (
           <div className="space-y-4">
             <div>
-              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-stone-500">
-                Rotate & crop
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Orient & Crop
               </span>
               <div className="grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => onRotatePage(-90)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#d6d0c4] bg-white px-2 py-2 text-xs font-medium text-zinc-800 transition-colors hover:bg-[#f6f4ef]"
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#eef5ff]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   -90°
@@ -567,7 +728,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <button
                   type="button"
                   onClick={() => onRotatePage(90)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border border-[#d6d0c4] bg-white px-2 py-2 text-xs font-medium text-zinc-800 transition-colors hover:bg-[#f6f4ef]"
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#eef5ff]"
                 >
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                   +90°
@@ -575,10 +736,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <button
                   type="button"
                   onClick={() => onToolModeChange(toolMode === 'crop' ? 'redact' : 'crop')}
-                  className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border px-2 py-2 text-xs font-medium transition-colors ${
+                  className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${
                     toolMode === 'crop'
-                      ? 'border-emerald-700 bg-emerald-700 text-white'
-                      : 'border-[#d6d0c4] bg-white text-zinc-800 hover:bg-[#f6f4ef]'
+                      ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                      : 'border-[#cfe2fb] bg-white text-slate-800 hover:bg-[#eef5ff]'
                   }`}
                 >
                   <Crop className="h-3.5 w-3.5" aria-hidden="true" />
@@ -587,50 +748,38 @@ export function InspectorPanel(props: InspectorPanelProps) {
               </div>
             </div>
 
-            <div className="border-t border-[#edeae2] pt-3">
+            <div className="border-t border-[#e2edfc] pt-3">
               <div className="mb-1.5 flex items-center justify-between">
-                <span className="text-[11px] font-semibold uppercase tracking-wide text-stone-500">
-                  Cover style
+                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                  Blackout Tool
                 </span>
                 <button
                   type="button"
                   onClick={() => onToolModeChange(toolMode === 'redact' ? 'preview' : 'redact')}
-                  className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-semibold ${
+                  className={`cursor-pointer rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
                     toolMode === 'redact'
-                      ? 'bg-blue-700 text-white'
-                      : 'bg-stone-100 text-stone-700 hover:bg-stone-200'
+                      ? 'bg-[#55abff] text-slate-950'
+                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
                   }`}
                 >
-                  {toolMode === 'redact' ? 'Drawing on' : 'Draw boxes'}
+                  {toolMode === 'redact' ? 'Drawing on' : 'Enable draw'}
                 </button>
               </div>
 
               <div className="space-y-1.5">
                 {(
                   [
-                    {
-                      id: 'solid-black',
-                      title: 'Solid black (safest)',
-                      desc: 'Best for ID numbers, bank digits, and addresses.',
-                    },
-                    {
-                      id: 'solid-white',
-                      title: 'Solid white',
-                      desc: 'Clean white cover for pale forms.',
-                    },
-                    {
-                      id: 'pixelate',
-                      title: 'Pixelate',
-                      desc: 'Block mosaic; use Solid black for small text.',
-                    },
+                    { id: 'solid-black', title: 'Solid black', desc: 'Flattened mask for sensitive digits' },
+                    { id: 'solid-white', title: 'Solid white', desc: 'Clean whiteout cover' },
+                    { id: 'pixelate', title: 'Pixelate', desc: 'Coarse mosaic blocks' },
                   ] as const
                 ).map((item) => (
                   <label
                     key={item.id}
-                    className={`flex cursor-pointer items-start gap-2 rounded-lg border p-2 transition-colors ${
+                    className={`flex cursor-pointer items-start gap-2 rounded-xl border p-2.5 transition-colors ${
                       activeRedactionMode === item.id
-                        ? 'border-blue-700 bg-blue-50/40'
-                        : 'border-[#e5e0d5] hover:bg-[#faf9f6]'
+                        ? 'border-[#1d76e8] bg-[#eef6ff]'
+                        : 'border-[#dcebfa] hover:bg-[#f7faff]'
                     }`}
                   >
                     <input
@@ -641,11 +790,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onRedactionModeChange(item.id);
                         onToolModeChange('redact');
                       }}
-                      className="mt-0.5 accent-blue-700"
+                      className="mt-0.5 accent-[#1d76e8]"
                     />
                     <div>
-                      <div className="text-xs font-semibold text-zinc-900">{item.title}</div>
-                      <div className="text-[11px] text-stone-500">{item.desc}</div>
+                      <div className="text-xs font-bold text-slate-900">{item.title}</div>
+                      <div className="text-[11px] text-slate-500">{item.desc}</div>
                     </div>
                   </label>
                 ))}
@@ -653,33 +802,28 @@ export function InspectorPanel(props: InspectorPanelProps) {
             </div>
 
             {activePage && (
-              <div className="flex items-center justify-between rounded-lg bg-[#faf9f6] px-3 py-2 text-xs">
-                <span className="font-mono-num text-stone-700">
-                  {formatBoxCount(activePage.redactions.length)} on page
+              <div className="flex items-center justify-between rounded-xl bg-[#f7faff] px-3 py-2 text-xs">
+                <span className="font-mono-num font-semibold text-slate-700">
+                  {formatBoxCount(activePage.redactions.length)}
                 </span>
                 {activePage.redactions.length > 0 && (
                   <button
                     type="button"
                     onClick={onClearPageRedactions}
-                    className="cursor-pointer font-medium text-red-700 hover:underline"
+                    className="cursor-pointer font-semibold text-red-600 hover:underline"
                   >
                     Clear page
                   </button>
                 )}
               </div>
             )}
-
-            <p className="flex items-start gap-2 rounded-lg border border-emerald-200 bg-emerald-50 p-2.5 text-[11px] text-emerald-950">
-              <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              Export flattens every page into plain pixels so covered numbers cannot be recovered.
-            </p>
           </div>
         )}
 
         {activeTab === 'export' && (
           <div className="space-y-4">
             <div>
-              <label htmlFor="export-name" className="mb-1 block text-xs font-medium text-zinc-800">
+              <label htmlFor="export-name" className="mb-1 block text-xs font-semibold text-slate-800">
                 File name
               </label>
               <input
@@ -691,43 +835,43 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 value={baseFilename}
                 onChange={(e) => onBaseFilenameChange(e.target.value)}
                 placeholder="readydoc-pack…"
-                className="w-full rounded-lg border border-[#d6d0c4] bg-white px-2.5 py-1.5 text-sm text-zinc-900"
+                className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm text-slate-900"
               />
             </div>
 
             <div>
-              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-stone-500">
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
                 Format
               </span>
               <div className="grid grid-cols-2 gap-1.5">
                 {(
                   [
-                    { id: 'pdf', label: 'Combined PDF', note: 'Best for portals' },
-                    { id: 'jpg', label: 'JPG image', note: pageCount > 1 ? 'First page' : 'Compact file' },
-                    { id: 'png', label: 'PNG image', note: 'Sharp text' },
-                    { id: 'zip', label: 'ZIP archive', note: `All ${pageCount} pages` },
+                    { id: 'pdf', label: 'Combined PDF', note: 'Multi-page doc' },
+                    { id: 'jpg', label: 'JPG', note: pageCount > 1 ? 'First page' : 'Compact image' },
+                    { id: 'png', label: 'PNG', note: 'Lossless sharp' },
+                    { id: 'zip', label: 'ZIP', note: `All ${pageCount} pages` },
                   ] as const
                 ).map((fmt) => (
                   <button
                     key={fmt.id}
                     type="button"
                     onClick={() => onExportFormatChange(fmt.id)}
-                    className={`cursor-pointer rounded-lg border p-2 text-left transition-colors ${
+                    className={`cursor-pointer rounded-xl border p-2 text-left transition-colors ${
                       exportFormat === fmt.id
-                        ? 'border-blue-700 bg-blue-50/45 ring-1 ring-blue-700'
-                        : 'border-[#e5e0d5] hover:bg-[#faf9f6]'
+                        ? 'border-[#1d76e8] bg-[#eef6ff] ring-1 ring-[#55abff]'
+                        : 'border-[#dcebfa] hover:bg-[#f7faff]'
                     }`}
                   >
-                    <div className="text-xs font-semibold text-zinc-900">{fmt.label}</div>
-                    <div className="text-[10px] text-stone-500">{fmt.note}</div>
+                    <div className="text-xs font-bold text-slate-900">{fmt.label}</div>
+                    <div className="text-[10px] text-slate-500">{fmt.note}</div>
                   </button>
                 ))}
               </div>
             </div>
 
             <div>
-              <span className="mb-1.5 block text-[11px] font-semibold uppercase tracking-wide text-stone-500">
-                Max file size
+              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
+                Max Size
               </span>
               <div className="flex flex-wrap gap-1.5">
                 {SIZE_TARGETS.map((target) => {
@@ -740,10 +884,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onCustomTargetKbChange('');
                         onTargetBytesChange(target.maxBytes);
                       }}
-                      className={`font-mono-num cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                      className={`font-mono-num cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${
                         selected
-                          ? 'border-zinc-900 bg-zinc-900 text-white'
-                          : 'border-[#d6d0c4] bg-white text-zinc-700 hover:bg-[#f6f4ef]'
+                          ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                          : 'border-[#cfe2fb] bg-white text-slate-700 hover:bg-[#eef5ff]'
                       }`}
                     >
                       {target.label}
@@ -753,8 +897,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
               </div>
 
               <div className="mt-2.5 flex items-center gap-2">
-                <label htmlFor="custom-kb" className="text-xs text-stone-600">
-                  Custom max KB:
+                <label htmlFor="custom-kb" className="text-xs font-medium text-slate-600">
+                  Custom KB:
                 </label>
                 <input
                   id="custom-kb"
@@ -770,37 +914,32 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     onTargetBytesChange(Number.isFinite(kb) && kb >= 50 ? kb * 1024 : null);
                   }}
                   placeholder="850"
-                  className="font-mono-num w-24 rounded-lg border border-[#d6d0c4] px-2 py-1 text-xs text-zinc-900"
+                  className="font-mono-num w-24 rounded-xl border border-[#cfe2fb] px-2 py-1 text-xs text-slate-900"
                 />
               </div>
 
               {exportFormat === 'png' && targetBytes !== null && (
-                <p className="mt-2 rounded bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
-                  To stay under your size limit, pages export as optimized JPEG images.
+                <p className="mt-2 rounded-lg bg-amber-50 px-2.5 py-1.5 text-[11px] text-amber-900">
+                  Size limits re-encode pages as optimized JPEG.
                 </p>
               )}
             </div>
 
             <div aria-live="polite" className="space-y-2">
               {exportProgress && (
-                <p className="rounded-lg bg-blue-50 px-3 py-2 text-xs font-medium text-blue-950">
+                <div className="rounded-xl border border-[#93c5fd] bg-[#eef6ff] px-3 py-2 text-xs font-semibold text-[#1d76e8]">
                   {exportProgress}
-                </p>
+                </div>
               )}
 
               {lastExportSummary && (
-                <div className="rd-receipt-in rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-950">
-                  <div dir="auto" className="break-all font-semibold">
-                    Saved {lastExportSummary.filename}
+                <div className="rd-receipt-in rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-950">
+                  <div dir="auto" className="break-all font-bold">
+                    {lastExportSummary.filename}
                   </div>
                   <div className="font-mono-num mt-0.5 text-[11px]">
-                    {formatBytes(lastExportSummary.totalBytes)} · EXIF removed · 0 B uploaded
+                    {formatBytes(lastExportSummary.totalBytes)} · Flattened locally · 0 B sent
                   </div>
-                  {lastExportSummary.lowRes && (
-                    <div className="mt-1 text-amber-900">
-                      Resolution was reduced to fit your file size or device memory limit.
-                    </div>
-                  )}
                 </div>
               )}
             </div>
@@ -809,7 +948,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               type="button"
               disabled={exporting}
               onClick={onExport}
-              className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-blue-700 px-4 py-3 text-sm font-semibold text-white transition-colors hover:bg-blue-800 active:scale-[0.99] disabled:opacity-60"
+              className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-3 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
             >
               <Download className="h-4 w-4" aria-hidden="true" />
               {exporting ? 'Creating file…' : `Download ${exportFormat.toUpperCase()}`}

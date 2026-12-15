@@ -31,7 +31,7 @@ server.registerTool(
           {
             presets: READYDOC_PRESETS,
             portalCapsBytes: [500_000, 1_000_000, 2_000_000, 5_000_000],
-            webApp: 'https://readydoc.app',
+            webApp: 'https://readydoc.dev',
           },
           null,
           2

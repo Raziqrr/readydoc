@@ -18,6 +18,10 @@ export interface PagePrep {
   crop: NormalizedRect | null;
 }
 
+export type WatermarkAnchor = 'tl' | 'tr' | 'bl' | 'br' | 'center';
+
+export type WatermarkWeight = 'normal' | 'bold' | 'heavy';
+
 export interface WatermarkLayer {
   id: string;
   name: string;
@@ -33,8 +37,13 @@ export interface WatermarkLayer {
   angle: number; // -90 to +90 deg
   spacing: number; // 1.1 - 3.5 multiplier for tiled grid
   lineWidth: number; // 1 - 12 px at 1000px reference
-  bandGap: number; // 24 - 160 px gap between palang rails at 1000px reference
+  bandGap: number; // 24 - 160 px gap between parallel rails at 1000px reference
   palangSpan: 'corner' | 'full';
+  cornerAnchor?: WatermarkAnchor;
+  fontWeight?: WatermarkWeight;
+  showRails?: boolean;
+  pageScope?: 'all' | 'selected';
+  pageIds?: string[];
 }
 
 export interface RedactionBox extends NormalizedRect {

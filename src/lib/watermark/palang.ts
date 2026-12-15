@@ -12,12 +12,25 @@ export const palangRenderer: WatermarkLayerRenderer = {
     const halfGap = gap / 2;
     const spanLen = Math.hypot(bounds.width, bounds.height) * 1.3;
 
-    const anchorX = layer.palangSpan === 'corner' ? bounds.width * 0.34 : bounds.width * 0.5;
-    const anchorY = layer.palangSpan === 'corner' ? bounds.height * 0.34 : bounds.height * 0.5;
+    const anchor = layer.cornerAnchor ?? 'tl';
+    const anchorCoords =
+      layer.palangSpan === 'full' || anchor === 'center'
+        ? { x: bounds.width * 0.5, y: bounds.height * 0.5 }
+        : anchor === 'tr'
+          ? { x: bounds.width * 0.68, y: bounds.height * 0.3 }
+          : anchor === 'bl'
+            ? { x: bounds.width * 0.32, y: bounds.height * 0.7 }
+            : anchor === 'br'
+              ? { x: bounds.width * 0.68, y: bounds.height * 0.7 }
+              : { x: bounds.width * 0.32, y: bounds.height * 0.3 };
+
     const maxTextWidth =
       layer.palangSpan === 'corner'
-        ? Math.min(bounds.width, bounds.height) * 0.68
+        ? Math.min(bounds.width, bounds.height) * 0.72
         : Math.hypot(bounds.width, bounds.height) * 0.85;
+
+    const weightNum =
+      layer.fontWeight === 'normal' ? '500' : layer.fontWeight === 'heavy' ? '900' : '700';
 
     ctx.save();
     ctx.globalAlpha = layer.opacity;
@@ -28,16 +41,17 @@ export const palangRenderer: WatermarkLayerRenderer = {
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
 
-    ctx.translate(anchorX, anchorY);
+    ctx.translate(anchorCoords.x, anchorCoords.y);
     ctx.rotate(toRadians(layer.angle));
 
-    // Parallel rails (//)
-    ctx.beginPath();
-    ctx.moveTo(-spanLen / 2, -halfGap);
-    ctx.lineTo(spanLen / 2, -halfGap);
-    ctx.moveTo(-spanLen / 2, halfGap);
-    ctx.lineTo(spanLen / 2, halfGap);
-    ctx.stroke();
+    if (layer.showRails !== false) {
+      ctx.beginPath();
+      ctx.moveTo(-spanLen / 2, -halfGap);
+      ctx.lineTo(spanLen / 2, -halfGap);
+      ctx.moveTo(-spanLen / 2, halfGap);
+      ctx.lineTo(spanLen / 2, halfGap);
+      ctx.stroke();
+    }
 
     // Centered purpose & metadata lines between rails
     const lineStep = fontPx * 1.18;
@@ -45,7 +59,7 @@ export const palangRenderer: WatermarkLayerRenderer = {
     lines.forEach((line, index) => {
       const isMain = index === 0;
       const size = isMain ? fontPx : Math.max(9, Math.round(fontPx * 0.72));
-      ctx.font = `${isMain ? '700' : '600'} ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+      ctx.font = `${isMain ? weightNum : '600'} ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
       ctx.fillText(line, 0, startY + index * lineStep, maxTextWidth);
     });
 

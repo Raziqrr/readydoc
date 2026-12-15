@@ -4,8 +4,19 @@ import { REDACTION_RENDERERS } from './redact/registry';
 import { WATERMARK_RENDERERS } from './watermark/registry';
 
 /**
+ * Returns true if the layer is active and targets the given page.
+ */
+export function doesLayerApplyToPage(layer: WatermarkLayer, page: DocumentPage): boolean {
+  if (!layer.enabled || !page.applyWatermark) return false;
+  if (layer.pageScope === 'selected') {
+    return (layer.pageIds ?? []).includes(page.id);
+  }
+  return true;
+}
+
+/**
  * Pure SOLID compositor: applies PagePrep (rotation + crop), burns per-page redactions
- * into pixels, and draws enabled WatermarkLayer strategies on top.
+ * into pixels, and draws enabled WatermarkLayer strategies matching the page scope.
  */
 export function renderPageToCanvas(
   sourceCanvas: CanvasLike,
@@ -54,13 +65,11 @@ export function renderPageToCanvas(
     renderer.draw(ctx, outCanvas, box, bounds);
   }
 
-  // 3. Draw modular watermark layers in order.
-  if (page.applyWatermark) {
-    for (const layer of layers) {
-      if (!layer.enabled) continue;
-      const renderer = WATERMARK_RENDERERS[layer.style];
-      renderer.draw(ctx, bounds, layer);
-    }
+  // 3. Draw modular watermark layers in order for matching page scope.
+  for (const layer of layers) {
+    if (!doesLayerApplyToPage(layer, page)) continue;
+    const renderer = WATERMARK_RENDERERS[layer.style];
+    renderer.draw(ctx, bounds, layer);
   }
 
   return outCanvas;

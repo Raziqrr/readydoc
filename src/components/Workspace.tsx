@@ -6,7 +6,6 @@ import {
   FileUp,
   Layers,
   Plus,
-  ShieldCheck,
   Sparkles,
 } from 'lucide-react';
 import type {
@@ -15,6 +14,7 @@ import type {
   NormalizedRect,
   RedactionMode,
   WatermarkLayer,
+  WatermarkStyle,
 } from '../lib/types';
 import { exportDocumentPack } from '../lib/exporter';
 import { rotateStep } from '../lib/geometry';
@@ -23,7 +23,12 @@ import {
   LARGE_BATCH_BYTES_THRESHOLD,
   LARGE_BATCH_PAGE_THRESHOLD,
 } from '../lib/ingest';
-import { createLayerId, formatDefaultDate, SIZE_TARGETS, WATERMARK_PRESETS } from '../lib/presets';
+import {
+  buildLayerForStyle,
+  formatDefaultDate,
+  SIZE_TARGETS,
+  WATERMARK_TYPES,
+} from '../lib/presets';
 import { createSampleMockIdPage } from '../lib/sample';
 import { InspectorPanel, type InspectorTab } from './InspectorPanel';
 import { PageStrip } from './PageStrip';
@@ -34,10 +39,9 @@ export function Workspace() {
 
   const [pages, setPages] = useState<DocumentPage[]>([]);
   const [activePageId, setActivePageId] = useState<string | null>(null);
-  const [selectedPresetId, setSelectedPresetId] = useState<string>(WATERMARK_PRESETS[0].id);
-  const [layers, setLayers] = useState<WatermarkLayer[]>(() =>
-    WATERMARK_PRESETS[0].buildLayers(formatDefaultDate())
-  );
+  const [layers, setLayers] = useState<WatermarkLayer[]>(() => [
+    buildLayerForStyle('palang', formatDefaultDate()),
+  ]);
   const [activeLayerId, setActiveLayerId] = useState<string | null>(null);
 
   const [activeTab, setActiveTab] = useState<InspectorTab>('watermark');
@@ -80,12 +84,10 @@ export function Workspace() {
   const handleFilesConfirmed = useCallback(async (files: File[]) => {
     setIngesting(true);
     setErrors([]);
-    setIngestMessage('Opening files on device…');
+    setIngestMessage('Opening files in browser memory…');
     try {
       const result = await ingestFiles(files, (msg) => setIngestMessage(msg));
-      if (result.errors.length > 0) {
-        setErrors(result.errors);
-      }
+      if (result.errors.length > 0) setErrors(result.errors);
       if (result.pages.length > 0) {
         setPages((prev) => [...prev, ...result.pages]);
         setActivePageId((current) => current ?? result.pages[0].id);
@@ -116,10 +118,17 @@ export function Workspace() {
 
   async function handleLoadSample() {
     setErrors([]);
-    const sample = await createSampleMockIdPage();
-    setPages((prev) => [...prev, sample]);
-    setActivePageId(sample.id);
-    setBaseFilename('sample-id-protected');
+    setIngesting(true);
+    setIngestMessage('Generating sample card locally…');
+    try {
+      const sample = await createSampleMockIdPage();
+      setPages((prev) => [...prev, sample]);
+      setActivePageId(sample.id);
+      setBaseFilename('sample-id');
+    } finally {
+      setIngesting(false);
+      setIngestMessage(null);
+    }
   }
 
   function handleDeletePage(id: string) {
@@ -152,36 +161,10 @@ export function Workspace() {
     setPages((prev) => prev.map((p) => (p.id === activePage.id ? updater(p) : p)));
   }
 
-  function handleApplyPreset(presetId: string) {
-    const preset = WATERMARK_PRESETS.find((p) => p.id === presetId);
-    if (!preset) return;
-    setSelectedPresetId(preset.id);
-    const nextLayers = preset.buildLayers(formatDefaultDate());
-    setLayers(nextLayers);
-    setActiveLayerId(nextLayers[0]?.id ?? null);
-  }
-
-  function handleAddLayer() {
-    const newLayer: WatermarkLayer = {
-      id: createLayerId('layer'),
-      name: 'Custom Layer',
-      enabled: true,
-      style: 'palang',
-      text: 'CONFIDENTIAL COPY',
-      recipient: '',
-      dateText: formatDefaultDate(),
-      includeDate: true,
-      fontSize: 22,
-      color: '#1d4ed8',
-      opacity: 0.45,
-      angle: -38,
-      spacing: 2.1,
-      lineWidth: 3,
-      bandGap: 60,
-      palangSpan: 'corner',
-    };
-    setLayers((prev) => [...prev, newLayer]);
-    setActiveLayerId(newLayer.id);
+  function handleAddLayerOfType(style: WatermarkStyle) {
+    const layer = buildLayerForStyle(style, formatDefaultDate());
+    setLayers((prev) => [...prev, layer]);
+    setActiveLayerId(layer.id);
   }
 
   function handleDuplicateLayer(id: string) {
@@ -189,17 +172,31 @@ export function Workspace() {
     if (!src) return;
     const copy: WatermarkLayer = {
       ...src,
-      id: createLayerId('copy'),
+      id: `${src.id}-copy-${Math.random().toString(36).slice(2, 6)}`,
       name: `${src.name} Copy`,
     };
     setLayers((prev) => [...prev, copy]);
     setActiveLayerId(copy.id);
   }
 
+  function handleToggleLayerPage(layerId: string, pageId: string) {
+    setLayers((prev) =>
+      prev.map((layer) => {
+        if (layer.id !== layerId) return layer;
+        const currentIds = layer.pageIds ?? [];
+        const exists = currentIds.includes(pageId);
+        const nextIds = exists
+          ? currentIds.filter((id) => id !== pageId)
+          : [...currentIds, pageId];
+        return { ...layer, pageScope: 'selected', pageIds: nextIds };
+      })
+    );
+  }
+
   async function handleExport() {
     if (pages.length === 0) return;
     setExporting(true);
-    setExportProgress('Creating flattened file…');
+    setExportProgress('Compositing pixels locally (0 B uploaded)…');
     setErrors([]);
     try {
       const artifact = await exportDocumentPack(
@@ -212,7 +209,9 @@ export function Workspace() {
           baseFilename,
         },
         (current, total, notice) => {
-          setExportProgress(notice ?? `Processing page ${current} of ${total} locally…`);
+          setExportProgress(
+            notice ?? `Processing page ${current}/${total} in browser · 0 B uploaded`
+          );
         }
       );
 
@@ -243,15 +242,17 @@ export function Workspace() {
       ? `< ${customTargetKb} KB`
       : SIZE_TARGETS.find((t) => t.maxBytes === targetBytes)?.label ?? 'Original';
 
+  const primaryType = layers[0]?.style ?? 'palang';
+
   return (
-    <div className="space-y-3.5">
+    <div className="space-y-4">
       <input
         ref={fileInputRef}
         type="file"
         multiple
         accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf"
         className="hidden"
-        aria-label="Choose documents from your device"
+        aria-label="Choose documents"
         onChange={(e) => {
           if (e.target.files) handleIncomingFiles(e.target.files);
           e.target.value = '';
@@ -277,21 +278,19 @@ export function Workspace() {
           aria-label="Large batch confirmation"
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
         >
-          <p>
-            This batch has {pendingLargeFiles.length} files. ReadyDoc loads one page at a time to protect browser memory. Continue?
-          </p>
+          <p>Large batch ({pendingLargeFiles.length} files). Load one page at a time?</p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => void handleFilesConfirmed(pendingLargeFiles)}
-              className="cursor-pointer rounded-lg bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-950"
+              className="cursor-pointer rounded-lg bg-amber-900 px-3 py-1.5 font-semibold text-white"
             >
-              Load files
+              Continue
             </button>
             <button
               type="button"
               onClick={() => setPendingLargeFiles(null)}
-              className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-950 hover:bg-amber-100"
+              className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium"
             >
               Cancel
             </button>
@@ -300,7 +299,7 @@ export function Workspace() {
       )}
 
       {pages.length === 0 ? (
-        /* Clean Direct Drop Desk */
+        /* Pop-Collectible Sky Studio Intake */
         <section
           onDragOver={(e) => {
             e.preventDefault();
@@ -312,77 +311,92 @@ export function Workspace() {
             setDragOver(false);
             if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
           }}
-          className="rd-enter rounded-2xl border border-[#e5e0d5] bg-white p-4 shadow-xs sm:p-6"
+          className="rd-enter pop-card rounded-3xl p-5 sm:p-8"
         >
-          {/* Quick Preset Picker before upload */}
-          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#edeae2] pb-4">
-            <div className="flex flex-wrap items-center gap-1.5">
-              <span className="mr-1 text-xs font-medium text-stone-500">Default stamp:</span>
-              {WATERMARK_PRESETS.map((preset) => {
-                const selected = selectedPresetId === preset.id;
-                return (
-                  <button
-                    key={preset.id}
-                    type="button"
-                    onClick={() => handleApplyPreset(preset.id)}
-                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors ${
-                      selected
-                        ? 'bg-zinc-900 text-white'
-                        : 'bg-[#f6f4ef] text-stone-700 hover:bg-[#edeae2]'
-                    }`}
-                  >
-                    {preset.name}
-                  </button>
-                );
-              })}
+          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+            <div>
+              <span className="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 font-mono-num text-[11px] font-bold text-slate-950">
+                STUDIO
+              </span>
+              <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+                Prepare documents before sharing.
+              </h1>
             </div>
-            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800">
-              <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-              0 bytes uploaded
-            </span>
+
+            {ingesting && ingestMessage && (
+              <div className="rounded-xl border border-[#3898ff] bg-[#eef6ff] px-3 py-1.5 text-xs font-semibold text-[#1d76e8]">
+                {ingestMessage}
+              </div>
+            )}
+          </div>
+
+          {/* Interactive Watermark Type Shelf */}
+          <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+            {WATERMARK_TYPES.map((wt, i) => {
+              const selected = primaryType === wt.style;
+              return (
+                <button
+                  key={wt.style}
+                  type="button"
+                  onClick={() => {
+                    const next = buildLayerForStyle(wt.style, formatDefaultDate());
+                    setLayers([next]);
+                    setActiveLayerId(next.id);
+                  }}
+                  className={`cursor-pointer rounded-2xl border p-3 text-left transition-all ${
+                    selected
+                      ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_3px_0_#0f172a]'
+                      : 'border-[#cfe2fb] bg-[#f7faff] text-slate-800 hover:border-[#55abff]'
+                  }`}
+                >
+                  <div className="font-mono-num text-[10px] font-bold opacity-70">
+                    {String(i + 1).padStart(2, '0')}
+                  </div>
+                  <div className="font-display mt-0.5 text-sm font-bold">{wt.label}</div>
+                  <div className="text-[11px] opacity-80">{wt.hint}</div>
+                </button>
+              );
+            })}
           </div>
 
           <div
-            className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
+            className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
               dragOver
-                ? 'border-blue-700 bg-blue-50/55'
-                : 'border-[#d6d0c4] bg-[#faf9f6] hover:border-stone-400'
+                ? 'border-[#1d76e8] bg-[#e2efff]'
+                : 'border-[#bdd8fc] bg-[#f6faff] hover:border-[#55abff]'
             }`}
           >
-            <div className="mb-3 rounded-full border border-[#e5e0d5] bg-white p-3 text-zinc-800 shadow-2xs">
+            <div className="mb-3 rounded-2xl border border-[#cfe2fb] bg-white p-3.5 text-[#1d76e8] shadow-2xs">
               <FileUp className="h-5 w-5" aria-hidden="true" />
             </div>
-            <h2 className="text-base font-bold text-zinc-900 sm:text-lg">
-              Drop an ID photo, scan, or multi-page PDF
+            <h2 className="font-display text-lg font-bold text-slate-950">
+              Drop JPG, PNG, HEIC, or PDF
             </h2>
-            <p className="mt-1 max-w-md text-xs text-stone-600 sm:text-sm">
-              Works with JPG, PNG, WebP, iPhone HEIC, and PDF. Nothing is sent to a server.
-            </p>
 
-            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 disabled={ingesting}
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-60"
+                className="pop-pill-btn inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
-                {ingesting ? ingestMessage ?? 'Opening…' : 'Choose files'}
+                {ingesting ? ingestMessage ?? 'Loading…' : 'Choose files'}
               </button>
 
               <button
                 type="button"
                 disabled={ingesting}
                 onClick={() => void handleLoadSample()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#d6d0c4] bg-white px-4 py-2.5 text-sm font-medium text-zinc-800 transition-colors hover:bg-[#f6f4ef]"
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-[#eef5ff]"
               >
-                <Sparkles className="h-4 w-4 text-blue-700" aria-hidden="true" />
-                Load sample ID
+                <Sparkles className="h-4 w-4 text-[#1d76e8]" aria-hidden="true" />
+                Load sample
               </button>
             </div>
           </div>
         </section>
       ) : (
-        /* Canvas-First Studio Bar + Workspace Split */
+        /* Active Studio Workbench */
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -396,36 +410,40 @@ export function Workspace() {
           }}
           className="rd-enter space-y-3"
         >
-          {/* Top Unified Command Bar */}
-          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#e5e0d5] bg-white px-3 py-2">
+          {/* Floating Studio Tool Dock */}
+          <div className="pop-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => fileInputRef.current?.click()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d0c4] bg-[#f6f4ef] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-[#edeae2]"
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-[#dcebfa]"
               >
-                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                <Plus className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
                 Add files
               </button>
-              <span className="font-mono-num hidden items-center gap-1.5 text-[11px] text-emerald-800 sm:inline-flex">
-                <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
-                0 B uploaded
-                {lastRenderMs !== null ? ` · ${lastRenderMs} ms` : ''}
-              </span>
+              {(ingesting || exporting || lastRenderMs !== null) && (
+                <span className="font-mono-num hidden rounded-full bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8] sm:inline-block">
+                  {ingesting
+                    ? ingestMessage ?? 'Decoding…'
+                    : exporting
+                      ? exportProgress ?? 'Saving locally…'
+                      : `${lastRenderMs} ms local`}
+                </span>
+              )}
             </div>
 
-            {/* Direct Tool Mode Pills */}
-            <div className="flex items-center gap-1 rounded-lg bg-[#f6f4ef] p-1">
+            {/* Direct Mode Switches */}
+            <div className="flex items-center gap-1 rounded-xl bg-[#eef5ff] p-1">
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('watermark');
                   setToolMode('preview');
                 }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
                   activeTab === 'watermark' && toolMode === 'preview'
-                    ? 'bg-white text-zinc-950 shadow-2xs'
-                    : 'text-stone-600 hover:text-zinc-950'
+                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                    : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 <Layers className="h-3.5 w-3.5" aria-hidden="true" />
@@ -437,14 +455,14 @@ export function Workspace() {
                   setActiveTab('redact');
                   setToolMode('redact');
                 }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
                   toolMode === 'redact'
-                    ? 'bg-white text-zinc-950 shadow-2xs'
-                    : 'text-stone-600 hover:text-zinc-950'
+                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                    : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                Hide numbers
+                Hide boxes
               </button>
               <button
                 type="button"
@@ -452,10 +470,10 @@ export function Workspace() {
                   setActiveTab('redact');
                   setToolMode('crop');
                 }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
                   toolMode === 'crop'
-                    ? 'bg-white text-zinc-950 shadow-2xs'
-                    : 'text-stone-600 hover:text-zinc-950'
+                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                    : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
                 <Crop className="h-3.5 w-3.5" aria-hidden="true" />
@@ -463,7 +481,6 @@ export function Workspace() {
               </button>
             </div>
 
-            {/* Always-Visible Save Split Action */}
             <div className="flex items-center gap-1.5">
               <button
                 type="button"
@@ -471,10 +488,10 @@ export function Workspace() {
                   setActiveTab('export');
                   setToolMode('preview');
                 }}
-                className={`font-mono-num cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                className={`font-mono-num cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${
                   activeTab === 'export'
-                    ? 'border-blue-700 bg-blue-50 text-blue-900'
-                    : 'border-[#d6d0c4] bg-white text-stone-700 hover:bg-[#f6f4ef]'
+                    ? 'border-[#1d76e8] bg-[#eef6ff] text-[#1d76e8]'
+                    : 'border-[#cfe2fb] bg-white text-slate-700 hover:bg-[#eef5ff]'
                 }`}
               >
                 {exportFormat.toUpperCase()} · {activeSizeLabel}
@@ -483,7 +500,7 @@ export function Workspace() {
                 type="button"
                 disabled={exporting}
                 onClick={() => void handleExport()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+                className="pop-pill-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
                 {exporting ? 'Saving…' : `Download ${exportFormat.toUpperCase()}`}
@@ -491,10 +508,11 @@ export function Workspace() {
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_336px]">
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_344px]">
             <div className="flex min-w-0 flex-col gap-3">
               <PageStrip
                 pages={pages}
+                layers={layers}
                 activeId={activePage?.id ?? null}
                 onSelect={(id) => {
                   setActivePageId(id);
@@ -552,11 +570,12 @@ export function Workspace() {
             <InspectorPanel
               activeTab={activeTab}
               onTabChange={setActiveTab}
+              pages={pages}
+              activePage={activePage}
               layers={layers}
               activeLayerId={activeLayerId}
               onSelectLayer={setActiveLayerId}
-              onApplyPreset={handleApplyPreset}
-              onAddLayer={handleAddLayer}
+              onAddLayerOfType={handleAddLayerOfType}
               onDuplicateLayer={handleDuplicateLayer}
               onDeleteLayer={(id) => {
                 setLayers((prev) => {
@@ -568,7 +587,7 @@ export function Workspace() {
               onUpdateLayer={(id, patch) =>
                 setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)))
               }
-              activePage={activePage}
+              onToggleLayerPage={handleToggleLayerPage}
               toolMode={toolMode}
               onToolModeChange={setToolMode}
               activeRedactionMode={activeRedactionMode}
@@ -595,7 +614,6 @@ export function Workspace() {
               exportProgress={exportProgress}
               lastExportSummary={lastExportSummary}
               onExport={() => void handleExport()}
-              pageCount={pages.length}
             />
           </div>
         </div>
