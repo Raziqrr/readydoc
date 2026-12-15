@@ -7,15 +7,15 @@ export const GET: APIRoute = () => {
   const origin = 'https://readydoc.dev';
   const staticUrls: Array<{ loc: string; priority: string; lastmod: string }> = [
     { loc: `${origin}/`, priority: '1.0', lastmod: '2026-12-16' },
-    { loc: `${origin}/guides`, priority: '0.9', lastmod: '2026-12-16' },
+    { loc: `${origin}/guides/`, priority: '0.9', lastmod: '2026-12-16' },
     ...GUIDES.map((g) => ({
-      loc: `${origin}/guides/${g.slug}`,
+      loc: `${origin}/guides/${g.slug}/`,
       priority: '0.8',
       lastmod: g.updatedAt,
     })),
-    { loc: `${origin}/about`, priority: '0.5', lastmod: '2026-12-16' },
-    { loc: `${origin}/privacy`, priority: '0.4', lastmod: '2026-12-16' },
-    { loc: `${origin}/terms`, priority: '0.4', lastmod: '2026-12-16' },
+    { loc: `${origin}/about/`, priority: '0.5', lastmod: '2026-12-16' },
+    { loc: `${origin}/privacy/`, priority: '0.4', lastmod: '2026-12-16' },
+    { loc: `${origin}/terms/`, priority: '0.4', lastmod: '2026-12-16' },
   ];
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>

@@ -10,13 +10,13 @@ const structuredData = {
   name: 'ReadyDoc Document Preparation Guides',
   description:
     'Visual guides for watermarking IDs, flattening bank statement redactions, converting HEIC photos, and fitting strict portal size limits.',
-  url: 'https://readydoc.dev/guides',
+  url: 'https://readydoc.dev/guides/',
   mainEntity: {
     '@type': 'ItemList',
     itemListElement: GUIDES.map((g, idx) => ({
       '@type': 'ListItem',
       position: idx + 1,
-      url: `https://readydoc.dev/guides/${g.slug}`,
+      url: `https://readydoc.dev/guides/${g.slug}/`,
       name: g.title,
     })),
   },

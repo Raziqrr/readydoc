@@ -17,7 +17,7 @@ interface Props {
 
 const { guide } = Astro.props;
 const relatedGuides = GUIDES.filter((g) => g.slug !== guide.slug).slice(0, 3);
-const canonicalArticleUrl = `https://readydoc.dev/guides/${guide.slug}`;
+const canonicalArticleUrl = `https://readydoc.dev/guides/${guide.slug}/`;
 
 const jsonLd = [
   {
@@ -60,7 +60,7 @@ const jsonLd = [
     '@type': 'BreadcrumbList',
     itemListElement: [
       { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://readydoc.dev/' },
-      { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://readydoc.dev/guides' },
+      { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://readydoc.dev/guides/' },
       { '@type': 'ListItem', position: 3, name: guide.title, item: canonicalArticleUrl },
     ],
   },

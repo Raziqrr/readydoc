@@ -19,9 +19,9 @@ const {
 } = Astro.props;
 
 const siteOrigin = (Astro.site?.toString() ?? 'https://readydoc.dev').replace(/\/+$/, '');
-const cleanPath =
-  Astro.url.pathname === '/' ? '/' : Astro.url.pathname.replace(/\/+$/, '') || '/';
-const canonicalUrl = `${siteOrigin}${cleanPath}`;
+const trimmed = Astro.url.pathname.replace(/\/+$/, '');
+const canonicalPath = trimmed ? `${trimmed}/` : '/';
+const canonicalUrl = `${siteOrigin}${canonicalPath}`;
 const ogImageUrl = `${siteOrigin}/og-card.png`;
 const robotsDirective = noindex ? 'noindex,nofollow' : 'index,follow,max-image-preview:large';
 const structuredBlocks = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
