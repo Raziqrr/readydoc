@@ -4,12 +4,63 @@ import { REDACTION_RENDERERS } from './redact/registry';
 import { WATERMARK_RENDERERS } from './watermark/registry';
 
 /**
+ * Parses human page range expressions (e.g., "1-3, 5, 10-12", "odd", "even") into 1-based page numbers.
+ */
+export function parsePageRange(expr: string, totalPages: number): Set<number> {
+  const result = new Set<number>();
+  if (totalPages <= 0) return result;
+  const normalized = expr.trim().toLowerCase();
+  if (!normalized || normalized === 'all') {
+    for (let i = 1; i <= totalPages; i += 1) result.add(i);
+    return result;
+  }
+  if (normalized === 'odd') {
+    for (let i = 1; i <= totalPages; i += 2) result.add(i);
+    return result;
+  }
+  if (normalized === 'even') {
+    for (let i = 2; i <= totalPages; i += 2) result.add(i);
+    return result;
+  }
+
+  for (const part of normalized.split(',')) {
+    const token = part.trim();
+    if (!token) continue;
+    const rangeMatch = token.match(/^(\d+)\s*-\s*(\d+)$/);
+    if (rangeMatch) {
+      const a = Math.max(1, parseInt(rangeMatch[1], 10));
+      const b = Math.min(totalPages, parseInt(rangeMatch[2], 10));
+      const lo = Math.min(a, b);
+      const hi = Math.max(a, b);
+      for (let i = lo; i <= hi; i += 1) result.add(i);
+    } else if (/^\d+$/.test(token)) {
+      const n = parseInt(token, 10);
+      if (n >= 1 && n <= totalPages) result.add(n);
+    }
+  }
+  return result;
+}
+
+/**
  * Returns true if the layer is active and targets the given page.
  */
-export function doesLayerApplyToPage(layer: WatermarkLayer, page: DocumentPage): boolean {
+export function doesLayerApplyToPage(
+  layer: WatermarkLayer,
+  page: DocumentPage,
+  pageIndex?: number,
+  totalPages?: number
+): boolean {
   if (!layer.enabled || !page.applyWatermark) return false;
   if (layer.pageScope === 'selected') {
-    return (layer.pageIds ?? []).includes(page.id);
+    if (layer.pageRange !== undefined && layer.pageRange.trim() !== '') {
+      if (pageIndex === undefined) return false;
+      const cap = Math.max(totalPages ?? pageIndex + 1, pageIndex + 1);
+      return parsePageRange(layer.pageRange, cap).has(pageIndex + 1);
+    }
+    if (layer.pageIds && layer.pageIds.length > 0) {
+      return layer.pageIds.includes(page.id);
+    }
+    return false;
   }
   return true;
 }
@@ -23,7 +74,9 @@ export function renderPageToCanvas(
   page: DocumentPage,
   layers: WatermarkLayer[],
   maxEdge: number,
-  factory: CanvasFactory
+  factory: CanvasFactory,
+  pageIndex?: number,
+  totalPages?: number
 ): CanvasLike {
   const oriented = getOrientedDimensions(sourceCanvas.width, sourceCanvas.height, page.prep);
   const scaled = scaleDimensionsToMaxEdge(oriented.width, oriented.height, maxEdge);
@@ -67,7 +120,7 @@ export function renderPageToCanvas(
 
   // 3. Draw modular watermark layers in order for matching page scope.
   for (const layer of layers) {
-    if (!doesLayerApplyToPage(layer, page)) continue;
+    if (!doesLayerApplyToPage(layer, page, pageIndex, totalPages)) continue;
     const renderer = WATERMARK_RENDERERS[layer.style];
     renderer.draw(ctx, bounds, layer);
   }

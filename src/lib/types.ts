@@ -44,11 +44,13 @@ export interface WatermarkLayer {
   showRails?: boolean;
   pageScope?: 'all' | 'selected';
   pageIds?: string[];
+  pageRange?: string;
 }
 
 export interface RedactionBox extends NormalizedRect {
   id: string;
   mode: RedactionMode;
+  color?: string;
 }
 
 export interface DocumentPage {
@@ -153,6 +155,7 @@ export interface ExportArtifact {
   totalBytes: number;
   lowResolutionWarning: boolean;
   usedMaxEdge: number;
+  extraFiles?: Array<{ filename: string; blob: Blob }>;
 }
 
 export interface DocumentExporter {

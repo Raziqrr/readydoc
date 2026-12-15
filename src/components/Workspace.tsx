@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import {
+  ArrowLeft,
   Crop,
   Download,
   EyeOff,
   FileUp,
   Layers,
-  Plus,
   Sparkles,
 } from 'lucide-react';
 import type {
@@ -26,13 +26,28 @@ import {
 import {
   buildLayerForStyle,
   formatDefaultDate,
-  SIZE_TARGETS,
   WATERMARK_TYPES,
 } from '../lib/presets';
 import { createSampleMockIdPage } from '../lib/sample';
 import { InspectorPanel, type InspectorTab } from './InspectorPanel';
 import { PageStrip } from './PageStrip';
 import { StageCanvas, type StageToolMode } from './StageCanvas';
+
+function deriveBaseName(sourceName: string): string {
+  const clean = sourceName.trim().replace(/\.[^.]+$/, '');
+  return clean ? `${clean}-readydoc` : 'document-readydoc';
+}
+
+function triggerBlobDownload(blob: Blob, filename: string) {
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+}
 
 export function Workspace() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -47,12 +62,13 @@ export function Workspace() {
   const [activeTab, setActiveTab] = useState<InspectorTab>('watermark');
   const [toolMode, setToolMode] = useState<StageToolMode>('preview');
   const [activeRedactionMode, setActiveRedactionMode] = useState<RedactionMode>('solid-black');
+  const [activeRedactionColor, setActiveRedactionColor] = useState<string>('#000000');
   const [selectedRedactionId, setSelectedRedactionId] = useState<string | null>(null);
 
   const [exportFormat, setExportFormat] = useState<ExportFormat>('pdf');
   const [targetBytes, setTargetBytes] = useState<number | null>(1_000_000);
-  const [customTargetKb, setCustomTargetKb] = useState<string>('');
-  const [baseFilename, setBaseFilename] = useState<string>('readydoc-pack');
+  const [baseFilename, setBaseFilename] = useState<string>('document-readydoc');
+  const [filenameTouched, setFilenameTouched] = useState<boolean>(false);
 
   const [ingesting, setIngesting] = useState<boolean>(false);
   const [ingestMessage, setIngestMessage] = useState<string | null>(null);
@@ -64,12 +80,16 @@ export function Workspace() {
   const [exportProgress, setExportProgress] = useState<string | null>(null);
   const [lastExportSummary, setLastExportSummary] = useState<{
     filename: string;
+    fileCount: number;
     totalBytes: number;
     lowRes: boolean;
   } | null>(null);
-  const [lastRenderMs, setLastRenderMs] = useState<number | null>(null);
 
-  const activePage = pages.find((p) => p.id === activePageId) ?? pages[0] ?? null;
+  const activeIndex = Math.max(
+    0,
+    activePageId ? pages.findIndex((p) => p.id === activePageId) : 0
+  );
+  const activePage = pages[activeIndex] ?? null;
 
   const pagesRef = useRef<DocumentPage[]>(pages);
   pagesRef.current = pages;
@@ -81,23 +101,44 @@ export function Workspace() {
     };
   }, []);
 
-  const handleFilesConfirmed = useCallback(async (files: File[]) => {
-    setIngesting(true);
-    setErrors([]);
-    setIngestMessage('Opening files in browser memory…');
-    try {
-      const result = await ingestFiles(files, (msg) => setIngestMessage(msg));
-      if (result.errors.length > 0) setErrors(result.errors);
-      if (result.pages.length > 0) {
-        setPages((prev) => [...prev, ...result.pages]);
-        setActivePageId((current) => current ?? result.pages[0].id);
-      }
-    } finally {
-      setIngesting(false);
-      setIngestMessage(null);
-      setPendingLargeFiles(null);
+  function handleResetToHome() {
+    for (const p of pages) {
+      if (p.thumbnailUrl) URL.revokeObjectURL(p.thumbnailUrl);
     }
-  }, []);
+    setPages([]);
+    setActivePageId(null);
+    setSelectedRedactionId(null);
+    setLastExportSummary(null);
+    setErrors([]);
+    setFilenameTouched(false);
+    setBaseFilename('document-readydoc');
+    setActiveTab('watermark');
+    setToolMode('preview');
+  }
+
+  const handleFilesConfirmed = useCallback(
+    async (files: File[]) => {
+      setIngesting(true);
+      setErrors([]);
+      setIngestMessage('Opening files…');
+      try {
+        const result = await ingestFiles(files, (msg) => setIngestMessage(msg));
+        if (result.errors.length > 0) setErrors(result.errors);
+        if (result.pages.length > 0) {
+          if (pagesRef.current.length === 0 && !filenameTouched) {
+            setBaseFilename(deriveBaseName(files[0].name));
+          }
+          setPages((prev) => [...prev, ...result.pages]);
+          setActivePageId((current) => current ?? result.pages[0].id);
+        }
+      } finally {
+        setIngesting(false);
+        setIngestMessage(null);
+        setPendingLargeFiles(null);
+      }
+    },
+    [filenameTouched]
+  );
 
   const handleIncomingFiles = useCallback(
     (fileList: FileList | File[]) => {
@@ -119,12 +160,14 @@ export function Workspace() {
   async function handleLoadSample() {
     setErrors([]);
     setIngesting(true);
-    setIngestMessage('Generating sample card locally…');
+    setIngestMessage('Loading sample…');
     try {
       const sample = await createSampleMockIdPage();
+      if (pages.length === 0 && !filenameTouched) {
+        setBaseFilename(deriveBaseName(sample.sourceName));
+      }
       setPages((prev) => [...prev, sample]);
       setActivePageId(sample.id);
-      setBaseFilename('sample-id');
     } finally {
       setIngesting(false);
       setIngestMessage(null);
@@ -179,24 +222,10 @@ export function Workspace() {
     setActiveLayerId(copy.id);
   }
 
-  function handleToggleLayerPage(layerId: string, pageId: string) {
-    setLayers((prev) =>
-      prev.map((layer) => {
-        if (layer.id !== layerId) return layer;
-        const currentIds = layer.pageIds ?? [];
-        const exists = currentIds.includes(pageId);
-        const nextIds = exists
-          ? currentIds.filter((id) => id !== pageId)
-          : [...currentIds, pageId];
-        return { ...layer, pageScope: 'selected', pageIds: nextIds };
-      })
-    );
-  }
-
   async function handleExport() {
     if (pages.length === 0) return;
     setExporting(true);
-    setExportProgress('Compositing pixels locally (0 B uploaded)…');
+    setExportProgress('Preparing files in browser…');
     setErrors([]);
     try {
       const artifact = await exportDocumentPack(
@@ -209,23 +238,21 @@ export function Workspace() {
           baseFilename,
         },
         (current, total, notice) => {
-          setExportProgress(
-            notice ?? `Processing page ${current}/${total} in browser · 0 B uploaded`
-          );
+          setExportProgress(notice ?? `Processing ${current}/${total} in browser…`);
         }
       );
 
-      const url = URL.createObjectURL(artifact.blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = artifact.filename;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 4000);
+      if (artifact.extraFiles && artifact.extraFiles.length > 0) {
+        artifact.extraFiles.forEach((f, idx) => {
+          setTimeout(() => triggerBlobDownload(f.blob, f.filename), idx * 180);
+        });
+      } else {
+        triggerBlobDownload(artifact.blob, artifact.filename);
+      }
 
       setLastExportSummary({
         filename: artifact.filename,
+        fileCount: artifact.extraFiles?.length ?? 1,
         totalBytes: artifact.totalBytes,
         lowRes: artifact.lowResolutionWarning,
       });
@@ -238,9 +265,11 @@ export function Workspace() {
   }
 
   const activeSizeLabel =
-    customTargetKb.trim() !== '' && Number(customTargetKb) >= 50
-      ? `< ${customTargetKb} KB`
-      : SIZE_TARGETS.find((t) => t.maxBytes === targetBytes)?.label ?? 'Original';
+    targetBytes === null
+      ? 'Original'
+      : targetBytes >= 1_000_000
+        ? `< ${(targetBytes / 1_000_000).toFixed(targetBytes % 1_000_000 === 0 ? 0 : 1)} MB`
+        : `< ${Math.round(targetBytes / 1024)} KB`;
 
   const primaryType = layers[0]?.style ?? 'palang';
 
@@ -315,7 +344,7 @@ export function Workspace() {
         >
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 font-mono-num text-[11px] font-bold text-slate-950">
+              <span className="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
                 STUDIO
               </span>
               <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
@@ -330,7 +359,6 @@ export function Workspace() {
             )}
           </div>
 
-          {/* Interactive Watermark Type Shelf */}
           <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
             {WATERMARK_TYPES.map((wt, i) => {
               const selected = primaryType === wt.style;
@@ -349,7 +377,7 @@ export function Workspace() {
                       : 'border-[#cfe2fb] bg-[#f7faff] text-slate-800 hover:border-[#55abff]'
                   }`}
                 >
-                  <div className="font-mono-num text-[10px] font-bold opacity-70">
+                  <div className="tabular-nums text-[10px] font-bold opacity-70">
                     {String(i + 1).padStart(2, '0')}
                   </div>
                   <div className="font-display mt-0.5 text-sm font-bold">{wt.label}</div>
@@ -415,24 +443,21 @@ export function Workspace() {
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={() => fileInputRef.current?.click()}
-                className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1.5 text-xs font-bold text-slate-800 hover:bg-[#dcebfa]"
+                onClick={handleResetToHome}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#eef5ff]"
               >
-                <Plus className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
-                Add files
+                <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
+                Back
               </button>
-              {(ingesting || exporting || lastRenderMs !== null) && (
-                <span className="font-mono-num hidden rounded-full bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8] sm:inline-block">
+              {(ingesting || exporting) && (
+                <span className="rounded-full bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
                   {ingesting
-                    ? ingestMessage ?? 'Decoding…'
-                    : exporting
-                      ? exportProgress ?? 'Saving locally…'
-                      : `${lastRenderMs} ms local`}
+                    ? ingestMessage ?? 'Opening…'
+                    : exportProgress ?? 'Saving…'}
                 </span>
               )}
             </div>
 
-            {/* Direct Mode Switches */}
             <div className="flex items-center gap-1 rounded-xl bg-[#eef5ff] p-1">
               <button
                 type="button"
@@ -488,7 +513,7 @@ export function Workspace() {
                   setActiveTab('export');
                   setToolMode('preview');
                 }}
-                className={`font-mono-num cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                className={`tabular-nums cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${
                   activeTab === 'export'
                     ? 'border-[#1d76e8] bg-[#eef6ff] text-[#1d76e8]'
                     : 'border-[#cfe2fb] bg-white text-slate-700 hover:bg-[#eef5ff]'
@@ -503,7 +528,11 @@ export function Workspace() {
                 className="pop-pill-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                {exporting ? 'Saving…' : `Download ${exportFormat.toUpperCase()}`}
+                {exporting
+                  ? 'Saving…'
+                  : (exportFormat === 'jpg' || exportFormat === 'png') && pages.length > 1
+                    ? `Download ${pages.length}`
+                    : `Download ${exportFormat.toUpperCase()}`}
               </button>
             </div>
           </div>
@@ -526,14 +555,18 @@ export function Workspace() {
                   )
                 }
                 onAddMore={() => fileInputRef.current?.click()}
+                onDropFiles={(files) => handleIncomingFiles(files)}
               />
 
               {activePage && (
                 <StageCanvas
                   page={activePage}
+                  pageIndex={activeIndex}
+                  totalPages={pages.length}
                   layers={layers}
                   toolMode={toolMode}
                   activeRedactionMode={activeRedactionMode}
+                  activeRedactionColor={activeRedactionColor}
                   selectedRedactionId={selectedRedactionId}
                   onSelectRedaction={setSelectedRedactionId}
                   onAddRedaction={(box) =>
@@ -562,7 +595,6 @@ export function Workspace() {
                       prep: { ...p.prep, rotation: rotateStep(p.prep.rotation, delta) },
                     }))
                   }
-                  onRenderTiming={setLastRenderMs}
                 />
               )}
             </div>
@@ -587,11 +619,12 @@ export function Workspace() {
               onUpdateLayer={(id, patch) =>
                 setLayers((prev) => prev.map((l) => (l.id === id ? { ...l, ...patch } : l)))
               }
-              onToggleLayerPage={handleToggleLayerPage}
               toolMode={toolMode}
               onToolModeChange={setToolMode}
               activeRedactionMode={activeRedactionMode}
               onRedactionModeChange={setActiveRedactionMode}
+              activeRedactionColor={activeRedactionColor}
+              onRedactionColorChange={setActiveRedactionColor}
               onRotatePage={(delta) =>
                 updateActivePage((p) => ({
                   ...p,
@@ -606,10 +639,11 @@ export function Workspace() {
               onExportFormatChange={setExportFormat}
               targetBytes={targetBytes}
               onTargetBytesChange={setTargetBytes}
-              customTargetKb={customTargetKb}
-              onCustomTargetKbChange={setCustomTargetKb}
-              baseFilename={baseFilename}
-              onBaseFilenameChange={setBaseFilename}
+              baseFilename={(baseFilename)}
+              onBaseFilenameChange={(val) => {
+                setFilenameTouched(true);
+                setBaseFilename(val);
+              }}
               exporting={exporting}
               exportProgress={exportProgress}
               lastExportSummary={lastExportSummary}

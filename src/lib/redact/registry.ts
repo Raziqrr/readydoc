@@ -13,10 +13,10 @@ function toPixelRect(box: NormalizedRect, bounds: RenderBounds) {
 
 const solidBlackRenderer: RedactionRenderer = {
   mode: 'solid-black',
-  draw(ctx: Canvas2DLike, _source: CanvasLike, box: NormalizedRect, bounds: RenderBounds): void {
+  draw(ctx: Canvas2DLike, _source: CanvasLike, box: NormalizedRect & { color?: string }, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
     ctx.save();
-    ctx.fillStyle = '#000000';
+    ctx.fillStyle = box.color || '#000000';
     ctx.fillRect(r.x, r.y, r.w, r.h);
     ctx.restore();
   },
@@ -24,10 +24,10 @@ const solidBlackRenderer: RedactionRenderer = {
 
 const solidWhiteRenderer: RedactionRenderer = {
   mode: 'solid-white',
-  draw(ctx: Canvas2DLike, _source: CanvasLike, box: NormalizedRect, bounds: RenderBounds): void {
+  draw(ctx: Canvas2DLike, _source: CanvasLike, box: NormalizedRect & { color?: string }, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
     ctx.save();
-    ctx.fillStyle = '#ffffff';
+    ctx.fillStyle = box.color || '#ffffff';
     ctx.fillRect(r.x, r.y, r.w, r.h);
     ctx.restore();
   },

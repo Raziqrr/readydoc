@@ -19,9 +19,12 @@ type DragHandle = 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
 interface StageCanvasProps {
   page: DocumentPage;
+  pageIndex: number;
+  totalPages: number;
   layers: WatermarkLayer[];
   toolMode: StageToolMode;
   activeRedactionMode: RedactionMode;
+  activeRedactionColor: string;
   selectedRedactionId: string | null;
   onSelectRedaction: (id: string | null) => void;
   onAddRedaction: (box: RedactionBox) => void;
@@ -30,7 +33,6 @@ interface StageCanvasProps {
   onApplyCrop: (crop: NormalizedRect | null) => void;
   onExitCrop: () => void;
   onRotatePage: (delta: 90 | -90) => void;
-  onRenderTiming?: (ms: number) => void;
 }
 
 const PREVIEW_MAX_EDGE = 1100;
@@ -50,6 +52,13 @@ const HANDLE_POINTS: Array<{
   { handle: 's', xFrac: 0.5, yFrac: 1, cursor: 'ns-resize' },
   { handle: 'sw', xFrac: 0, yFrac: 1, cursor: 'nesw-resize' },
   { handle: 'w', xFrac: 0, yFrac: 0.5, cursor: 'ew-resize' },
+];
+
+const QUICK_COVER_COLORS = [
+  { label: 'Black', color: '#000000' },
+  { label: 'White', color: '#ffffff' },
+  { label: 'Slate', color: '#475569' },
+  { label: 'Navy', color: '#1e3a8a' },
 ];
 
 function hitTestBoxHandle(
@@ -132,9 +141,12 @@ function getCursorForHandle(handle: DragHandle | null, toolMode: StageToolMode, 
 
 export function StageCanvas({
   page,
+  pageIndex,
+  totalPages,
   layers,
   toolMode,
   activeRedactionMode,
+  activeRedactionColor,
   selectedRedactionId,
   onSelectRedaction,
   onAddRedaction,
@@ -143,7 +155,6 @@ export function StageCanvas({
   onApplyCrop,
   onExitCrop,
   onRotatePage,
-  onRenderTiming,
 }: StageCanvasProps) {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCacheRef = useRef<{ pageId: string; canvas: CanvasLike } | null>(null);
@@ -227,7 +238,6 @@ export function StageCanvas({
       const target = displayCanvasRef.current;
       if (!srcEntry || srcEntry.pageId !== page.id || !target) return;
 
-      const start = performance.now();
       const effectivePage: DocumentPage =
         toolMode === 'crop' ? { ...page, prep: { ...page.prep, crop: null } } : page;
 
@@ -237,7 +247,9 @@ export function StageCanvas({
         effectivePage,
         layers,
         Math.min(PREVIEW_MAX_EDGE, Math.round(720 * dpr)),
-        browserCanvasFactory
+        browserCanvasFactory,
+        pageIndex,
+        totalPages
       );
       try {
         target.width = rendered.width;
@@ -250,11 +262,10 @@ export function StageCanvas({
       } finally {
         purgeCanvas(rendered);
       }
-      onRenderTiming?.(Math.max(1, Math.round(performance.now() - start)));
     });
 
     return () => cancelAnimationFrame(rafId);
-  }, [page, layers, toolMode, decoding, onRenderTiming]);
+  }, [page, pageIndex, totalPages, layers, toolMode, decoding]);
 
   function getPointerMetrics(clientX: number, clientY: number) {
     const el = overlayRef.current;
@@ -298,7 +309,6 @@ export function StageCanvas({
       return;
     }
 
-    // In Redact mode: check selected box handles first, then any existing box
     const selectedBox = selectedRedactionId
       ? page.redactions.find((b) => b.id === selectedRedactionId)
       : null;
@@ -437,6 +447,7 @@ export function StageCanvas({
           id,
           ...draftBox,
           mode: activeRedactionMode,
+          color: activeRedactionMode === 'pixelate' ? undefined : activeRedactionColor,
         });
         onSelectRedaction(id);
       }
@@ -488,7 +499,7 @@ export function StageCanvas({
           >
             {safeTitle}
           </span>
-          <span className="font-mono-num shrink-0 rounded-md bg-[#eef5ff] px-1.5 py-0.5 text-[11px] font-medium text-[#1d76e8]">
+          <span className="tabular-nums shrink-0 rounded-md bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
             {page.width}×{page.height}
           </span>
         </div>
@@ -550,7 +561,7 @@ export function StageCanvas({
             >
               <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <span className="font-mono-num px-1.5 text-xs font-semibold text-slate-800">
+            <span className="tabular-nums px-1.5 text-xs font-semibold text-slate-800">
               {Math.round(zoom * 100)}%
             </span>
             <button
@@ -580,9 +591,9 @@ export function StageCanvas({
             tabIndex={toolMode === 'redact' ? 0 : undefined}
             aria-label={
               toolMode === 'redact'
-                ? 'Interactive blackout surface'
+                ? 'Interactive cover box surface'
                 : toolMode === 'crop'
-                  ? 'Interactive snipping crop surface'
+                  ? 'Interactive crop surface'
                   : 'Document preview'
             }
             onPointerDown={handlePointerDown}
@@ -609,11 +620,11 @@ export function StageCanvas({
 
             {decoding && (
               <div className="absolute inset-0 flex items-center justify-center rounded-[2px] bg-white/85 text-xs font-semibold text-[#1d76e8] backdrop-blur-[1px]">
-                Rendering page…
+                Loading page…
               </div>
             )}
 
-            {/* Interactive Redaction Boxes + 8-Handle Snipping Frame */}
+            {/* 8-Handle Resizable Cover Boxes */}
             {toolMode === 'redact' &&
               page.redactions.map((box) => {
                 const isSelected = box.id === selectedRedactionId;
@@ -647,41 +658,57 @@ export function StageCanvas({
                 );
               })}
 
-            {/* Selected Box Inline Mini Bar */}
+            {/* Selected Box Custom Color / Pixelate Mini Bar */}
             {selectedBox && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 style={{
-                  left: `${Math.min(82, Math.max(0, selectedBox.x * 100))}%`,
+                  left: `${Math.min(72, Math.max(0, selectedBox.x * 100))}%`,
                   top:
                     selectedBox.y > 0.14
                       ? `${selectedBox.y * 100}%`
                       : `${(selectedBox.y + selectedBox.height) * 100}%`,
                 }}
-                className={`absolute z-20 flex items-center gap-1 rounded-full border border-slate-900 bg-slate-900 px-1.5 py-1 text-[10px] font-semibold text-white shadow-lg ${
+                className={`absolute z-20 flex items-center gap-1 rounded-full border border-slate-900 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg ${
                   selectedBox.y > 0.14 ? '-translate-y-[calc(100%+6px)]' : 'translate-y-1.5'
                 }`}
               >
-                {(
-                  [
-                    { id: 'solid-black', label: 'Black' },
-                    { id: 'solid-white', label: 'White' },
-                    { id: 'pixelate', label: 'Pixel' },
-                  ] as const
-                ).map((m) => (
-                  <button
-                    key={m.id}
-                    type="button"
-                    onClick={() => onUpdateRedaction(selectedBox.id, { mode: m.id })}
-                    className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
-                      selectedBox.mode === m.id
-                        ? 'bg-[#55abff] text-slate-950'
-                        : 'text-slate-200 hover:bg-white/15'
-                    }`}
-                  >
-                    {m.label}
-                  </button>
-                ))}
+                {QUICK_COVER_COLORS.map((c) => {
+                  const selected =
+                    selectedBox.mode !== 'pixelate' &&
+                    (selectedBox.color ?? (selectedBox.mode === 'solid-white' ? '#ffffff' : '#000000')).toLowerCase() ===
+                      c.color;
+                  return (
+                    <button
+                      key={c.color}
+                      type="button"
+                      aria-label={`Box color ${c.label}`}
+                      onClick={() =>
+                        onUpdateRedaction(selectedBox.id, {
+                          mode: c.color === '#ffffff' ? 'solid-white' : 'solid-black',
+                          color: c.color,
+                        })
+                      }
+                      style={{ backgroundColor: c.color }}
+                      className={`h-3.5 w-3.5 cursor-pointer rounded-full border ${
+                        selected ? 'border-[#55abff] ring-1 ring-[#55abff]' : 'border-white/40'
+                      }`}
+                    />
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateRedaction(selectedBox.id, { mode: 'pixelate' })
+                  }
+                  className={`ml-0.5 cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
+                    selectedBox.mode === 'pixelate'
+                      ? 'bg-[#55abff] text-slate-950'
+                      : 'text-slate-200 hover:bg-white/15'
+                  }`}
+                >
+                  Blur
+                </button>
                 <button
                   type="button"
                   onClick={() => onDeleteRedaction(selectedBox.id)}

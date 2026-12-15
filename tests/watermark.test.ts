@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { purgeCanvas, runWithMemoryStepDown } from '../src/lib/canvasLifecycle';
-import { doesLayerApplyToPage, renderPageToCanvas } from '../src/lib/compositor';
+import { doesLayerApplyToPage, parsePageRange, renderPageToCanvas } from '../src/lib/compositor';
 import { WATERMARK_PRESETS } from '../src/lib/presets';
 import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage } from '../src/lib/types';
 
@@ -123,5 +123,11 @@ describe('Streaming memory lifecycle & modular SOLID compositor', () => {
     const selectiveLayer = { ...allLayer, pageScope: 'selected' as const, pageIds: ['page-2'] };
     expect(doesLayerApplyToPage(selectiveLayer, p1)).toBe(false);
     expect(doesLayerApplyToPage(selectiveLayer, p2)).toBe(true);
+
+    const rangeLayer = { ...allLayer, pageScope: 'selected' as const, pageRange: '1-2, 4, odd' };
+    expect(parsePageRange('2-3, 5', 1000)).toEqual(new Set([2, 3, 5]));
+    expect(parsePageRange('odd', 5)).toEqual(new Set([1, 3, 5]));
+    expect(doesLayerApplyToPage(rangeLayer, p1, 0, 5)).toBe(true);
+    expect(doesLayerApplyToPage({ ...allLayer, pageScope: 'selected' as const, pageRange: 'even' }, p1, 0, 5)).toBe(false);
   });
 });

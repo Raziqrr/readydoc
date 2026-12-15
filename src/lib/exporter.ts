@@ -49,30 +49,62 @@ export const EXPORTERS: Record<ExportFormat, DocumentExporter> = {
   jpg: {
     format: 'jpg',
     async package(pages: EncodedPage[], baseFilename: string): Promise<ExportArtifact> {
-      const first = pages[0];
-      const blob = new Blob([new Uint8Array(first.bytes)], { type: 'image/jpeg' });
+      const cleanBase = sanitizeFilename(baseFilename);
+      if (pages.length === 1) {
+        const first = pages[0];
+        const blob = new Blob([new Uint8Array(first.bytes)], { type: 'image/jpeg' });
+        return {
+          filename: `${cleanBase}.jpg`,
+          blob,
+          mime: 'image/jpeg',
+          totalBytes: blob.size,
+          lowResolutionWarning: Math.max(first.width, first.height) < 900,
+          usedMaxEdge: Math.max(first.width, first.height),
+        };
+      }
+      const files = pages.map((p, idx) => ({
+        filename: `${cleanBase}-${idx + 1}.jpg`,
+        blob: new Blob([new Uint8Array(p.bytes)], { type: 'image/jpeg' }),
+      }));
       return {
-        filename: `${sanitizeFilename(baseFilename)}.jpg`,
-        blob,
+        filename: files[0].filename,
+        blob: files[0].blob,
         mime: 'image/jpeg',
-        totalBytes: blob.size,
-        lowResolutionWarning: Math.max(first.width, first.height) < 900,
-        usedMaxEdge: Math.max(first.width, first.height),
+        totalBytes: files.reduce((sum, f) => sum + f.blob.size, 0),
+        lowResolutionWarning: pages.some((p) => Math.max(p.width, p.height) < 900),
+        usedMaxEdge: Math.max(...pages.map((p) => Math.max(p.width, p.height))),
+        extraFiles: files,
       };
     },
   },
   png: {
     format: 'png',
     async package(pages: EncodedPage[], baseFilename: string): Promise<ExportArtifact> {
-      const first = pages[0];
-      const blob = new Blob([new Uint8Array(first.bytes)], { type: 'image/png' });
+      const cleanBase = sanitizeFilename(baseFilename);
+      if (pages.length === 1) {
+        const first = pages[0];
+        const blob = new Blob([new Uint8Array(first.bytes)], { type: 'image/png' });
+        return {
+          filename: `${cleanBase}.png`,
+          blob,
+          mime: 'image/png',
+          totalBytes: blob.size,
+          lowResolutionWarning: Math.max(first.width, first.height) < 900,
+          usedMaxEdge: Math.max(first.width, first.height),
+        };
+      }
+      const files = pages.map((p, idx) => ({
+        filename: `${cleanBase}-${idx + 1}.png`,
+        blob: new Blob([new Uint8Array(p.bytes)], { type: 'image/png' }),
+      }));
       return {
-        filename: `${sanitizeFilename(baseFilename)}.png`,
-        blob,
+        filename: files[0].filename,
+        blob: files[0].blob,
         mime: 'image/png',
-        totalBytes: blob.size,
-        lowResolutionWarning: Math.max(first.width, first.height) < 900,
-        usedMaxEdge: Math.max(first.width, first.height),
+        totalBytes: files.reduce((sum, f) => sum + f.blob.size, 0),
+        lowResolutionWarning: pages.some((p) => Math.max(p.width, p.height) < 900),
+        usedMaxEdge: Math.max(...pages.map((p) => Math.max(p.width, p.height))),
+        extraFiles: files,
       };
     },
   },
@@ -145,7 +177,15 @@ export async function exportDocumentPack(
       const sourceCanvas = await decodePageSourceToCanvas(page, edgeCap, factory);
       let composited: CanvasLike | null = null;
       try {
-        composited = renderPageToCanvas(sourceCanvas, page, layers, edgeCap, factory);
+        composited = renderPageToCanvas(
+          sourceCanvas,
+          page,
+          layers,
+          edgeCap,
+          factory,
+          i,
+          pages.length
+        );
         const compressed = await compressCanvasToBudget(
           composited,
           options.format === 'png' ? 'image/png' : options.imageMime,
