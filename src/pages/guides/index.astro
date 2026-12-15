@@ -1,0 +1,92 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdSlot from '../../components/AdSlot.astro';
+import { GUIDES } from '../../lib/guides';
+
+const structuredData = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: 'ReadyDoc Document Preparation Guides',
+  description:
+    'Practical step-by-step guides for watermarking IDs, flattening bank statement redactions, converting HEIC photos, and fitting strict portal file limits.',
+  url: 'https://readydoc.dev/guides',
+  mainEntity: {
+    '@type': 'ItemList',
+    itemListElement: GUIDES.map((g, idx) => ({
+      '@type': 'ListItem',
+      position: idx + 1,
+      url: `https://readydoc.dev/guides/${g.slug}`,
+      name: g.title,
+    })),
+  },
+};
+---
+
+<BaseLayout
+  title="Document Preparation Guides — ReadyDoc"
+  description="Practical browser privacy guides: watermark national IDs and passports safely, black out bank statements permanently, convert HEIC, and shrink PDFs under 1 MB."
+  jsonLd={structuredData}
+>
+  <section class="pop-card rounded-3xl p-6 sm:p-8">
+    <span class="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
+      GUIDES
+    </span>
+    <h1 class="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+      Prepare IDs and PDFs without leaking private files.
+    </h1>
+    <p class="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
+      Practical workflows for everyday verifications, rentals, loans, visas, and strict government upload caps — all runnable offline in your browser.
+    </p>
+
+    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      {GUIDES.map((guide) => (
+        <a
+          href={`/guides/${guide.slug}`}
+          class="flex flex-col justify-between rounded-2xl border border-[#cfe2fb] bg-[#f7faff] p-5 transition-colors hover:border-[#3898ff] hover:bg-white"
+        >
+          <div>
+            <div class="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
+              <span>{guide.category}</span>
+              <span class="tabular-nums text-slate-500">{guide.readMinutes} min read</span>
+            </div>
+            <h2 class="font-display mt-2 text-base font-bold leading-snug text-slate-950">
+              {guide.title}
+            </h2>
+            <p class="mt-1.5 text-xs leading-relaxed text-slate-600">
+              {guide.description}
+            </p>
+          </div>
+          <span class="mt-4 inline-flex items-center text-xs font-bold text-[#1d76e8]">
+            Read guide →
+          </span>
+        </a>
+      ))}
+    </div>
+
+    <div class="mt-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#cfe2fb] bg-[#eef5ff] p-5">
+      <div>
+        <h2 class="font-display text-base font-bold text-slate-950">
+          Need to prepare a document right now?
+        </h2>
+        <p class="text-xs text-slate-600">
+          Watermark, cover private digits, crop, and shrink files locally with zero uploads.
+        </p>
+      </div>
+      <a
+        href="/"
+        class="pop-pill-btn inline-flex items-center rounded-xl bg-[#55abff] px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff]"
+      >
+        Open ReadyDoc Studio →
+      </a>
+    </div>
+  </section>
+
+  <div class="mt-8">
+    <AdSlot
+      placement="footer"
+      slotId={import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? ''}
+      minHeightPx={90}
+      label="Guides banner ad slot"
+    />
+  </div>
+</BaseLayout>

@@ -2,11 +2,32 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 import AdSlot from '../components/AdSlot.astro';
 import { Workspace } from '../components/Workspace';
+import { GUIDES } from '../lib/guides';
+
+const featuredGuides = GUIDES.slice(0, 4);
+
+const appJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'WebApplication',
+  name: 'ReadyDoc',
+  url: 'https://readydoc.dev/',
+  applicationCategory: 'UtilitiesApplication',
+  operatingSystem: 'Any',
+  isAccessibleForFree: true,
+  description:
+    'Watermark IDs and PDFs, flatten permanent cover boxes, crop pages, and shrink documents to target file sizes completely in your browser.',
+  offers: {
+    '@type': 'Offer',
+    price: '0',
+    priceCurrency: 'USD',
+  },
+};
 ---
 
 <BaseLayout
   title="ReadyDoc — Watermark, Redact & Compress Documents"
   description="Watermark documents, black out sensitive numbers, crop pages, and shrink PDFs directly in your browser."
+  jsonLd={appJsonLd}
 >
   <Workspace client:load />
 
@@ -21,28 +42,24 @@ import { Workspace } from '../components/Workspace';
 
   <section aria-labelledby="guides-section" class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
     <div class="pop-card space-y-5 rounded-2xl p-6">
-      <h2 id="guides-section" class="font-display text-lg font-bold text-slate-950">
-        Document Prep Guides
-      </h2>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 id="guides-section" class="font-display text-lg font-bold text-slate-950">
+          Document Prep Guides
+        </h2>
+        <a href="/guides" class="text-xs font-bold text-[#1d76e8] hover:underline">
+          View all {GUIDES.length} guides →
+        </a>
+      </div>
       <div class="grid gap-4 sm:grid-cols-2">
-        <a
-          href="/guides/watermark-id-safely"
-          class="rounded-xl border border-[#dcebfa] bg-[#f7faff] p-4 transition-colors hover:border-[#55abff]"
-        >
-          <div class="text-sm font-bold text-slate-900">How to watermark an ID safely</div>
-          <p class="mt-1 text-xs text-slate-600">
-            Layer cross-lines and tiled text so numbers stay readable while blocking misuse.
-          </p>
-        </a>
-        <a
-          href="/guides/compress-pdf-portal-limits"
-          class="rounded-xl border border-[#dcebfa] bg-[#f7faff] p-4 transition-colors hover:border-[#55abff]"
-        >
-          <div class="text-sm font-bold text-slate-900">Shrink PDFs under 1 MB</div>
-          <p class="mt-1 text-xs text-slate-600">
-            Fit strict upload caps on government, rental, and banking portals.
-          </p>
-        </a>
+        {featuredGuides.map((g) => (
+          <a
+            href={`/guides/${g.slug}`}
+            class="rounded-xl border border-[#dcebfa] bg-[#f7faff] p-4 transition-colors hover:border-[#55abff] hover:bg-white"
+          >
+            <div class="text-sm font-bold text-slate-900">{g.title}</div>
+            <p class="mt-1 text-xs leading-relaxed text-slate-600">{g.description}</p>
+          </a>
+        ))}
       </div>
     </div>
 

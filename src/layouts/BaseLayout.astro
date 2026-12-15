@@ -5,9 +5,27 @@ import { AD_PROVIDER_ADAPTERS, resolveAdProvider } from '../lib/ads/adapter';
 interface Props {
   title: string;
   description: string;
+  ogType?: 'website' | 'article';
+  noindex?: boolean;
+  jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
-const { title, description } = Astro.props;
+const {
+  title,
+  description,
+  ogType = 'website',
+  noindex = false,
+  jsonLd,
+} = Astro.props;
+
+const siteOrigin = (Astro.site?.toString() ?? 'https://readydoc.dev').replace(/\/+$/, '');
+const cleanPath =
+  Astro.url.pathname === '/' ? '/' : Astro.url.pathname.replace(/\/+$/, '') || '/';
+const canonicalUrl = `${siteOrigin}${cleanPath}`;
+const ogImageUrl = `${siteOrigin}/og-card.png`;
+const robotsDirective = noindex ? 'noindex,nofollow' : 'index,follow,max-image-preview:large';
+const structuredBlocks = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
+
 const providerName = resolveAdProvider(import.meta.env.PUBLIC_AD_PROVIDER);
 const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID ?? '';
 const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(clientId);
@@ -19,9 +37,35 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#55abff" />
-    <meta name="description" content={description} />
-    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
+    <meta name="description" content={description} />
+    <meta name="robots" content={robotsDirective} />
+    <link rel="canonical" href={canonicalUrl} />
+
+    <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+
+    <meta property="og:site_name" content="ReadyDoc" />
+    <meta property="og:locale" content="en_US" />
+    <meta property="og:type" content={ogType} />
+    <meta property="og:title" content={title} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonicalUrl} />
+    <meta property="og:image" content={ogImageUrl} />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={title} />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImageUrl} />
+    <meta name="twitter:image:alt" content={title} />
+    {
+      structuredBlocks.map((block) => (
+        <script is:inline type="application/ld+json" set:html={JSON.stringify(block)} />
+      ))
+    }
     {
       providerName === 'adsense' && clientId && (
         <meta name="google-adsense-account" content={clientId} />
@@ -49,7 +93,7 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
         </a>
 
         <nav aria-label="Primary" class="flex shrink-0 items-center gap-5 text-xs font-semibold text-slate-600 sm:text-sm">
-          <a href="/guides/watermark-id-safely" class="transition-colors hover:text-[#1d76e8]">
+          <a href="/guides" class="transition-colors hover:text-[#1d76e8]">
             Guides
           </a>
           <a href="/privacy" class="transition-colors hover:text-[#1d76e8]">Privacy</a>
@@ -69,7 +113,7 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
           <a href="/privacy" class="hover:text-[#1d76e8]">Privacy Policy</a>
           <a href="/terms" class="hover:text-[#1d76e8]">Terms of Use</a>
           <a href="/about" class="hover:text-[#1d76e8]">About</a>
-          <a href="/guides/watermark-id-safely" class="hover:text-[#1d76e8]">Guides</a>
+          <a href="/guides" class="hover:text-[#1d76e8]">Guides</a>
         </div>
       </div>
     </footer>
