@@ -3,6 +3,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import AdSlot from '../components/AdSlot.astro';
 import GuideVisual from '../components/GuideVisual.astro';
 import { Workspace } from '../components/Workspace';
+import { isAdSlotConfigured } from '../lib/ads/adapter';
 import { TOOL_LANDINGS, type ToolLandingConfig } from '../lib/toolPages';
 
 export function getStaticPaths() {
@@ -20,6 +21,16 @@ const { tool } = Astro.props;
 const canonicalToolUrl = `https://readydoc.dev/${tool.slug}/`;
 const otherTools = TOOL_LANDINGS.filter((t) => t.slug !== tool.slug);
 
+const provider = import.meta.env.PUBLIC_AD_PROVIDER;
+const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID;
+const headerSlot = import.meta.env.PUBLIC_AD_SLOT_HEADER ?? '';
+const railSlot = import.meta.env.PUBLIC_AD_SLOT_RAIL ?? '';
+const footerSlot = import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? '';
+
+const hasHeaderAd = isAdSlotConfigured(provider, clientId, headerSlot);
+const hasRailAd = isAdSlotConfigured(provider, clientId, railSlot);
+const hasFooterAd = isAdSlotConfigured(provider, clientId, footerSlot);
+
 const jsonLd = [
   {
     '@context': 'https://schema.org',
@@ -28,6 +39,7 @@ const jsonLd = [
     url: canonicalToolUrl,
     applicationCategory: 'UtilitiesApplication',
     operatingSystem: 'Any',
+    browserRequirements: 'Requires HTML5 Canvas and JavaScript enabled',
     isAccessibleForFree: true,
     description: tool.description,
     offers: {
@@ -48,6 +60,14 @@ const jsonLd = [
       },
     })),
   },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://readydoc.dev/' },
+      { '@type': 'ListItem', position: 2, name: tool.badge, item: canonicalToolUrl },
+    ],
+  },
 ];
 ---
 
@@ -61,28 +81,40 @@ const jsonLd = [
     initialTab={tool.initialTab}
     initialToolMode={tool.initialToolMode}
     initialWatermarkStyle={tool.initialWatermarkStyle}
+    initialWatermarkEnabled={tool.initialWatermarkEnabled}
     initialExportFormat={tool.initialExportFormat}
     initialTargetBytes={tool.initialTargetBytes}
     studioBadge={tool.badge}
     studioHeadline={tool.headline}
   />
 
-  <div class="mt-8">
-    <AdSlot
-      placement="header"
-      slotId={import.meta.env.PUBLIC_AD_SLOT_HEADER ?? ''}
-      minHeightPx={90}
-      label="Horizontal ad slot"
-    />
-  </div>
+  {hasHeaderAd && (
+    <div class="mt-8">
+      <AdSlot
+        placement="header"
+        slotId={headerSlot}
+        minHeightPx={90}
+        label="Horizontal ad slot"
+      />
+    </div>
+  )}
 
-  <section aria-label="Tool highlights" class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-    <div class="pop-card space-y-5 rounded-3xl p-5 sm:p-7">
+  <section
+    aria-label="Tool highlights"
+    class={`mt-8 grid gap-6 ${hasRailAd ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : ''}`}
+  >
+    <div class="pop-card space-y-5 rounded-2xl p-5 sm:p-7">
+      <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+        <a href="/" class="hover:text-[#1d76e8]">Home</a>
+        <span aria-hidden="true">/</span>
+        <span class="text-slate-900">{tool.badge}</span>
+      </nav>
+
       <div class="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)] md:items-center">
         <GuideVisual kind={tool.visual} compact />
-        <div class="grid gap-2.5">
+        <div class="divide-y divide-[#dcebfa]">
           {tool.highlights.map((item) => (
-            <div class="rounded-xl border border-[#dcebfa] bg-[#f8fbff] px-3.5 py-2.5">
+            <div class="py-2.5 first:pt-0 last:pb-0">
               <div class="text-xs font-bold text-[#1d76e8]">{item.label}</div>
               <p class="mt-0.5 text-xs text-slate-700">{item.detail}</p>
             </div>
@@ -92,9 +124,9 @@ const jsonLd = [
 
       <div class="space-y-2 border-t border-[#dcebfa] pt-4">
         <h2 class="font-display text-base font-bold text-slate-950">Quick Answers</h2>
-        <div class="grid gap-2 sm:grid-cols-2">
+        <div class="grid gap-3 sm:grid-cols-2">
           {tool.faqs.map((faq) => (
-            <div class="rounded-xl border border-[#dcebfa] bg-white p-3.5">
+            <div class="rounded-xl bg-[#f5f9ff] p-3.5">
               <h3 class="text-xs font-bold text-slate-900">{faq.question}</h3>
               <p class="mt-1 text-xs leading-relaxed text-slate-600">{faq.answer}</p>
             </div>
@@ -110,7 +142,7 @@ const jsonLd = [
           {otherTools.map((ot) => (
             <a
               href={`/${ot.slug}/`}
-              class="rounded-full border border-[#cfe2fb] bg-[#f8fbff] px-3 py-1 font-semibold text-slate-700 hover:border-[#55abff] hover:text-[#1d76e8]"
+              class="rounded-lg bg-[#f5f9ff] px-2.5 py-1 font-semibold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-[#1d76e8]"
             >
               {ot.badge}
             </a>
@@ -119,22 +151,26 @@ const jsonLd = [
       </div>
     </div>
 
-    <div class="space-y-4">
-      <AdSlot
-        placement="rail"
-        slotId={import.meta.env.PUBLIC_AD_SLOT_RAIL ?? ''}
-        minHeightPx={250}
-        label="Sidebar ad slot"
-      />
-    </div>
+    {hasRailAd && (
+      <div class="space-y-4">
+        <AdSlot
+          placement="rail"
+          slotId={railSlot}
+          minHeightPx={250}
+          label="Sidebar ad slot"
+        />
+      </div>
+    )}
   </section>
 
-  <div class="mt-8">
-    <AdSlot
-      placement="footer"
-      slotId={import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? ''}
-      minHeightPx={90}
-      label="Footer banner slot"
-    />
-  </div>
+  {hasFooterAd && (
+    <div class="mt-8">
+      <AdSlot
+        placement="footer"
+        slotId={footerSlot}
+        minHeightPx={90}
+        label="Footer banner slot"
+      />
+    </div>
+  )}
 </BaseLayout>

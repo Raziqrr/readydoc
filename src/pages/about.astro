@@ -1,12 +1,31 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+
+const aboutJsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'AboutPage',
+    name: 'About ReadyDoc',
+    url: 'https://readydoc.dev/about/',
+    description:
+      'Browser-local document preparation tool for watermarking, flattened cover-box redaction, cropping, and size-capped PDF compression.',
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'Organization',
+    name: 'ReadyDoc',
+    url: 'https://readydoc.dev/',
+    logo: 'https://readydoc.dev/apple-touch-icon.png',
+  },
+];
 ---
 
 <BaseLayout
   title="About ReadyDoc — Private Browser Document Prep"
   description="Free browser-local watermarking, permanent cover-box redaction, cropping, and portal size compression without file uploads."
+  jsonLd={aboutJsonLd}
 >
-  <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-3xl p-6 sm:p-8">
+  <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-6 sm:p-8">
     <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
       <a href="/" class="hover:text-[#1d76e8]">Home</a>
       <span aria-hidden="true">/</span>
@@ -14,42 +33,53 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </nav>
 
     <header class="border-b border-[#dcebfa] pb-5">
-      <span class="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
+      <span class="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
         ABOUT
       </span>
       <h1 class="font-display mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">
         Built so private scans stay on your device.
       </h1>
       <p class="mt-2 text-sm leading-relaxed text-slate-600">
-        People routinely upload passports, national IDs, and bank statements to unknown servers just to add a diagonal line or trim a file under 1 MB. ReadyDoc executes the entire pipeline inside your browser instead.
+        People routinely send passports, national IDs, and bank statements to third-party servers just to add a corner watermark or shrink a file under 1 MB. ReadyDoc runs the entire pipeline inside your browser instead.
       </p>
     </header>
 
-    <div class="grid gap-3 sm:grid-cols-2">
-      <div class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4">
-        <div class="text-xs font-bold uppercase tracking-wider text-[#1d76e8]">01 · Zero Uploads</div>
-        <p class="mt-1 text-sm font-semibold text-slate-900">100% browser memory execution</p>
+    <dl class="divide-y divide-[#dcebfa] text-sm">
+      <div class="grid gap-1 pb-4 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-4">
+        <dt class="font-display font-bold text-slate-950">Browser-only execution</dt>
+        <dd class="text-slate-600">
+          PDF decoding, EXIF stripping, canvas compositing, and compression happen in volatile browser memory with zero document uploads.
+        </dd>
       </div>
-      <div class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4">
-        <div class="text-xs font-bold uppercase tracking-wider text-[#1d76e8]">02 · Always Free</div>
-        <p class="mt-1 text-sm font-semibold text-slate-900">Zero paywalls or forced watermarks</p>
+      <div class="grid gap-1 py-4 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-4">
+        <dt class="font-display font-bold text-slate-950">Free without watermarks</dt>
+        <dd class="text-slate-600">
+          Every export format, size target, and redaction option works without accounts, paywalls, or forced brand stamps.
+        </dd>
       </div>
-      <div class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4">
-        <div class="text-xs font-bold uppercase tracking-wider text-[#1d76e8]">03 · True Flattening</div>
-        <p class="mt-1 text-sm font-semibold text-slate-900">Permanent pixels, no hidden text layers</p>
+      <div class="grid gap-1 py-4 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-4">
+        <dt class="font-display font-bold text-slate-950">Flattened pixel output</dt>
+        <dd class="text-slate-600">
+          Cover boxes and page crops overwrite bitmap canvas pixels before building a fresh file, leaving no selectable text layers underneath.
+        </dd>
       </div>
-      <div class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4">
-        <div class="text-xs font-bold uppercase tracking-wider text-[#1d76e8]">04 · Works Offline</div>
-        <p class="mt-1 text-sm font-semibold text-slate-900">Page-by-page decoding for large batches</p>
+      <div class="grid gap-1 pt-4 sm:grid-cols-[190px_minmax(0,1fr)] sm:gap-4">
+        <dt class="font-display font-bold text-slate-950">Paged batch &amp; offline shell</dt>
+        <dd class="text-slate-600">
+          Large packs decode one page at a time to save memory, and a registered Service Worker caches core app scripts and the PDF worker locally.
+        </dd>
       </div>
-    </div>
+    </dl>
 
-    <div class="pt-1">
+    <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#dcebfa] pt-5">
       <a
         href="/"
         class="pop-pill-btn inline-flex items-center rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff]"
       >
         Open ReadyDoc Studio →
+      </a>
+      <a href="/guides/" class="text-xs font-bold text-[#1d76e8] hover:underline">
+        Read preparation guides →
       </a>
     </div>
   </article>

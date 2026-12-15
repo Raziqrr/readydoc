@@ -2,6 +2,7 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import GuideVisual from '../../components/GuideVisual.astro';
+import { isAdSlotConfigured } from '../../lib/ads/adapter';
 import { GUIDES, type GuideEntry } from '../../lib/guides';
 
 export function getStaticPaths() {
@@ -18,6 +19,13 @@ interface Props {
 const { guide } = Astro.props;
 const relatedGuides = GUIDES.filter((g) => g.slug !== guide.slug).slice(0, 3);
 const canonicalArticleUrl = `https://readydoc.dev/guides/${guide.slug}/`;
+
+const articleSlot = import.meta.env.PUBLIC_AD_SLOT_ARTICLE ?? '';
+const hasArticleAd = isAdSlotConfigured(
+  import.meta.env.PUBLIC_AD_PROVIDER,
+  import.meta.env.PUBLIC_ADSENSE_CLIENT_ID,
+  articleSlot
+);
 
 const jsonLd = [
   {
@@ -73,18 +81,18 @@ const jsonLd = [
   ogType="article"
   jsonLd={jsonLd}
 >
-  <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-3xl p-5 sm:p-8">
+  <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-5 sm:p-8">
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
       <a href="/" class="hover:text-[#1d76e8]">Home</a>
       <span aria-hidden="true">/</span>
-      <a href="/guides" class="hover:text-[#1d76e8]">Guides</a>
+      <a href="/guides/" class="hover:text-[#1d76e8]">Guides</a>
       <span aria-hidden="true">/</span>
       <span class="truncate text-slate-900">{guide.category}</span>
     </nav>
 
     <header class="space-y-2 border-b border-[#dcebfa] pb-5">
       <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
-        <span class="rounded-full bg-[#e4efff] px-2.5 py-0.5">{guide.category}</span>
+        <span class="rounded-lg bg-[#e4efff] px-2.5 py-0.5">{guide.category}</span>
         <span class="tabular-nums text-slate-500">{guide.readMinutes} min read</span>
       </div>
       <h1 class="font-display text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
@@ -95,29 +103,31 @@ const jsonLd = [
 
     <GuideVisual kind={guide.visual} />
 
-    <AdSlot
-      placement="in-article"
-      slotId={import.meta.env.PUBLIC_AD_SLOT_ARTICLE ?? ''}
-      minHeightPx={90}
-      label="In-article ad slot"
-    />
+    {hasArticleAd && (
+      <AdSlot
+        placement="in-article"
+        slotId={articleSlot}
+        minHeightPx={90}
+        label="In-article ad slot"
+      />
+    )}
 
-    <div class="space-y-4">
+    <div class="divide-y divide-[#dcebfa]">
       {guide.sections.map((section) => (
-        <section class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4 sm:p-5">
+        <section class="py-5 first:pt-1 last:pb-1">
           <h2 class="font-display text-base font-bold text-slate-950 sm:text-lg">
             {section.heading}
           </h2>
           <p class="mt-1.5 text-sm leading-relaxed text-slate-700">{section.summary}</p>
           {section.copyTemplate && (
-            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#cfe2fb] bg-white px-3.5 py-2.5">
+            <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] px-3.5 py-2.5">
               <span class="text-xs font-bold tracking-wide text-slate-900">
                 {section.copyTemplate}
               </span>
               <button
                 type="button"
                 data-copy-template={section.copyTemplate}
-                class="cursor-pointer rounded-lg border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1 text-[11px] font-bold text-[#1d76e8] transition-colors hover:bg-[#55abff] hover:text-slate-950"
+                class="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1d76e8] transition-colors hover:bg-[#55abff] hover:text-slate-950"
               >
                 Copy
               </button>
@@ -135,11 +145,11 @@ const jsonLd = [
     </div>
 
     {guide.faqs.length > 0 && (
-      <section aria-label="Frequently asked questions" class="space-y-2.5 border-t border-[#dcebfa] pt-5">
+      <section aria-label="Frequently asked questions" class="space-y-3 border-t border-[#dcebfa] pt-5">
         <h2 class="font-display text-lg font-bold text-slate-950">Quick Answers</h2>
-        <div class="space-y-2">
+        <div class="divide-y divide-[#dcebfa]">
           {guide.faqs.map((faq) => (
-            <details open class="rounded-2xl border border-[#dcebfa] bg-white px-4 py-3">
+            <details open class="py-3 first:pt-1 last:pb-1">
               <summary class="cursor-pointer list-none text-sm font-bold text-slate-900">
                 {faq.question}
               </summary>
@@ -150,14 +160,14 @@ const jsonLd = [
       </section>
     )}
 
-    <div class="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[#cfe2fb] bg-[#eef5ff] p-4">
+    <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f5f9ff] p-4">
       <a
         href="/"
         class="pop-pill-btn inline-flex items-center rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff]"
       >
         {guide.ctaLabel} →
       </a>
-      <a href="/guides" class="text-xs font-bold text-[#1d76e8] hover:underline">
+      <a href="/guides/" class="text-xs font-bold text-[#1d76e8] hover:underline">
         All {GUIDES.length} guides →
       </a>
     </div>
@@ -169,8 +179,8 @@ const jsonLd = [
       <div class="mt-3 grid gap-3 sm:grid-cols-3">
         {relatedGuides.map((rel) => (
           <a
-            href={`/guides/${rel.slug}`}
-            class="rounded-xl border border-[#dcebfa] bg-[#f8fbff] p-3.5 transition-colors hover:border-[#3898ff] hover:bg-white"
+            href={`/guides/${rel.slug}/`}
+            class="rounded-xl bg-[#f5f9ff] p-3.5 transition-colors hover:bg-[#eaf2ff]"
           >
             <div class="text-[10px] font-bold uppercase tracking-wider text-[#1d76e8]">
               {rel.category}

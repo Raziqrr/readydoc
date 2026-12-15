@@ -2,6 +2,7 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Check,
   ChevronDown,
   ChevronUp,
   Copy,
@@ -29,6 +30,7 @@ import { parsePageRange } from '../lib/compositor';
 import type {
   DocumentPage,
   ExportFormat,
+  NormalizedRect,
   RedactionMode,
   WatermarkAnchor,
   WatermarkLayer,
@@ -60,6 +62,10 @@ interface InspectorPanelProps {
   onRedactionColorChange: (color: string) => void;
   onRotatePage: (delta: 90 | -90) => void;
   onClearPageRedactions: () => void;
+  cropRect: NormalizedRect | null;
+  cropDims: { width: number; height: number } | null;
+  onApplyCrop: (crop: NormalizedRect | null) => void;
+  onCancelCrop: () => void;
   exportFormat: Exclude<ExportFormat, 'zip'>;
   onExportFormatChange: (fmt: Exclude<ExportFormat, 'zip'>) => void;
   bundleZip: boolean;
@@ -147,17 +153,17 @@ function ModuleCard({
   children: React.ReactNode;
 }) {
   return (
-    <div className="rounded-xl border border-[#cfe2fb] bg-[#f7faff]">
+    <div className="border-t border-[#e2edfc] pt-2.5">
       <button
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left"
+        className="flex w-full cursor-pointer items-center justify-between gap-2 py-1 text-left"
       >
         <div className="flex min-w-0 items-center gap-2">
           <span className="font-display text-xs font-bold text-slate-900">{title}</span>
           {badge && (
-            <span className="truncate rounded-full border border-[#dcebfa] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1d76e8]">
+            <span className="truncate rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[10px] font-semibold text-[#1d76e8]">
               {badge}
             </span>
           )}
@@ -168,7 +174,7 @@ function ModuleCard({
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
         )}
       </button>
-      {open && <div className="space-y-2.5 border-t border-[#e2edfc] p-3">{children}</div>}
+      {open && <div className="mt-2 space-y-2.5">{children}</div>}
     </div>
   );
 }
@@ -194,6 +200,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onRedactionColorChange,
     onRotatePage,
     onClearPageRedactions,
+    cropRect,
+    cropDims,
+    onApplyCrop,
+    onCancelCrop,
     exportFormat,
     onExportFormatChange,
     bundleZip,
@@ -251,7 +261,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
   return (
     <aside
       aria-label="Properties"
-      className="pop-card flex min-w-0 flex-col overflow-hidden rounded-2xl"
+      className="pop-card flex min-w-0 flex-col overflow-hidden rounded-2xl lg:max-h-[calc(100vh-140px)]"
     >
       {/* Tabs with Icons */}
       <div
@@ -295,7 +305,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
         })}
       </div>
 
-      <div className="sky-scrollbar max-h-[62vh] flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4">
+      <div className="sky-scrollbar min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 pb-6">
         {activeTab === 'watermark' && (
           <>
             <div>
@@ -956,7 +966,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <button
                   type="button"
                   onClick={() => onRotatePage(-90)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#eef5ff]"
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#e4efff]"
                 >
                   <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                   -90°
@@ -964,7 +974,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <button
                   type="button"
                   onClick={() => onRotatePage(90)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#eef5ff]"
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#e4efff]"
                 >
                   <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
                   +90°
@@ -974,8 +984,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   onClick={() => onToolModeChange('crop')}
                   className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${
                     toolMode === 'crop'
-                      ? 'border-slate-900 bg-[#55abff] text-slate-950'
-                      : 'border-[#cfe2fb] bg-white text-slate-800 hover:bg-[#eef5ff]'
+                      ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                      : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:bg-[#e4efff]'
                   }`}
                 >
                   <Crop className="h-3.5 w-3.5" aria-hidden="true" />
@@ -984,106 +994,158 @@ export function InspectorPanel(props: InspectorPanelProps) {
               </div>
             </div>
 
-            <div className="space-y-3 border-t border-[#e2edfc] pt-3">
-              <SectionHeading icon={Palette} title="Cover Box Style" />
+            {toolMode === 'crop' ? (
+              <div className="space-y-3 border-t border-[#e2edfc] pt-3">
+                <SectionHeading icon={Crop} title="Crop Selection" />
+                <div className="space-y-2 rounded-xl bg-[#f5f9ff] p-3 text-xs text-slate-700">
+                  {cropDims && (
+                    <div className="flex items-center justify-between font-semibold text-slate-900">
+                      <span>Output size</span>
+                      <span className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-[#1d76e8]">
+                        {cropDims.width} × {cropDims.height} px
+                      </span>
+                    </div>
+                  )}
+                  <p className="leading-relaxed text-slate-600">
+                    Drag corners or edges on the document to trim borders. Press Enter to apply or Esc to cancel.
+                  </p>
+                </div>
 
-              <div className="space-y-2.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-semibold text-slate-800">Fill</span>
-                  <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                <div className="space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      if (cropRect) onApplyCrop(cropRect);
+                      onToolModeChange('redact');
+                    }}
+                    className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-2 text-xs font-bold text-slate-950 hover:bg-[#70b9ff]"
+                  >
+                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                    Apply crop
+                  </button>
+                  <div className="grid grid-cols-2 gap-2">
                     <button
                       type="button"
                       onClick={() => {
-                        onRedactionModeChange(
-                          activeRedactionColor.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black'
-                        );
+                        onApplyCrop(null);
                         onToolModeChange('redact');
                       }}
-                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                        activeRedactionMode !== 'pixelate'
-                          ? 'bg-[#55abff] text-slate-950'
-                          : 'text-slate-600'
-                      }`}
+                      className="cursor-pointer rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff]"
                     >
-                      Color
+                      Reset full page
                     </button>
                     <button
                       type="button"
-                      onClick={() => {
-                        onRedactionModeChange('pixelate');
-                        onToolModeChange('redact');
-                      }}
-                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                        activeRedactionMode === 'pixelate'
-                          ? 'bg-[#55abff] text-slate-950'
-                          : 'text-slate-600'
-                      }`}
+                      onClick={() => onCancelCrop()}
+                      className="cursor-pointer rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-[#eef5ff]"
                     >
-                      Blur
+                      Cancel
                     </button>
                   </div>
                 </div>
+              </div>
+            ) : (
+              <div className="space-y-3 border-t border-[#e2edfc] pt-3">
+                <SectionHeading icon={Palette} title="Cover Box Style" />
 
-                {activeRedactionMode !== 'pixelate' && (
-                  <div className="flex flex-wrap items-center gap-1.5">
-                    {BOX_COLORS.map((c) => (
+                <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-slate-800">Fill</span>
+                    <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
                       <button
-                        key={c.value}
                         type="button"
-                        aria-label={`Box color ${c.label}`}
                         onClick={() => {
-                          onRedactionColorChange(c.value);
                           onRedactionModeChange(
-                            c.value === '#ffffff' ? 'solid-white' : 'solid-black'
+                            activeRedactionColor.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black'
                           );
                           onToolModeChange('redact');
                         }}
-                        style={{ backgroundColor: c.value }}
-                        className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
-                          activeRedactionColor.toLowerCase() === c.value
-                            ? 'ring-2 ring-[#1d76e8] ring-offset-1'
-                            : 'border-slate-300'
+                        className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                          activeRedactionMode !== 'pixelate'
+                            ? 'bg-[#55abff] text-slate-950'
+                            : 'text-slate-600'
                         }`}
+                      >
+                        Color
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          onRedactionModeChange('pixelate');
+                          onToolModeChange('redact');
+                        }}
+                        className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                          activeRedactionMode === 'pixelate'
+                            ? 'bg-[#55abff] text-slate-950'
+                            : 'text-slate-600'
+                        }`}
+                      >
+                        Blur
+                      </button>
+                    </div>
+                  </div>
+
+                  {activeRedactionMode !== 'pixelate' && (
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      {BOX_COLORS.map((c) => (
+                        <button
+                          key={c.value}
+                          type="button"
+                          aria-label={`Box color ${c.label}`}
+                          onClick={() => {
+                            onRedactionColorChange(c.value);
+                            onRedactionModeChange(
+                              c.value === '#ffffff' ? 'solid-white' : 'solid-black'
+                            );
+                            onToolModeChange('redact');
+                          }}
+                          style={{ backgroundColor: c.value }}
+                          className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
+                            activeRedactionColor.toLowerCase() === c.value
+                              ? 'ring-2 ring-[#1d76e8] ring-offset-1'
+                              : 'border-slate-300'
+                          }`}
+                        />
+                      ))}
+                      <label className="sr-only" htmlFor="box-hex">
+                        Custom box color
+                      </label>
+                      <input
+                        id="box-hex"
+                        type="color"
+                        aria-label="Custom box color"
+                        value={activeRedactionColor}
+                        onChange={(e) => {
+                          onRedactionColorChange(e.target.value);
+                          onRedactionModeChange(
+                            e.target.value.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black'
+                          );
+                          onToolModeChange('redact');
+                        }}
+                        className="h-7 w-9 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white p-0.5"
                       />
-                    ))}
-                    <label className="sr-only" htmlFor="box-hex">
-                      Custom box color
-                    </label>
-                    <input
-                      id="box-hex"
-                      type="color"
-                      aria-label="Custom box color"
-                      value={activeRedactionColor}
-                      onChange={(e) => {
-                        onRedactionColorChange(e.target.value);
-                        onRedactionModeChange(
-                          e.target.value.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black'
-                        );
-                        onToolModeChange('redact');
-                      }}
-                      className="h-7 w-9 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white p-0.5"
-                    />
+                    </div>
+                  )}
+                </div>
+
+                {activePage && (
+                  <div className="flex items-center justify-between rounded-xl bg-[#f5f9ff] px-3 py-2 text-xs">
+                    <span className="tabular-nums font-semibold text-slate-700">
+                      {formatBoxCount(activePage.redactions.length)} on page
+                    </span>
+                    {activePage.redactions.length > 0 && (
+                      <button
+                        type="button"
+                        onClick={onClearPageRedactions}
+                        className="cursor-pointer font-semibold text-red-600 hover:underline"
+                      >
+                        Clear page
+                      </button>
+                    )}
                   </div>
                 )}
               </div>
-
-              {activePage && (
-                <div className="flex items-center justify-between rounded-xl bg-[#f7faff] px-3 py-2 text-xs">
-                  <span className="tabular-nums font-semibold text-slate-700">
-                    {formatBoxCount(activePage.redactions.length)} on page
-                  </span>
-                  {activePage.redactions.length > 0 && (
-                    <button
-                      type="button"
-                      onClick={onClearPageRedactions}
-                      className="cursor-pointer font-semibold text-red-600 hover:underline"
-                    >
-                      Clear page
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
+            )}
           </div>
         )}
 
@@ -1136,7 +1198,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               </div>
 
               {(exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1 && (
-                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-2">
+                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] p-2.5">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                     <FolderArchive className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
                     Download
@@ -1145,7 +1207,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <button
                       type="button"
                       onClick={() => onBundleZipChange(false)}
-                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                         !bundleZip ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
@@ -1154,7 +1216,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <button
                       type="button"
                       onClick={() => onBundleZipChange(true)}
-                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                         bundleZip ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
@@ -1167,7 +1229,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
             <div>
               <SectionHeading icon={HardDrive} title="File Size" />
-              <div className="mt-1 space-y-2.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-3">
+              <div className="mt-1 space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
@@ -1177,7 +1239,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <button
                       type="button"
                       onClick={() => onTargetBytesChange(null)}
-                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                         targetBytes === null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
@@ -1188,7 +1250,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       onClick={() => {
                         if (targetBytes === null) onTargetBytesChange(1_000_000);
                       }}
-                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
                         targetBytes !== null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >

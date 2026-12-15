@@ -3,25 +3,58 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import AdSlot from '../components/AdSlot.astro';
 import GuideVisual from '../components/GuideVisual.astro';
 import { Workspace } from '../components/Workspace';
+import { isAdSlotConfigured } from '../lib/ads/adapter';
 import { GUIDES } from '../lib/guides';
 
 const featuredGuides = GUIDES.slice(0, 4);
 
+const provider = import.meta.env.PUBLIC_AD_PROVIDER;
+const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID;
+const headerSlot = import.meta.env.PUBLIC_AD_SLOT_HEADER ?? '';
+const railSlot = import.meta.env.PUBLIC_AD_SLOT_RAIL ?? '';
+const footerSlot = import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? '';
+
+const hasHeaderAd = isAdSlotConfigured(provider, clientId, headerSlot);
+const hasRailAd = isAdSlotConfigured(provider, clientId, railSlot);
+const hasFooterAd = isAdSlotConfigured(provider, clientId, footerSlot);
+
 const appJsonLd = {
   '@context': 'https://schema.org',
-  '@type': 'WebApplication',
-  name: 'ReadyDoc',
-  url: 'https://readydoc.dev/',
-  applicationCategory: 'UtilitiesApplication',
-  operatingSystem: 'Any',
-  isAccessibleForFree: true,
-  description:
-    'Watermark IDs and PDFs, flatten permanent cover boxes, crop pages, and shrink documents to target file sizes completely in your browser.',
-  offers: {
-    '@type': 'Offer',
-    price: '0',
-    priceCurrency: 'USD',
-  },
+  '@graph': [
+    {
+      '@type': 'Organization',
+      name: 'ReadyDoc',
+      url: 'https://readydoc.dev/',
+      logo: 'https://readydoc.dev/apple-touch-icon.png',
+    },
+    {
+      '@type': 'WebSite',
+      name: 'ReadyDoc',
+      url: 'https://readydoc.dev/',
+    },
+    {
+      '@type': 'WebApplication',
+      name: 'ReadyDoc',
+      url: 'https://readydoc.dev/',
+      applicationCategory: 'UtilitiesApplication',
+      operatingSystem: 'Any',
+      browserRequirements: 'Requires HTML5 Canvas and JavaScript enabled',
+      isAccessibleForFree: true,
+      description:
+        'Watermark IDs and PDFs, flatten permanent cover boxes, crop pages, and shrink documents to target file sizes completely in your browser.',
+      featureList: [
+        'Diagonal cross-line, tiled grid, diagonal banner, and corner seal watermarks',
+        'Permanent pixel-flattened solid cover boxes and block pixelation',
+        'Interactive crop, 90-degree rotation, and multi-page reordering',
+        'Exact KB/MB PDF, JPG, and PNG compression in browser memory',
+      ],
+      offers: {
+        '@type': 'Offer',
+        price: '0',
+        priceCurrency: 'USD',
+      },
+    },
+  ],
 };
 ---
 
@@ -32,34 +65,39 @@ const appJsonLd = {
 >
   <Workspace client:load />
 
-  <div class="mt-8">
-    <AdSlot
-      placement="header"
-      slotId={import.meta.env.PUBLIC_AD_SLOT_HEADER ?? ''}
-      minHeightPx={90}
-      label="Horizontal ad slot"
-    />
-  </div>
+  {hasHeaderAd && (
+    <div class="mt-8">
+      <AdSlot
+        placement="header"
+        slotId={headerSlot}
+        minHeightPx={90}
+        label="Horizontal ad slot"
+      />
+    </div>
+  )}
 
-  <section aria-labelledby="guides-section" class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
-    <div class="pop-card space-y-5 rounded-2xl p-6">
+  <section
+    aria-labelledby="guides-section"
+    class={`mt-8 grid gap-6 ${hasRailAd ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : ''}`}
+  >
+    <div class="pop-card space-y-5 rounded-2xl p-5 sm:p-6">
       <div class="flex flex-wrap items-center justify-between gap-2">
         <h2 id="guides-section" class="font-display text-lg font-bold text-slate-950">
           Document Prep Guides
         </h2>
-        <a href="/guides" class="text-xs font-bold text-[#1d76e8] hover:underline">
+        <a href="/guides/" class="text-xs font-bold text-[#1d76e8] hover:underline">
           View all {GUIDES.length} guides →
         </a>
       </div>
       <div class="grid gap-3.5 sm:grid-cols-2">
         {featuredGuides.map((g) => (
           <a
-            href={`/guides/${g.slug}`}
-            class="group flex flex-col gap-2.5 rounded-2xl border border-[#cfe2fb] bg-[#f8fbff] p-3.5 transition-all hover:border-[#1d76e8] hover:bg-white hover:shadow-[0_3px_0_#cfe2fb]"
+            href={`/guides/${g.slug}/`}
+            class="group flex flex-col gap-2.5 rounded-xl bg-[#f5f9ff] p-3.5 transition-colors hover:bg-[#eaf2ff]"
           >
             <GuideVisual kind={g.visual} compact />
             <div>
-              <div class="text-[10px] font-bold uppercase tracking-wider text-[#1d76e8]">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
                 {g.category}
               </div>
               <div class="font-display mt-0.5 text-sm font-bold leading-snug text-slate-950 group-hover:text-[#1d76e8]">
@@ -71,22 +109,26 @@ const appJsonLd = {
       </div>
     </div>
 
-    <div class="space-y-4">
-      <AdSlot
-        placement="rail"
-        slotId={import.meta.env.PUBLIC_AD_SLOT_RAIL ?? ''}
-        minHeightPx={250}
-        label="Sidebar ad slot"
-      />
-    </div>
+    {hasRailAd && (
+      <div class="space-y-4">
+        <AdSlot
+          placement="rail"
+          slotId={railSlot}
+          minHeightPx={250}
+          label="Sidebar ad slot"
+        />
+      </div>
+    )}
   </section>
 
-  <div class="mt-8">
-    <AdSlot
-      placement="footer"
-      slotId={import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? ''}
-      minHeightPx={90}
-      label="Footer banner slot"
-    />
-  </div>
+  {hasFooterAd && (
+    <div class="mt-8">
+      <AdSlot
+        placement="footer"
+        slotId={footerSlot}
+        minHeightPx={90}
+        label="Footer banner slot"
+      />
+    </div>
+  )}
 </BaseLayout>

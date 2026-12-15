@@ -2,25 +2,43 @@
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
 import GuideVisual from '../../components/GuideVisual.astro';
+import { isAdSlotConfigured } from '../../lib/ads/adapter';
 import { GUIDES } from '../../lib/guides';
 
-const structuredData = {
-  '@context': 'https://schema.org',
-  '@type': 'CollectionPage',
-  name: 'ReadyDoc Document Preparation Guides',
-  description:
-    'Visual guides for watermarking IDs, flattening bank statement redactions, converting HEIC photos, and fitting strict portal size limits.',
-  url: 'https://readydoc.dev/guides/',
-  mainEntity: {
-    '@type': 'ItemList',
-    itemListElement: GUIDES.map((g, idx) => ({
-      '@type': 'ListItem',
-      position: idx + 1,
-      url: `https://readydoc.dev/guides/${g.slug}/`,
-      name: g.title,
-    })),
+const footerSlot = import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? '';
+const hasFooterAd = isAdSlotConfigured(
+  import.meta.env.PUBLIC_AD_PROVIDER,
+  import.meta.env.PUBLIC_ADSENSE_CLIENT_ID,
+  footerSlot
+);
+
+const structuredData = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'CollectionPage',
+    name: 'ReadyDoc Document Preparation Guides',
+    description:
+      'Visual guides for watermarking IDs, flattening bank statement redactions, converting HEIC photos, and fitting strict portal size limits.',
+    url: 'https://readydoc.dev/guides/',
+    mainEntity: {
+      '@type': 'ItemList',
+      itemListElement: GUIDES.map((g, idx) => ({
+        '@type': 'ListItem',
+        position: idx + 1,
+        url: `https://readydoc.dev/guides/${g.slug}/`,
+        name: g.title,
+      })),
+    },
   },
-};
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://readydoc.dev/' },
+      { '@type': 'ListItem', position: 2, name: 'Guides', item: 'https://readydoc.dev/guides/' },
+    ],
+  },
+];
 ---
 
 <BaseLayout
@@ -28,11 +46,17 @@ const structuredData = {
   description="Visual checklists for browser-local document protection: cross-line watermarks, permanent black cover boxes, HEIC conversion, and sub-1 MB PDF compression."
   jsonLd={structuredData}
 >
-  <section class="pop-card rounded-3xl p-5 sm:p-8">
+  <section class="pop-card rounded-2xl p-5 sm:p-8">
+    <nav aria-label="Breadcrumb" class="mb-4 flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+      <a href="/" class="hover:text-[#1d76e8]">Home</a>
+      <span aria-hidden="true">/</span>
+      <span class="text-slate-900">Guides</span>
+    </nav>
+
     <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#dcebfa] pb-6">
       <div>
-        <span class="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
-          PLAYBOOKS · {GUIDES.length}
+        <span class="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
+          {GUIDES.length} GUIDES
         </span>
         <h1 class="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
           Practical guides for safer document sharing.
@@ -48,19 +72,16 @@ const structuredData = {
     </div>
 
     <div class="mt-6 grid gap-4 sm:grid-cols-2">
-      {GUIDES.map((guide, index) => (
+      {GUIDES.map((guide) => (
         <a
-          href={`/guides/${guide.slug}`}
-          class="group flex flex-col justify-between gap-3 rounded-2xl border border-[#cfe2fb] bg-[#f8fbff] p-4 transition-all hover:border-[#1d76e8] hover:bg-white hover:shadow-[0_4px_0_#cfe2fb]"
+          href={`/guides/${guide.slug}/`}
+          class="group flex flex-col justify-between gap-3 rounded-xl bg-[#f5f9ff] p-4 transition-colors hover:bg-[#eaf2ff]"
         >
           <GuideVisual kind={guide.visual} compact />
 
           <div>
             <div class="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
-              <span>
-                <span class="tabular-nums text-slate-400">{String(index + 1).padStart(2, '0')} · </span>
-                {guide.category}
-              </span>
+              <span>{guide.category}</span>
               <span class="tabular-nums text-slate-500">{guide.readMinutes} min</span>
             </div>
             <h2 class="font-display mt-1.5 text-base font-bold leading-snug text-slate-950 group-hover:text-[#1d76e8]">
@@ -75,12 +96,14 @@ const structuredData = {
     </div>
   </section>
 
-  <div class="mt-8">
-    <AdSlot
-      placement="footer"
-      slotId={import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? ''}
-      minHeightPx={90}
-      label="Guides banner ad slot"
-    />
-  </div>
+  {hasFooterAd && (
+    <div class="mt-8">
+      <AdSlot
+        placement="footer"
+        slotId={footerSlot}
+        minHeightPx={90}
+        label="Guides banner ad slot"
+      />
+    </div>
+  )}
 </BaseLayout>

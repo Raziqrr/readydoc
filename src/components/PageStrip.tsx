@@ -30,11 +30,11 @@ function formatBoxCount(count: number): string {
   return count === 1 ? '1 box' : `${count} boxes`;
 }
 
-function smartMiddleTruncate(name: string, maxLen = 20): string {
+function smartMiddleTruncate(name: string, maxLen = 18): string {
   const clean = name.trim();
   if (!clean) return 'Untitled';
   if (clean.length <= maxLen) return clean;
-  const keepEnd = Math.min(8, Math.floor(maxLen * 0.36));
+  const keepEnd = Math.min(7, Math.floor(maxLen * 0.36));
   const keepStart = maxLen - keepEnd - 1;
   return `${clean.slice(0, keepStart)}…${clean.slice(clean.length - keepEnd)}`;
 }
@@ -110,66 +110,66 @@ export function PageStrip({
   return (
     <section
       aria-label="Pages"
-      className="pop-card rounded-2xl p-2.5"
+      className="pop-card flex flex-col rounded-2xl p-2.5 lg:max-h-[calc(100vh-140px)]"
     >
-      <div className="mb-2 flex flex-wrap items-center justify-between gap-2 px-1">
-        <div className="flex items-center gap-2">
+      <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 px-1">
+        <div className="flex items-center gap-1.5">
           <h2 className="font-display text-xs font-bold uppercase tracking-wider text-slate-700">
             Pages
           </h2>
-          <span className="tabular-nums rounded-full bg-[#e4efff] px-2 py-0.5 text-[11px] font-bold text-[#1d76e8]">
+          <span className="tabular-nums rounded-lg bg-[#e4efff] px-2 py-0.5 text-[11px] font-bold text-[#1d76e8]">
             {pages.length}
           </span>
         </div>
 
         {pages.length > WINDOW_SIZE && (
-          <div className="flex flex-wrap items-center gap-1.5 text-xs">
+          <div className="flex flex-wrap items-center gap-1 text-xs">
             <button
               type="button"
               disabled={!hasPrevWindow}
               onClick={() => setWindowStart((s) => Math.max(0, s - WINDOW_SIZE))}
               aria-label="Previous pages"
-              className="inline-flex cursor-pointer items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-1 text-slate-700 hover:bg-[#e4efff] disabled:opacity-35"
+              className="inline-flex cursor-pointer items-center rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] p-1 text-slate-700 hover:bg-[#e4efff] disabled:opacity-35"
             >
               <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
             <span className="tabular-nums text-[11px] font-semibold text-slate-600">
-              {windowStart + 1}–{Math.min(windowStart + WINDOW_SIZE, pages.length)} of {pages.length}
+              {windowStart + 1}–{Math.min(windowStart + WINDOW_SIZE, pages.length)}
             </span>
             <button
               type="button"
               disabled={!hasNextWindow}
               onClick={() => setWindowStart((s) => Math.min(pages.length - 1, s + WINDOW_SIZE))}
               aria-label="Next pages"
-              className="inline-flex cursor-pointer items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-1 text-slate-700 hover:bg-[#e4efff] disabled:opacity-35"
+              className="inline-flex cursor-pointer items-center rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] p-1 text-slate-700 hover:bg-[#e4efff] disabled:opacity-35"
             >
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <form onSubmit={handleJumpSubmit} className="flex items-center gap-1">
+            <form onSubmit={handleJumpSubmit} className="flex items-center">
               <input
                 type="number"
                 min={1}
                 max={pages.length}
                 value={jumpInput}
                 onChange={(e) => setJumpInput(e.target.value)}
-                placeholder="Go #"
+                placeholder="#"
                 aria-label="Jump to page number"
-                className="tabular-nums w-14 rounded-lg border border-[#cfe2fb] bg-white px-1.5 py-0.5 text-xs text-slate-800"
+                className="tabular-nums w-12 rounded-lg border border-[#cfe2fb] bg-white px-1.5 py-0.5 text-xs text-slate-800"
               />
             </form>
           </div>
         )}
       </div>
 
-      <div className="flex items-stretch gap-2">
-        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      <div className="flex min-h-0 flex-1 items-stretch gap-2 lg:flex-col">
+        <div className="flex min-h-0 min-w-0 flex-1 items-center gap-1.5 lg:flex-col lg:items-stretch">
           <button
             type="button"
             onClick={() => scrollByStrip(-260)}
             disabled={!canScrollLeft}
             aria-label="Scroll pages left"
             title="Scroll left"
-            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-1.5 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30"
+            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30 lg:hidden"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -177,129 +177,129 @@ export function PageStrip({
           <div
             ref={scrollContainerRef}
             onScroll={syncScrollState}
-            className="sky-scrollbar flex min-w-0 flex-1 gap-2.5 overflow-x-auto pb-1.5"
+            className="sky-scrollbar flex min-h-0 min-w-0 flex-1 gap-2 overflow-x-auto pb-1.5 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pr-1 lg:pb-0"
           >
             {visiblePages.map((page, offsetIdx) => {
-          const index = windowStart + offsetIdx;
-          const isActive = page.id === activeId;
-          const activeLayerCount = layers.filter((l) =>
-            doesLayerApplyToPage(l, page, index, pages.length)
-          ).length;
+              const index = windowStart + offsetIdx;
+              const isActive = page.id === activeId;
+              const activeLayerCount = layers.filter((l) =>
+                doesLayerApplyToPage(l, page, index, pages.length)
+              ).length;
 
-          return (
-            <div
-              key={page.id}
-              role="button"
-              tabIndex={0}
-              aria-pressed={isActive}
-              aria-label={`Select page ${index + 1}: ${page.sourceName.trim() || 'Untitled'}`}
-              onClick={() => onSelect(page.id)}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  onSelect(page.id);
-                }
-              }}
-              className={`flex w-32 shrink-0 cursor-pointer flex-col rounded-xl border p-1.5 text-left transition-all ${
-                isActive
-                  ? 'border-[#1d76e8] bg-[#f2f8ff] ring-2 ring-[#55abff]/50'
-                  : 'border-[#dcebfa] bg-white hover:border-[#93c5fd]'
-              }`}
-            >
-              <div className="relative mb-1.5 block h-16 w-full overflow-hidden rounded-lg bg-[#eef5ff]">
-                <img
-                  src={page.thumbnailUrl}
-                  alt={page.sourceName.trim() || `Page ${index + 1}`}
-                  width={128}
-                  height={64}
-                  className="pointer-events-none h-full w-full object-contain"
-                />
-                <span className="tabular-nums absolute top-1 left-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                  {index + 1}
-                </span>
-                {activeLayerCount > 0 && (
-                  <span
-                    title={`${activeLayerCount} watermark active`}
-                    className="tabular-nums absolute top-1 right-1 rounded-md bg-[#55abff] px-1.5 py-0.5 text-[9px] font-bold text-slate-950"
-                  >
-                    {activeLayerCount} mark
-                  </span>
-                )}
-                {page.redactions.length > 0 && (
-                  <span className="tabular-nums absolute right-1 bottom-1 rounded-md bg-amber-400 px-1 py-0.5 text-[10px] font-bold text-slate-950">
-                    {formatBoxCount(page.redactions.length)}
-                  </span>
-                )}
-              </div>
-
-              <p
-                dir="auto"
-                title={page.sourceName.trim() || 'Untitled'}
-                className="mb-1 min-w-0 truncate text-[11px] font-semibold text-slate-800"
-              >
-                {smartMiddleTruncate(page.sourceName)}
-              </p>
-
-              <div
-                onClick={(e) => e.stopPropagation()}
-                className="flex items-center justify-between gap-1 text-slate-500"
-              >
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onMove(page.id, -1)}
-                    disabled={index === 0}
-                    aria-label={`Move page ${index + 1} left`}
-                    className="cursor-pointer rounded p-1 transition-colors hover:bg-[#e4efff] hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
-                  >
-                    <ArrowLeft className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onMove(page.id, 1)}
-                    disabled={index === pages.length - 1}
-                    aria-label={`Move page ${index + 1} right`}
-                    className="cursor-pointer rounded p-1 transition-colors hover:bg-[#e4efff] hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
-                  >
-                    <ArrowRight className="h-3 w-3" aria-hidden="true" />
-                  </button>
-                </div>
-
-                <div className="flex items-center gap-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onToggleWatermark(page.id)}
-                    aria-label={
-                      page.applyWatermark
-                        ? `Mute watermarks on page ${index + 1}`
-                        : `Unmute watermarks on page ${index + 1}`
+              return (
+                <div
+                  key={page.id}
+                  role="button"
+                  tabIndex={0}
+                  aria-pressed={isActive}
+                  aria-label={`Select page ${index + 1}: ${page.sourceName.trim() || 'Untitled'}`}
+                  onClick={() => onSelect(page.id)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault();
+                      onSelect(page.id);
                     }
-                    title={page.applyWatermark ? 'Watermarks active' : 'Watermarks muted'}
-                    className={`cursor-pointer rounded p-1 transition-colors ${
-                      page.applyWatermark
-                        ? 'text-[#1d76e8] hover:bg-[#e4efff]'
-                        : 'text-slate-400 hover:bg-slate-100'
-                    }`}
-                  >
-                    {page.applyWatermark ? (
-                      <Eye className="h-3 w-3" aria-hidden="true" />
-                    ) : (
-                      <EyeOff className="h-3 w-3" aria-hidden="true" />
+                  }}
+                  className={`flex w-28 shrink-0 cursor-pointer flex-col rounded-xl p-1.5 text-left transition-colors lg:w-full ${
+                    isActive
+                      ? 'bg-[#e4efff] ring-2 ring-[#1d76e8]'
+                      : 'bg-[#f5f9ff] hover:bg-[#eaf2ff]'
+                  }`}
+                >
+                  <div className="relative mb-1 block h-14 w-full overflow-hidden rounded-lg bg-white lg:h-20">
+                    <img
+                      src={page.thumbnailUrl}
+                      alt={page.sourceName.trim() || `Page ${index + 1}`}
+                      width={128}
+                      height={80}
+                      className="pointer-events-none h-full w-full object-contain"
+                    />
+                    <span className="tabular-nums absolute top-1 left-1 rounded-lg bg-slate-900/90 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                      {index + 1}
+                    </span>
+                    {activeLayerCount > 0 && (
+                      <span
+                        title={`${activeLayerCount} watermark active`}
+                        className="tabular-nums absolute top-1 right-1 rounded-lg bg-[#55abff] px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
+                      >
+                        {activeLayerCount}
+                      </span>
                     )}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onDelete(page.id)}
-                    aria-label={`Remove page ${index + 1}`}
-                    className="cursor-pointer rounded p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                    {page.redactions.length > 0 && (
+                      <span className="tabular-nums absolute right-1 bottom-1 rounded-lg bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                        {formatBoxCount(page.redactions.length)}
+                      </span>
+                    )}
+                  </div>
+
+                  <p
+                    dir="auto"
+                    title={page.sourceName.trim() || 'Untitled'}
+                    className="mb-1 min-w-0 truncate text-[11px] font-semibold text-slate-800"
                   >
-                    <Trash2 className="h-3 w-3" aria-hidden="true" />
-                  </button>
+                    {smartMiddleTruncate(page.sourceName)}
+                  </p>
+
+                  <div
+                    onClick={(e) => e.stopPropagation()}
+                    className="flex items-center justify-between gap-1 text-slate-500"
+                  >
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onMove(page.id, -1)}
+                        disabled={index === 0}
+                        aria-label={`Move page ${index + 1} earlier`}
+                        className="cursor-pointer rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
+                      >
+                        <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onMove(page.id, 1)}
+                        disabled={index === pages.length - 1}
+                        aria-label={`Move page ${index + 1} later`}
+                        className="cursor-pointer rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
+                      >
+                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+
+                    <div className="flex items-center gap-0.5">
+                      <button
+                        type="button"
+                        onClick={() => onToggleWatermark(page.id)}
+                        aria-label={
+                          page.applyWatermark
+                            ? `Mute watermarks on page ${index + 1}`
+                            : `Unmute watermarks on page ${index + 1}`
+                        }
+                        title={page.applyWatermark ? 'Watermarks active' : 'Watermarks muted'}
+                        className={`cursor-pointer rounded-lg p-1 transition-colors ${
+                          page.applyWatermark
+                            ? 'text-[#1d76e8] hover:bg-white'
+                            : 'text-slate-400 hover:bg-white'
+                        }`}
+                      >
+                        {page.applyWatermark ? (
+                          <Eye className="h-3 w-3" aria-hidden="true" />
+                        ) : (
+                          <EyeOff className="h-3 w-3" aria-hidden="true" />
+                        )}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onDelete(page.id)}
+                        aria-label={`Remove page ${index + 1}`}
+                        className="cursor-pointer rounded-lg p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                      >
+                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                      </button>
+                    </div>
+                  </div>
                 </div>
-              </div>
-            </div>
-            );
-          })}
+              );
+            })}
           </div>
 
           <button
@@ -308,7 +308,7 @@ export function PageStrip({
             disabled={!canScrollRight}
             aria-label="Scroll pages right"
             title="Scroll right"
-            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-1.5 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30"
+            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30 lg:hidden"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -330,13 +330,13 @@ export function PageStrip({
             setDropActive(false);
             if (e.dataTransfer.files?.length) onDropFiles(e.dataTransfer.files);
           }}
-          className={`flex w-24 shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed p-2 text-center transition-colors sm:w-28 ${
+          className={`flex w-20 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-2 text-center transition-colors lg:w-full lg:flex-row lg:py-2.5 ${
             dropActive
               ? 'border-[#1d76e8] bg-[#dcebfa] text-[#1d76e8]'
-              : 'border-[#bdd8fc] bg-[#f7faff] text-slate-600 hover:border-[#55abff] hover:text-[#1d76e8]'
+              : 'border-[#bdd8fc] bg-[#f5f9ff] text-slate-600 hover:border-[#55abff] hover:text-[#1d76e8]'
           }`}
         >
-          <FilePlus2 className="h-5 w-5" aria-hidden="true" />
+          <FilePlus2 className="h-4 w-4 shrink-0" aria-hidden="true" />
           <span className="text-[11px] font-bold leading-tight">Add files</span>
         </button>
       </div>

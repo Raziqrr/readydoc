@@ -61,3 +61,12 @@ export function resolveAdProvider(raw?: string): AdProviderName {
   }
   return 'none';
 }
+
+export function isAdSlotConfigured(
+  providerRaw: string | undefined,
+  clientId: string | undefined,
+  slotId: string | undefined
+): boolean {
+  const providerName = resolveAdProvider(providerRaw);
+  return AD_PROVIDER_ADAPTERS[providerName].isConfigured(clientId ?? '', slotId ?? '');
+}

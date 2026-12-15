@@ -581,7 +581,7 @@ export function StageCanvas({
           >
             {safeTitle}
           </span>
-          <span className="tabular-nums shrink-0 rounded-md bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
+          <span className="tabular-nums shrink-0 rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
             {previewCropDims.width}×{previewCropDims.height}
           </span>
           {page.prep.crop && toolMode !== 'crop' && (
@@ -589,7 +589,7 @@ export function StageCanvas({
               type="button"
               onClick={() => onApplyCrop(null)}
               title="Reset crop to full page"
-              className="shrink-0 cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1d76e8] hover:bg-[#eef5ff]"
+              className="shrink-0 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[10px] font-bold text-[#1d76e8] hover:bg-[#eef5ff]"
             >
               Cropped · Reset
             </button>
@@ -726,7 +726,7 @@ export function StageCanvas({
           {decodeError}
         </div>
       ) : (
-        <div className="sky-scrollbar relative flex max-h-[68vh] min-h-[340px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-5 sm:p-8">
+        <div className="sky-scrollbar relative flex max-h-[72vh] min-h-[380px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:p-6">
           <div
             ref={overlayRef}
             role={toolMode === 'redact' || toolMode === 'crop' ? 'application' : undefined}
@@ -758,7 +758,7 @@ export function StageCanvas({
           >
             <canvas
               ref={displayCanvasRef}
-              className="block max-h-[56vh] max-w-full rounded-[2px] bg-white"
+              className="block max-h-[63vh] max-w-full rounded-[2px] bg-white"
             />
 
             {decoding && (
@@ -877,76 +877,29 @@ export function StageCanvas({
 
             {/* Snipping-Tool 8-Handle Crop Box */}
             {toolMode === 'crop' && (
-              <>
-                <div
-                  style={{
-                    left: `${cropRect.x * 100}%`,
-                    top: `${cropRect.y * 100}%`,
-                    width: `${cropRect.width * 100}%`,
-                    height: `${cropRect.height * 100}%`,
-                  }}
-                  className="pointer-events-none absolute border-2 border-white bg-[#3898ff]/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.48)]"
-                >
-                  {HANDLE_POINTS.map((hp) => (
-                    <span
-                      key={hp.handle}
-                      style={{
-                        left: `${hp.xFrac * 100}%`,
-                        top: `${hp.yFrac * 100}%`,
-                      }}
-                      className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-sm"
-                    />
-                  ))}
-                </div>
-
-                {/* Floating Crop Action Pill directly attached to crop box */}
-                <div
-                  onPointerDown={(e) => e.stopPropagation()}
-                  style={{
-                    left: `${Math.min(76, Math.max(24, (cropRect.x + cropRect.width / 2) * 100))}%`,
-                    top:
-                      cropRect.y + cropRect.height < 0.84
-                        ? `${(cropRect.y + cropRect.height) * 100}%`
-                        : `${cropRect.y * 100}%`,
-                  }}
-                  className={`absolute z-20 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-900 bg-slate-900 px-2.5 py-1 text-xs font-bold text-white shadow-lg ${
-                    cropRect.y + cropRect.height < 0.84
-                      ? 'translate-y-2'
-                      : cropRect.y > 0.16
-                        ? '-translate-y-[calc(100%+8px)]'
-                        : 'translate-y-2'
-                  }`}
-                >
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onApplyCrop(cropRect);
-                      onExitCrop();
+              <div
+                style={{
+                  left: `${cropRect.x * 100}%`,
+                  top: `${cropRect.y * 100}%`,
+                  width: `${cropRect.width * 100}%`,
+                  height: `${cropRect.height * 100}%`,
+                }}
+                className="pointer-events-none absolute border-2 border-white bg-[#3898ff]/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.48)]"
+              >
+                {HANDLE_POINTS.map((hp) => (
+                  <span
+                    key={hp.handle}
+                    style={{
+                      left: `${hp.xFrac * 100}%`,
+                      top: `${hp.yFrac * 100}%`,
                     }}
-                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#55abff] px-2.5 py-0.5 text-slate-950 hover:bg-[#7cc0ff]"
-                  >
-                    <Check className="h-3 w-3" aria-hidden="true" />
-                    Apply ({previewCropDims.width}×{previewCropDims.height})
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      onApplyCrop(null);
-                      onExitCrop();
-                    }}
-                    className="cursor-pointer rounded-full px-2 py-0.5 text-slate-200 hover:bg-white/15"
-                  >
-                    Reset
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => onCancelCrop()}
-                    className="cursor-pointer rounded-full px-2 py-0.5 text-slate-400 hover:bg-white/15 hover:text-white"
-                  >
-                    Cancel
-                  </button>
-                </div>
-              </>
+                    className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-sm"
+                  />
+                ))}
+                <span className="tabular-nums absolute right-2 bottom-2 rounded-lg bg-slate-900/90 px-2 py-0.5 text-[10px] font-bold text-white">
+                  {previewCropDims.width}×{previewCropDims.height} px
+                </span>
+              </div>
             )}
           </div>
         </div>

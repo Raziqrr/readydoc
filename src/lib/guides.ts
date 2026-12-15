@@ -66,9 +66,9 @@ export const GUIDES: GuideEntry[] = [
         ],
       },
       {
-        heading: '3. Use Solid Cover Boxes — Never Blur',
+        heading: '3. Prefer Solid Cover Boxes for Sensitive Digits',
         summary:
-          'Blur filters leave enough pixel gradients behind for contrast tools to guess digits. ReadyDoc overwrites covered boxes with solid pixels before flattening.',
+          'ReadyDoc includes both solid fill boxes (Black, White, Slate, Navy) and large-block pixel Blur. For ID numbers, account digits, or signatures, solid cover boxes overwrite every pixel value permanently; reserve Blur for non-critical background areas.',
       },
     ],
     faqs: [

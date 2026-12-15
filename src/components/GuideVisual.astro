@@ -7,17 +7,17 @@ interface Props {
 }
 
 const { kind, compact = false } = Astro.props;
-const heightClass = compact ? 'h-34 p-2.5' : 'h-48 sm:h-54 p-3';
+const heightClass = compact ? 'min-h-34 p-2.5' : 'min-h-48 sm:min-h-52 p-3';
 ---
 
 <div
-  class={`relative flex w-full items-center justify-center overflow-hidden rounded-2xl border border-[#cfe2fb] bg-[#e8f2ff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:14px_14px] ${heightClass}`}
+  class={`relative flex w-full items-center justify-center overflow-hidden rounded-xl border border-[#cfe2fb] bg-[#e8f2ff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:14px_14px] ${heightClass}`}
   aria-hidden="true"
 >
   {kind === 'cross-line' && (
-    <div class="grid w-full max-w-md grid-cols-2 gap-2.5">
-      <div class={`rounded-xl border border-red-200 bg-white shadow-xs ${compact ? 'p-1.5' : 'p-2.5'}`}>
-        <div class="mb-1 text-[9px] font-bold uppercase tracking-wide text-red-600">Avoid</div>
+    <div class="grid w-full max-w-md grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-2.5">
+      <div class={`rounded-lg border border-red-200 bg-white ${compact ? 'p-1.5' : 'p-2.5'}`}>
+        <div class="mb-1 text-[10px] font-bold uppercase tracking-wide text-red-600">Avoid</div>
         <svg viewBox="0 0 140 66" class="w-full rounded-lg border border-slate-200 bg-slate-50">
           <rect x="10" y="9" width="26" height="30" rx="4" fill="#cbd5e1" />
           <rect x="44" y="13" width="78" height="7" rx="3" fill="#94a3b8" />
@@ -27,72 +27,69 @@ const heightClass = compact ? 'h-34 p-2.5' : 'h-48 sm:h-54 p-3';
           <text x="70" y="61" font-size="6.8" font-weight="800" fill="#dc2626" text-anchor="middle">BLOCKS FACE &amp; ID</text>
         </svg>
       </div>
-      <div class={`rounded-xl border border-[#55abff] bg-white shadow-xs ${compact ? 'p-1.5' : 'p-2.5'}`}>
-        <div class="mb-1 text-[9px] font-bold uppercase tracking-wide text-[#1d76e8]">Clear corner</div>
+      <div class={`rounded-lg border border-[#55abff] bg-white ${compact ? 'p-1.5' : 'p-2.5'}`}>
+        <div class="mb-1 text-[10px] font-bold uppercase tracking-wide text-[#1d76e8]">Clear corner</div>
         <svg viewBox="0 0 140 66" class="w-full rounded-lg border border-[#cfe2fb] bg-[#f8fbff]">
           <rect x="12" y="16" width="26" height="30" rx="4" fill="#bfdbfe" />
           <rect x="46" y="20" width="76" height="7" rx="3" fill="#93c5fd" />
           <rect x="46" y="32" width="56" height="7" rx="3" fill="#dbeafe" />
-          <line x1="0" y1="24" x2="40" y2="0" stroke="#b91c1c" stroke-width="2.3" stroke-opacity="0.82" />
-          <line x1="0" y1="35" x2="56" y2="0" stroke="#b91c1c" stroke-width="2.3" stroke-opacity="0.82" />
-          <text x="19" y="22" transform="rotate(-34 19 22)" font-size="6" font-weight="800" fill="#b91c1c">FOR BANK</text>
+          <line x1="0" y1="24" x2="40" y2="0" stroke="#1d4ed8" stroke-width="2.3" stroke-opacity="0.82" />
+          <line x1="0" y1="35" x2="56" y2="0" stroke="#1d4ed8" stroke-width="2.3" stroke-opacity="0.82" />
+          <text x="19" y="22" transform="rotate(-34 19 22)" font-size="6" font-weight="800" fill="#1d4ed8">FOR BANK</text>
         </svg>
       </div>
     </div>
   )}
 
   {kind === 'layers' && (
-    <div class="flex w-full max-w-md items-center justify-center gap-2">
-      <div class="flex-1 rounded-xl border border-[#cfe2fb] bg-white p-2.5 text-center shadow-xs">
-        <div class="text-[10px] font-bold text-[#1d76e8]">01</div>
-        <div class="mt-0.5 text-xs font-bold text-slate-900">Cover Box</div>
-        <div class="mx-auto mt-1.5 h-3 w-14 rounded bg-slate-900" />
+    <div class="flex w-full max-w-md flex-col items-stretch justify-center gap-1.5 sm:flex-row sm:items-center sm:gap-2">
+      <div class="flex-1 rounded-lg border border-[#cfe2fb] bg-white p-2 text-center">
+        <div class="text-xs font-bold text-slate-900">Cover Box</div>
+        <div class="mx-auto mt-1.5 h-3 w-14 rounded-lg bg-slate-900" />
       </div>
-      <span class="text-xs font-bold text-[#1d76e8]">+</span>
-      <div class="flex-1 rounded-xl border border-[#cfe2fb] bg-white p-2.5 text-center shadow-xs">
-        <div class="text-[10px] font-bold text-[#1d76e8]">02</div>
-        <div class="mt-0.5 text-xs font-bold text-slate-900">Light Grid</div>
-        <div class="mx-auto mt-1.5 text-[9px] font-bold text-[#1d76e8]/45">VERIFY · VERIFY</div>
+      <span class="text-center text-xs font-bold text-[#1d76e8]">+</span>
+      <div class="flex-1 rounded-lg border border-[#cfe2fb] bg-white p-2 text-center">
+        <div class="text-xs font-bold text-slate-900">Light Grid</div>
+        <div class="mx-auto mt-1.5 whitespace-nowrap text-[10px] font-bold text-[#1d76e8]/55">VERIFY · VERIFY</div>
       </div>
-      <span class="text-xs font-bold text-[#1d76e8]">+</span>
-      <div class="flex-1 rounded-xl border border-slate-900 bg-[#55abff]/25 p-2.5 text-center shadow-xs">
-        <div class="text-[10px] font-bold text-slate-950">03</div>
-        <div class="mt-0.5 text-xs font-bold text-slate-950">Corner Line</div>
-        <div class="mx-auto mt-1.5 text-[9px] font-bold text-red-700">// RECIPIENT</div>
+      <span class="text-center text-xs font-bold text-[#1d76e8]">+</span>
+      <div class="flex-1 rounded-lg border border-slate-900 bg-[#55abff]/25 p-2 text-center">
+        <div class="text-xs font-bold text-slate-950">Corner Line</div>
+        <div class="mx-auto mt-1.5 whitespace-nowrap text-[10px] font-bold text-[#1d4ed8]">// RECIPIENT</div>
       </div>
     </div>
   )}
 
   {kind === 'size-budget' && (
-    <div class="w-full max-w-md space-y-2 rounded-xl border border-[#cfe2fb] bg-white p-3 shadow-xs">
-      <div class="flex items-center justify-between text-[11px] font-bold text-slate-700">
+    <div class="w-full max-w-md space-y-2 rounded-lg border border-[#cfe2fb] bg-white p-3">
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-bold text-slate-700">
         <span>Raw Phone Photo</span>
         <span class="tabular-nums text-red-600">4.8 MB</span>
       </div>
-      <div class="h-2.5 w-full overflow-hidden rounded-full bg-slate-100">
-        <div class="h-full w-full rounded-full bg-red-400" />
+      <div class="h-2.5 w-full overflow-hidden rounded-lg bg-slate-100">
+        <div class="h-full w-full rounded-lg bg-red-400" />
       </div>
-      <div class="flex items-center justify-between text-[11px] font-bold text-slate-900">
+      <div class="flex flex-wrap items-center justify-between gap-x-3 gap-y-0.5 text-[11px] font-bold text-slate-900">
         <span>Cropped + Tuned PDF</span>
         <span class="tabular-nums text-[#1d76e8]">680 KB (&lt; 1 MB cap)</span>
       </div>
-      <div class="h-2.5 w-full overflow-hidden rounded-full bg-[#e4efff]">
-        <div class="h-full w-1/4 rounded-full bg-[#55abff]" />
+      <div class="h-2.5 w-full overflow-hidden rounded-lg bg-[#e4efff]">
+        <div class="h-full w-1/4 rounded-lg bg-[#55abff]" />
       </div>
     </div>
   )}
 
   {kind === 'flatten-redact' && (
-    <div class="grid w-full max-w-md grid-cols-2 gap-3">
-      <div class="rounded-xl border border-red-200 bg-white p-2.5 shadow-xs">
+    <div class="grid w-full max-w-md grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
+      <div class="rounded-lg border border-red-200 bg-white p-2.5">
         <div class="text-[10px] font-bold uppercase text-red-600">Annotation overlay</div>
-        <div class="mt-2 rounded bg-slate-100 p-2 font-sans text-[10px] text-slate-500">
+        <div class="mt-2 rounded-lg bg-slate-100 p-2 font-sans text-[11px] text-slate-600">
           Ctrl+F still matches hidden digits underneath
         </div>
       </div>
-      <div class="rounded-xl border border-[#55abff] bg-white p-2.5 shadow-xs">
+      <div class="rounded-lg border border-[#55abff] bg-white p-2.5">
         <div class="text-[10px] font-bold uppercase text-[#1d76e8]">ReadyDoc Flatten</div>
-        <div class="mt-2 flex h-9 items-center justify-center rounded bg-slate-950 px-2 text-[10px] font-bold text-white">
+        <div class="mt-2 flex min-h-9 items-center justify-center rounded-lg bg-slate-950 px-2 py-1 text-center text-[11px] font-bold text-white">
           Pixels only · 0 text layer
         </div>
       </div>
@@ -100,24 +97,24 @@ const heightClass = compact ? 'h-34 p-2.5' : 'h-48 sm:h-54 p-3';
   )}
 
   {kind === 'passport-mrz' && (
-    <div class="w-full max-w-xs rounded-xl border-2 border-slate-900 bg-white p-3 shadow-xs">
+    <div class="w-full max-w-xs rounded-lg border-2 border-slate-900 bg-white p-3">
       <div class="flex items-center gap-2.5">
-        <div class="h-12 w-10 shrink-0 rounded bg-[#dbeafe]" />
+        <div class="h-12 w-10 shrink-0 rounded-lg bg-[#dbeafe]" />
         <div class="flex-1 space-y-1.5">
-          <div class="rounded bg-[#eff6ff] px-2 py-0.5 text-[10px] font-bold text-[#1d76e8]">
+          <div class="rounded-lg bg-[#eff6ff] px-2 py-0.5 text-[10px] font-bold text-[#1d76e8]">
             Safe watermark band
           </div>
-          <div class="h-2 w-4/5 rounded bg-slate-200" />
+          <div class="h-2 w-4/5 rounded-lg bg-slate-200" />
         </div>
       </div>
-      <div class="mt-2.5 rounded border border-amber-300 bg-amber-50 px-2 py-1 text-[9px] font-bold tracking-widest text-amber-900">
-        P&lt;USA&lt;&lt;CLEAR&lt;&lt;&lt;&lt;OCR&lt;&lt;&lt;&lt;&lt;&lt;
+      <div class="mt-2.5 overflow-hidden text-ellipsis whitespace-nowrap rounded-lg border border-amber-300 bg-amber-50 px-2 py-1 text-[9px] font-bold tracking-widest text-amber-900">
+        P&lt;USA&lt;&lt;CLEAR&lt;&lt;&lt;&lt;OCR&lt;&lt;&lt;&lt;
       </div>
     </div>
   )}
 
   {kind === 'heic-pdf' && (
-    <div class="flex items-center gap-2.5 rounded-xl border border-[#cfe2fb] bg-white px-4 py-3 shadow-xs">
+    <div class="flex flex-wrap items-center justify-center gap-2 rounded-lg border border-[#cfe2fb] bg-white px-4 py-3">
       <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">.HEIC</span>
       <span class="text-xs font-bold text-[#1d76e8]">→ Browser Decode →</span>
       <span class="rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950">Clean .PDF</span>
@@ -125,31 +122,31 @@ const heightClass = compact ? 'h-34 p-2.5' : 'h-48 sm:h-54 p-3';
   )}
 
   {kind === 'exif-strip' && (
-    <div class="grid w-full max-w-md grid-cols-2 gap-3">
-      <div class="rounded-xl border border-amber-200 bg-white p-2.5 shadow-xs">
+    <div class="grid w-full max-w-md grid-cols-1 gap-2 sm:grid-cols-2 sm:gap-3">
+      <div class="rounded-lg border border-amber-200 bg-white p-2.5">
         <div class="text-[10px] font-bold uppercase text-amber-700">Raw Camera Shot</div>
-        <div class="mt-1.5 text-[10px] text-slate-600">GPS Lat/Lon + Device + Time</div>
+        <div class="mt-1.5 text-[11px] text-slate-600">GPS Lat/Lon + Device + Time</div>
       </div>
-      <div class="rounded-xl border border-[#55abff] bg-white p-2.5 shadow-xs">
+      <div class="rounded-lg border border-[#55abff] bg-white p-2.5">
         <div class="text-[10px] font-bold uppercase text-[#1d76e8]">Exported File</div>
-        <div class="mt-1.5 text-[10px] font-bold text-slate-900">Canvas pixels only · EXIF wiped</div>
+        <div class="mt-1.5 text-[11px] font-bold text-slate-900">Canvas pixels only · EXIF wiped</div>
       </div>
     </div>
   )}
 
   {kind === 'front-back' && (
-    <div class="flex items-center gap-2">
-      <div class="flex h-16 w-20 flex-col items-center justify-center rounded-xl border border-[#cfe2fb] bg-white text-[10px] font-bold text-slate-700 shadow-xs">
+    <div class="flex flex-wrap items-center justify-center gap-2">
+      <div class="flex h-15 w-18 flex-col items-center justify-center rounded-lg border border-[#cfe2fb] bg-white text-[10px] font-bold text-slate-700">
         <span>Page 1</span>
         <span class="text-[#1d76e8]">Front</span>
       </div>
       <span class="text-xs font-bold text-[#1d76e8]">+</span>
-      <div class="flex h-16 w-20 flex-col items-center justify-center rounded-xl border border-[#cfe2fb] bg-white text-[10px] font-bold text-slate-700 shadow-xs">
+      <div class="flex h-15 w-18 flex-col items-center justify-center rounded-lg border border-[#cfe2fb] bg-white text-[10px] font-bold text-slate-700">
         <span>Page 2</span>
         <span class="text-[#1d76e8]">Back</span>
       </div>
       <span class="text-xs font-bold text-[#1d76e8]">=</span>
-      <div class="flex h-16 w-24 flex-col items-center justify-center rounded-xl border border-slate-900 bg-[#55abff] text-[11px] font-bold text-slate-950 shadow-xs">
+      <div class="flex h-15 w-22 flex-col items-center justify-center rounded-lg border border-slate-900 bg-[#55abff] text-[11px] font-bold text-slate-950">
         <span>1 PDF</span>
         <span class="text-[10px]">&lt; 1 MB</span>
       </div>

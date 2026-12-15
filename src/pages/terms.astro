@@ -6,7 +6,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   title="Terms of Use — ReadyDoc"
   description="Terms of use for ReadyDoc browser-local watermarking, redaction, and document compression tools."
 >
-  <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-3xl p-6 sm:p-8 text-sm leading-relaxed text-slate-700">
+  <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-6 sm:p-8 text-sm leading-relaxed text-slate-700">
     <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
       <a href="/" class="hover:text-[#1d76e8]">Home</a>
       <span aria-hidden="true">/</span>
@@ -14,32 +14,34 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </nav>
 
     <header class="border-b border-[#dcebfa] pb-5">
-      <span class="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
+      <span class="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
         TERMS
       </span>
       <h1 class="font-display mt-2 text-2xl font-bold text-slate-950 sm:text-3xl">Terms of Use</h1>
       <p class="mt-1 text-xs font-medium text-slate-500">Updated 16 December 2026</p>
     </header>
 
-    <section class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4 space-y-1.5">
-      <h2 class="font-display text-base font-bold text-slate-950">1. Client-Side Tooling</h2>
-      <p class="text-sm text-slate-700">
-        ReadyDoc provides browser-based image and PDF formatting utilities as-is. Always inspect exported files to verify legibility and recipient compliance before submission.
-      </p>
-    </section>
+    <div class="divide-y divide-[#dcebfa]">
+      <section class="space-y-1.5 pb-5">
+        <h2 class="font-display text-base font-bold text-slate-950">1. Client-Side Tooling</h2>
+        <p class="text-sm text-slate-700">
+          ReadyDoc provides browser-based image and PDF formatting utilities as-is. Always inspect exported files to verify legibility and recipient requirements before submission.
+        </p>
+      </section>
 
-    <section class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4 space-y-1.5">
-      <h2 class="font-display text-base font-bold text-slate-950">2. Lawful Document Use</h2>
-      <p class="text-sm text-slate-700">
-        Use ReadyDoc strictly for documents you own or hold authorization to prepare. Never alter records to forge official statements or misrepresent facts.
-      </p>
-    </section>
+      <section class="space-y-1.5 py-5">
+        <h2 class="font-display text-base font-bold text-slate-950">2. Lawful Document Use</h2>
+        <p class="text-sm text-slate-700">
+          Use ReadyDoc strictly for documents you own or hold authorization to prepare. Never alter records to forge official statements or misrepresent facts.
+        </p>
+      </section>
 
-    <section class="rounded-2xl border border-[#dcebfa] bg-[#f8fbff] p-4 space-y-1.5">
-      <h2 class="font-display text-base font-bold text-slate-950">3. Keep Original Copies</h2>
-      <p class="text-sm text-slate-700">
-        ReadyDoc runs locally without server storage or cloud backups. Keep original source copies before applying irreversible crops or cover boxes.
-      </p>
-    </section>
+      <section class="space-y-1.5 pt-5">
+        <h2 class="font-display text-base font-bold text-slate-950">3. Keep Original Copies</h2>
+        <p class="text-sm text-slate-700">
+          ReadyDoc runs locally without server storage or cloud backups. Keep original source copies before applying irreversible crops, cover boxes, or size compression.
+        </p>
+      </section>
+    </div>
   </article>
 </BaseLayout>

@@ -94,7 +94,7 @@ export function buildLayerForStyle(style: WatermarkStyle, dateText: string): Wat
     dateText,
     includeDate: true,
     fontSize: 22,
-    color: '#b91c1c',
+    color: '#1d4ed8',
     opacity: 0.56,
     angle: -38,
     spacing: 2.0,
@@ -122,9 +122,9 @@ export function createLayerId(prefix = 'layer'): string {
 }
 
 export const WATERMARK_COLORS = [
-  { label: 'Crimson', value: '#b91c1c' },
-  { label: 'Slate Ink', value: '#0f172a' },
   { label: 'Cobalt', value: '#1d4ed8' },
+  { label: 'Slate Ink', value: '#0f172a' },
+  { label: 'Crimson', value: '#b91c1c' },
   { label: 'Emerald', value: '#047857' },
   { label: 'Amber', value: '#b45309' },
   { label: 'White', value: '#ffffff' },

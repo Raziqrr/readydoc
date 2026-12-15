@@ -20,7 +20,7 @@ import type {
 import { browserCanvasFactory, canvasToBlob, purgeCanvas } from '../lib/canvasLifecycle';
 import { renderPageToCanvas } from '../lib/compositor';
 import { exportDocumentPack } from '../lib/exporter';
-import { rotateStep } from '../lib/geometry';
+import { getOrientedDimensions, rotateStep } from '../lib/geometry';
 import {
   decodePageSourceToCanvas,
   ingestFiles,
@@ -69,6 +69,7 @@ export interface WorkspaceProps {
   initialTab?: InspectorTab;
   initialToolMode?: StageToolMode;
   initialWatermarkStyle?: WatermarkStyle;
+  initialWatermarkEnabled?: boolean;
   initialTargetBytes?: number | null;
   initialExportFormat?: Exclude<ExportFormat, 'zip'>;
   studioBadge?: string;
@@ -82,6 +83,7 @@ export function Workspace({
   initialTab = 'watermark',
   initialToolMode = 'preview',
   initialWatermarkStyle = 'palang',
+  initialWatermarkEnabled = true,
   initialTargetBytes = 1_000_000,
   initialExportFormat = 'pdf',
   studioBadge = 'STUDIO',
@@ -92,7 +94,10 @@ export function Workspace({
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
 
   const [history, setHistory] = useState<StudioHistory>(() => {
-    const initialLayer = buildLayerForStyle(initialWatermarkStyle, formatDefaultDate());
+    const initialLayer = {
+      ...buildLayerForStyle(initialWatermarkStyle, formatDefaultDate()),
+      enabled: initialWatermarkEnabled,
+    };
     return {
       present: {
         pages: [],
@@ -286,7 +291,10 @@ export function Workspace({
     for (const url of createdThumbUrlsRef.current) URL.revokeObjectURL(url);
     createdThumbUrlsRef.current.clear();
     lastCoalesceRef.current = null;
-    const freshLayer = buildLayerForStyle('palang', formatDefaultDate());
+    const freshLayer = {
+      ...buildLayerForStyle(initialWatermarkStyle, formatDefaultDate()),
+      enabled: initialWatermarkEnabled,
+    };
     setHistory({
       present: {
         pages: [],
@@ -304,8 +312,10 @@ export function Workspace({
     setErrors([]);
     setFilenameTouched(false);
     setBaseFilename('document-readydoc');
-    setActiveTab('watermark');
-    setToolMode('preview');
+    setExportFormat(initialExportFormat);
+    setTargetBytes(initialTargetBytes);
+    setActiveTab(initialTab);
+    setToolMode(initialToolMode);
   }
 
   const handleFilesConfirmed = useCallback(
@@ -523,6 +533,13 @@ export function Workspace({
       : exportFormat.toUpperCase();
 
   const primaryType = layers[0]?.style ?? 'palang';
+  const activeCropRect = cropDraft ?? activePage?.prep.crop ?? DEFAULT_CROP_RECT;
+  const activeCropDims = activePage
+    ? getOrientedDimensions(activePage.width, activePage.height, {
+        ...activePage.prep,
+        crop: activeCropRect,
+      })
+    : null;
 
   return (
     <div className="space-y-4">
@@ -591,11 +608,11 @@ export function Workspace({
             setDragOver(false);
             if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
           }}
-          className="rd-enter pop-card rounded-3xl p-5 sm:p-8"
+          className="rd-enter pop-card rounded-2xl p-5 sm:p-8"
         >
-          <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <span className="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
+              <span className="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
                 {studioBadge}
               </span>
               <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
@@ -611,8 +628,8 @@ export function Workspace({
           </div>
 
           <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {WATERMARK_TYPES.map((wt, i) => {
-              const selected = primaryType === wt.style;
+            {WATERMARK_TYPES.map((wt) => {
+              const selected = primaryType === wt.style && layers[0]?.enabled !== false;
               return (
                 <button
                   key={wt.style}
@@ -625,41 +642,56 @@ export function Workspace({
                       activeLayerId: next.id,
                     }));
                   }}
-                  className={`cursor-pointer rounded-2xl border p-3 text-left transition-all ${
+                  className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
                     selected
-                      ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_3px_0_#0f172a]'
-                      : 'border-[#cfe2fb] bg-[#f7faff] text-slate-800 hover:border-[#55abff]'
+                      ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                      : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
                   }`}
                 >
-                  <div className="tabular-nums text-[10px] font-bold opacity-70">
-                    {String(i + 1).padStart(2, '0')}
-                  </div>
-                  <div className="font-display mt-0.5 text-sm font-bold">{wt.label}</div>
-                  <div className="text-[11px] opacity-80">{wt.hint}</div>
+                  <div className="font-display text-sm font-bold">{wt.label}</div>
+                  <div className="mt-0.5 text-[11px] opacity-80">{wt.hint}</div>
                 </button>
               );
             })}
           </div>
 
           <div
-            className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
+            role="button"
+            tabIndex={0}
+            aria-label="Drop JPG, PNG, HEIC, or PDF files or click to choose"
+            onClick={() => {
+              if (!ingesting) fileInputRef.current?.click();
+            }}
+            onKeyDown={(e) => {
+              if ((e.key === 'Enter' || e.key === ' ') && !ingesting) {
+                e.preventDefault();
+                fileInputRef.current?.click();
+              }
+            }}
+            className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
               dragOver
                 ? 'border-[#1d76e8] bg-[#e2efff]'
-                : 'border-[#bdd8fc] bg-[#f6faff] hover:border-[#55abff]'
+                : 'border-[#bdd8fc] bg-[#f5f9ff] hover:border-[#55abff]'
             }`}
           >
-            <div className="mb-3 rounded-2xl border border-[#cfe2fb] bg-white p-3.5 text-[#1d76e8] shadow-2xs">
+            <div className="mb-3 rounded-xl border border-[#cfe2fb] bg-white p-3 text-[#1d76e8]">
               <FileUp className="h-5 w-5" aria-hidden="true" />
             </div>
             <h2 className="font-display text-lg font-bold text-slate-950">
               Drop JPG, PNG, HEIC, or PDF
             </h2>
+            <p className="mt-1 text-xs font-medium text-slate-600">
+              Files stay on this device. Nothing is uploaded.
+            </p>
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
               <button
                 type="button"
                 disabled={ingesting}
-                onClick={() => fileInputRef.current?.click()}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  fileInputRef.current?.click();
+                }}
                 className="pop-pill-btn inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
                 {ingesting ? ingestMessage ?? 'Loading…' : 'Choose files'}
@@ -683,18 +715,18 @@ export function Workspace({
           className="rd-enter space-y-3"
         >
           {/* Top Dock */}
-          <div className="pop-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3 py-2">
+          <div className="pop-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={handleResetToHome}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#eef5ff]"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#e4efff]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Back
               </button>
 
-              <div className="flex items-center rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5">
+              <div className="flex items-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-0.5">
                 <button
                   type="button"
                   disabled={!canUndo}
@@ -720,7 +752,7 @@ export function Workspace({
               </div>
 
               {(ingesting || exporting) && (
-                <span className="rounded-full bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
+                <span className="rounded-lg bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
                   {ingesting
                     ? ingestMessage ?? 'Opening…'
                     : exportProgress ?? 'Saving…'}
@@ -728,7 +760,7 @@ export function Workspace({
               )}
             </div>
 
-            <div className="flex items-center gap-1 rounded-xl bg-[#eef5ff] p-1">
+            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#eef5ff] p-1">
               <button
                 type="button"
                 onClick={() => {
@@ -751,7 +783,7 @@ export function Workspace({
                   changeToolMode('redact');
                 }}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                  toolMode === 'redact'
+                  activeTab === 'redact' && toolMode === 'redact'
                     ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
                     : 'text-slate-600 hover:text-slate-950'
                 }`}
@@ -766,7 +798,7 @@ export function Workspace({
                   changeToolMode('crop');
                 }}
                 className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                  toolMode === 'crop'
+                  activeTab === 'redact' && toolMode === 'crop'
                     ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
                     : 'text-slate-600 hover:text-slate-950'
                 }`}
@@ -774,59 +806,59 @@ export function Workspace({
                 <Crop className="h-3.5 w-3.5" aria-hidden="true" />
                 Crop
               </button>
-            </div>
-
-            <div className="flex items-center gap-1.5">
               <button
                 type="button"
                 onClick={() => {
                   setActiveTab('export');
                   changeToolMode('preview');
                 }}
-                className={`tabular-nums cursor-pointer rounded-xl border px-2.5 py-1.5 text-xs font-bold transition-colors ${
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
                   activeTab === 'export'
-                    ? 'border-[#1d76e8] bg-[#eef6ff] text-[#1d76e8]'
-                    : 'border-[#cfe2fb] bg-white text-slate-700 hover:bg-[#eef5ff]'
+                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                    : 'text-slate-600 hover:text-slate-950'
                 }`}
               >
-                {topFormatText} · {activeSizeLabel}
-              </button>
-              <button
-                type="button"
-                disabled={exporting}
-                onClick={() => void handleExport()}
-                className="pop-pill-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
-              >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                {exporting ? 'Saving…' : `Download ${topFormatText}`}
+                Export
               </button>
             </div>
+
+            <button
+              type="button"
+              disabled={exporting}
+              onClick={() => void handleExport()}
+              className="pop-pill-btn tabular-nums inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+            >
+              <Download className="h-3.5 w-3.5" aria-hidden="true" />
+              {exporting ? 'Saving…' : `Download ${topFormatText} (${activeSizeLabel})`}
+            </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_344px]">
-            <div className="flex min-w-0 flex-col gap-3">
-              <PageStrip
-                pages={pages}
-                layers={layers}
-                activeId={activePage?.id ?? null}
-                onSelect={(id) => {
-                  if (toolMode === 'crop') changeToolMode('preview');
-                  updatePresent((cur) => ({ ...cur, activePageId: id }));
-                  setSelectedRedactionId(null);
-                }}
-                onMove={handleMovePage}
-                onDelete={handleDeletePage}
-                onToggleWatermark={(id) =>
-                  applyStudioEdit((cur) => ({
-                    ...cur,
-                    pages: cur.pages.map((p) =>
-                      p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p
-                    ),
-                  }))
-                }
-                onAddMore={() => fileInputRef.current?.click()}
-                onDropFiles={(files) => handleIncomingFiles(files)}
-              />
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[156px_minmax(0,1fr)_336px] lg:items-start">
+            <PageStrip
+              pages={pages}
+              layers={layers}
+              activeId={activePage?.id ?? null}
+              onSelect={(id) => {
+                if (toolMode === 'crop') changeToolMode('preview');
+                updatePresent((cur) => ({ ...cur, activePageId: id }));
+                setSelectedRedactionId(null);
+              }}
+              onMove={handleMovePage}
+              onDelete={handleDeletePage}
+              onToggleWatermark={(id) =>
+                applyStudioEdit((cur) => ({
+                  ...cur,
+                  pages: cur.pages.map((p) =>
+                    p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p
+                  ),
+                }))
+              }
+              onAddMore={() => fileInputRef.current?.click()}
+              onDropFiles={(files) => handleIncomingFiles(files)}
+            />
+
+            <div className="min-w-0">
 
               {activePage && (
                 <StageCanvas
@@ -969,6 +1001,14 @@ export function Workspace({
               onClearPageRedactions={() => {
                 updateActivePage((p) => ({ ...p, redactions: [] }), undefined, true);
                 setSelectedRedactionId(null);
+              }}
+              cropRect={activeCropRect}
+              cropDims={activeCropDims}
+              onApplyCrop={applyActiveCrop}
+              onCancelCrop={() => {
+                setCropDraft(null);
+                setCropDirty(false);
+                setToolMode('redact');
               }}
               exportFormat={exportFormat}
               onExportFormatChange={setExportFormat}
