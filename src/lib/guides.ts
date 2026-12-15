@@ -1,8 +1,18 @@
+export type GuideVisualKind =
+  | 'layers'
+  | 'size-budget'
+  | 'cross-line'
+  | 'flatten-redact'
+  | 'passport-mrz'
+  | 'heic-pdf'
+  | 'exif-strip'
+  | 'front-back';
+
 export interface GuideSection {
   heading: string;
-  paragraphs: string[];
+  summary: string;
   bullets?: string[];
-  codeExample?: string;
+  copyTemplate?: string;
 }
 
 export interface GuideFaq {
@@ -13,6 +23,7 @@ export interface GuideFaq {
 export interface GuideEntry {
   slug: string;
   category: string;
+  visual: GuideVisualKind;
   title: string;
   seoTitle: string;
   description: string;
@@ -27,349 +38,291 @@ export interface GuideEntry {
 export const GUIDES: GuideEntry[] = [
   {
     slug: 'watermark-id-safely',
-    category: 'Security Guide',
-    title: 'How to Watermark and Redact an ID Safely',
+    category: 'Identity & KYC',
+    visual: 'layers',
+    title: 'Watermark & Redact an ID Copy Without Hiding Key Fields',
     seoTitle: 'How to Watermark an ID Safely Without Blocking Key Fields — ReadyDoc',
     description:
-      'Use diagonal cross-line marks, tiled grids, and flattened black boxes to protect passports, national IDs, and payslips in your browser.',
+      'Combine a corner cross-line band, a subtle tiled grid, and permanent black cover boxes before sharing IDs or leases.',
     publishedAt: '2026-12-15',
     updatedAt: '2026-12-16',
-    readMinutes: 4,
-    ctaLabel: 'Watermark an ID in ReadyDoc →',
+    readMinutes: 3,
+    ctaLabel: 'Open ReadyDoc Studio',
     sections: [
       {
-        heading: '1. Layer a Cross-Line Band With a Light Full-Page Grid',
-        paragraphs: [
-          'A single corner stamp can be cropped off in seconds by anyone with a phone screenshot tool. Combine one primary Cross-line (or Diagonal) watermark naming the purpose with a light Tiled grid set around 18–28% opacity across the entire sheet.',
-          'Keep opacity high enough to remain unmistakable on screenshots, while keeping facial features, names, and expiration dates clearly readable.',
-        ],
-        codeExample: 'FOR VERIFICATION ONLY · TO: ACME REALTY · 16 DEC 2026',
+        heading: '1. Pair Two Marks Instead of One',
+        summary:
+          'Corner stamps are easy to crop out. Stack one visible Cross-line mark with a faint 22% Tiled grid over empty space so cropping breaks the page.',
+        copyTemplate: 'FOR VERIFICATION ONLY · TO: ACME REALTY · 16 DEC 2026',
       },
       {
-        heading: '2. Name the Exact Recipient and Date',
-        paragraphs: [
-          'Generic text like "CONFIDENTIAL" or "COPY" stops nobody from reusing your scan at another lender or telecom counter. Always name the company or purpose and the date you sent the copy.',
-        ],
+        heading: '2. Name the Recipient and Date',
+        summary:
+          'Skip generic labels like CONFIDENTIAL. Always state who requested the file and the date you sent it.',
         bullets: [
-          'Rental application: "TENANCY CHECK ONLY · LANDLORD NAME · DATE"',
-          'Mobile carrier / fiber signup: "TELCO ACTIVATION ONLY · PROVIDER · DATE"',
-          'Employer onboarding: "HR VERIFICATION ONLY · COMPANY · DATE"',
+          'Rental check: "TENANCY APPLICATION ONLY · LANDLORD · 16 DEC 2026"',
+          'Telecom plan: "MOBILE ACTIVATION ONLY · CARRIER · 16 DEC 2026"',
+          'Employer HR: "ONBOARDING CHECK ONLY · COMPANY · 16 DEC 2026"',
         ],
       },
       {
-        heading: '3. Cover Sensitive Digits With Solid Boxes, Not Blur',
-        paragraphs: [
-          'Soft Gaussian blur leaves enough pixel statistics behind for sharpening filters to recover digits. Draw solid black or dark slate boxes over numbers the recipient does not need — such as back-of-card security codes, full account numbers, or irrelevant transaction totals.',
-          'ReadyDoc flattens every page into rasterized canvas pixels before creating a PDF or image, so hidden digits leave zero selectable text behind.',
-        ],
+        heading: '3. Use Solid Cover Boxes — Never Blur',
+        summary:
+          'Blur filters leave enough pixel gradients behind for contrast tools to guess digits. ReadyDoc overwrites covered boxes with solid pixels before flattening.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Will a watermark get my ID rejected for manual verification?',
+        answer:
+          'Most landlords, employers, and support desks accept purpose watermarks when your photo, full name, and ID number remain unobstructed.',
       },
       {
-        heading: '4. Strip Camera Location Tags Before Sending',
-        paragraphs: [
-          'Smartphone photos embed GPS coordinates, camera model, and timestamps inside EXIF headers. Re-encoding each image through a fresh canvas buffer strips those metadata headers cleanly before export.',
+        question: 'Do any documents leave my browser?',
+        answer:
+          'No. Decoding, watermarking, redaction burning, and PDF export all run in your own browser memory.',
+      },
+    ],
+  },
+  {
+    slug: 'cross-line-watermark-id',
+    category: 'ID Formatting',
+    visual: 'cross-line',
+    title: 'Cross-Line Corner Watermarks for National IDs & Driver Licenses',
+    seoTitle: 'Add Diagonal Cross-Line Corner Watermarks to National IDs — ReadyDoc',
+    description:
+      'Place clean parallel diagonal lines across the corner of an ID photo with purpose and date while keeping biometric fields clear.',
+    publishedAt: '2026-12-16',
+    updatedAt: '2026-12-16',
+    readMinutes: 3,
+    ctaLabel: 'Add Cross-Line Mark',
+    sections: [
+      {
+        heading: '1. Place Lines Across the Corner Shoulder or White Space',
+        summary:
+          'Two parallel lines at roughly -38° communicate single-use authorization immediately without blocking your face, date of birth, or document number.',
+        copyTemplate: 'LOAN VERIFICATION ONLY · METRO BANK · 16 DEC 2026',
+      },
+      {
+        heading: '2. Keep Biometrics and Barcodes Uncovered',
+        summary:
+          'Automated and human reviewers reject scans when dark ink crosses eye level, holograms, or MRZ codes. Drag the watermark directly on the ReadyDoc canvas until critical text sits clean.',
+        bullets: [
+          'Stroke weight: 2–3.5 px for crisp contrast without overpowering print.',
+          'Opacity: 45–60% crimson or cobalt reads clearly on both screens and office printers.',
         ],
       },
     ],
     faqs: [
       {
-        question: 'Does adding a watermark make an ID copy invalid for KYC?',
+        question: 'What angle works best for a corner cross-line watermark?',
         answer:
-          'Most landlords, employers, telecoms, and manual verification desks accept a purpose watermark as long as your full name, photo, and ID number remain readable. Avoid placing heavy solid lines across the face photo or barcode.',
+          'Angles between -35° and -45° tuck neatly across upper-left or lower-right margins while keeping center fields untouched.',
       },
       {
-        question: 'Should I cover my ID number when sending a copy?',
+        question: 'Can I apply watermarks only on the front side?',
         answer:
-          'Check what the recipient actually requires. For bank statements or utility bills used solely as address proof, blocking account balances and transaction rows with solid black boxes is standard practice.',
-      },
-      {
-        question: 'Are files uploaded to ReadyDoc servers to add watermarks?',
-        answer:
-          'No. Every decode, watermark, redaction burn, and PDF export runs directly inside your browser memory.',
+          'Yes. Click the eye icon on any page card in the top strip to mute marks on that page, or set a custom page range like "1, 3-5".',
       },
     ],
   },
   {
     slug: 'compress-pdf-portal-limits',
-    category: 'Portal Prep',
-    title: 'How to Shrink IDs and PDFs Under 1 MB Cleanly',
-    seoTitle: 'Shrink PDFs and ID Scans Under 500 KB or 1 MB — ReadyDoc Guide',
+    category: 'File Size Caps',
+    visual: 'size-budget',
+    title: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    seoTitle: 'Shrink PDFs and Document Scans Under 500 KB or 1 MB Locally — ReadyDoc',
     description:
-      'Compress multi-page PDFs and high-resolution phone scans to pass strict 500 KB, 1 MB, and 2 MB upload caps without unreadable digits.',
+      'Fit strict government, rental, and portal upload limits while keeping small printed digits crisp and legible.',
     publishedAt: '2026-12-15',
     updatedAt: '2026-12-16',
-    readMinutes: 4,
-    ctaLabel: 'Compress a File Under 1 MB →',
+    readMinutes: 3,
+    ctaLabel: 'Compress File Under 1 MB',
     sections: [
       {
-        heading: '1. Why Government and Rental Portals Reject Phone Scans',
-        paragraphs: [
-          'Modern phone cameras save 12 MP to 48 MP photos weighing 4 MB to 10 MB per side. Portal upload validators often cap uploads at 500 KB, 1 MB, or 2 MB per file to protect form servers.',
-        ],
+        heading: '1. Crop Desk Background First',
+        summary:
+          'Empty wooden tables and desk shadows around a sheet waste up to 40% of your file bytes. Trim tight edges with Crop before exporting.',
       },
       {
-        heading: '2. Crop Desk Margins First',
-        paragraphs: [
-          'Every pixel of wooden table, carpet, or blank wall around your document consumes JPEG bytes. Before adjusting target file size, open the Crop tool and pull the frame tightly around the card or paper edges.',
-        ],
-      },
-      {
-        heading: '3. Let Byte-Target Search Tune Quality Before Shrinking Pixels',
-        paragraphs: [
-          'Blindly resizing an image to 600 px makes micro-text blurry. In ReadyDoc, set your exact limit in KB (such as 500 KB or 1000 KB). ReadyDoc binary-searches JPEG quality first at full legible resolution, stepping down resolution only if JPEG quality alone cannot fit the cap.',
-        ],
+        heading: '2. Optimize JPEG Quality Before Shrinking Pixels',
+        summary:
+          'Blind downscaling turns 10 pt text blurry. ReadyDoc tunes JPEG quality per page toward your exact KB target and only lowers pixel dimensions if required.',
         bullets: [
-          'Single-page ID scan: 500 KB or 1 MB stays crisp at 1400–2200 px.',
-          'Multi-page statement (4–8 pages): use 2 MB if permitted, or split packs when long edges drop below 900 px.',
-          'PNG vs PDF: choose PDF or JPG when fitting strict KB limits; lossless PNG is best only when a portal explicitly demands PNG.',
+          'Single ID scan: 500 KB or 1 MB stays readable above 1400 px.',
+          'Multi-page packs (4–8 sheets): target 2 MB if the portal permits, or split above 8 pages.',
         ],
       },
     ],
     faqs: [
       {
-        question: 'What is the minimum resolution to keep ID text readable?',
+        question: 'How does ReadyDoc protect text legibility under tight caps?',
         answer:
-          'Keeping the longest page edge at or above 1200 px keeps 10 pt document print sharp. ReadyDoc warns you automatically if aggressive byte limits push any exported page below 900 px.',
-      },
-      {
-        question: 'Does flattening a PDF remove bloated embedded fonts and scans?',
-        answer:
-          'Yes. Rebuilding each page as a clean, size-tuned JPEG page inside a fresh PDF strips redundant scan streams, embedded metadata, and invisible annotation bloat.',
-      },
-    ],
-  },
-  {
-    slug: 'cross-line-palang-id',
-    category: 'Regional Compliance',
-    title: 'Cross-Line (Palang) Watermark for MyKad, IC & NRIC',
-    seoTitle: 'How to Palang MyKad / IC / NRIC Safely (Cross-Line Watermark) — ReadyDoc',
-    description:
-      'Add a two-line diagonal Palang watermark with purpose text and date across MyKad, NRIC, or national ID copies directly on your phone.',
-    publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 4,
-    ctaLabel: 'Add a Palang Mark Now →',
-    sections: [
-      {
-        heading: '1. What a Cross-Line (Palang) Mark Does',
-        paragraphs: [
-          'Across Malaysia and Singapore, drawing two parallel diagonal ink lines at the top-left or corner of a MyKad or NRIC copy with the intended use written between the rails is commonly called adding a "palang". It signals immediately to any teller or reviewer that the photocopy or image is authorized for one transaction only.',
-        ],
-        codeExample: 'UNTUK KEGUNAAN BANK SAHAJA · MAYBANK LOAN · 16 DEC 2026',
-      },
-      {
-        heading: '2. Avoid Blocking Biometric Fields on IC / MyKad / NRIC',
-        paragraphs: [
-          'Bank and government counters reject copies where ink covers the 12-digit IC number, portrait photo, hologram area, or residential address. Position the Cross-line pair over the corner white space or shoulder edge, and drag it directly on the canvas until key fields sit clear.',
-        ],
-        bullets: [
-          'Keep Cross-line stroke between 2 px and 4 px for clean visibility.',
-          'Use 45% to 65% crimson, cobalt, or slate ink so both text and lines photograph clearly on printed copies too.',
-          'If sending digitally, pair the corner Cross-line with a faint 18% opacity Tiled grid layer so the corner cannot be cropped away.',
-        ],
-      },
-      {
-        heading: '3. Cover Only What Is Appropriate (Optional Redaction)',
-        paragraphs: [
-          'Unless a portal explicitly asks for unredacted front and back images, never leave third-party forms open to reuse. For income proofs paired with your IC, cover unrelated bank balances or salary lines before exporting a single PDF pack.',
-        ],
-      },
-    ],
-    faqs: [
-      {
-        question: 'What angle works best for a corner Cross-line (palang) mark?',
-        answer:
-          'Angles between -35 degrees and -45 degrees match the traditional top-left corner band while leaving the center photo and ID number uncovered.',
-      },
-      {
-        question: 'Can I place different marks on front vs back pages?',
-        answer:
-          'Yes. Use the page eye toggle on any thumbnail in the strip to mute a watermark on specific pages, or assign a custom page range like 1, 3-5 inside each watermark layer.',
+          'ReadyDoc alerts you automatically if hitting a strict byte limit pushes any page long edge below 900 px.',
       },
     ],
   },
   {
     slug: 'redact-bank-statement-safely',
-    category: 'Privacy & Redaction',
-    title: 'How to Black Out Private Info on Bank Statements & Payslips',
-    seoTitle: 'Safely Black Out Bank Account Numbers & Payslips (True Flattening) — ReadyDoc',
+    category: 'Permanent Redaction',
+    visual: 'flatten-redact',
+    title: 'Black Out Bank Account Numbers Permanently (No Recoverable Text)',
+    seoTitle: 'Black Out Bank Statements Permanently in Your Browser — ReadyDoc',
     description:
-      'Avoid reversible PDF black boxes and weak blur tools. Burn permanent pixel redactions over account numbers and transaction lines locally.',
+      'Replace reversible PDF rectangles with irreversible flattened pixel cover boxes before sending statements for address or income checks.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
-    readMinutes: 4,
-    ctaLabel: 'Redact a Statement Privately →',
+    readMinutes: 3,
+    ctaLabel: 'Redact a Statement',
     sections: [
       {
-        heading: '1. Why Drawing a Black Shape in a Normal PDF Editor Leaks Data',
-        paragraphs: [
-          'Many PDF viewers simply place a black rectangle annotation on top of underlying text. Anyone opening the file can highlight and copy the hidden bank account number or delete the black shape in seconds.',
-        ],
+        heading: '1. Why Normal PDF Boxes Leak Account Numbers',
+        summary:
+          'Standard PDF annotation tools layer a vector rectangle above live text. Anyone receiving the file can press Ctrl+F or highlight-copy numbers right underneath.',
       },
       {
-        heading: '2. How True Pixel Flattening Protects You',
-        paragraphs: [
-          'ReadyDoc renders each page to an offscreen bitmap canvas, overwrites covered coordinates with solid opaque pixels (black, white, slate, navy, or custom ink), and writes a clean flat image back into the exported PDF. No vector text or annotation objects survive inside the output file.',
-        ],
+        heading: '2. Burn Cover Boxes Directly Into Raster Pixels',
+        summary:
+          'ReadyDoc draws solid fill boxes (black, white, slate, navy, or custom ink) directly onto bitmap canvas frames before assembling your new PDF.',
         bullets: [
-          'Draw cover boxes over full account numbers (often leaving the last 4 digits visible when verification requires matching).',
-          'Hide unrelated card purchases, transfers, or employer bank routing lines when submitting statements purely as address or residency proof.',
-          'Use solid fills over sensitive digits; reserve pixelate blur only for background bystanders or non-numeric context.',
-        ],
-      },
-      {
-        heading: '3. Verify the Export Yourself in 3 Seconds',
-        paragraphs: [
-          'Open the downloaded PDF and try pressing Ctrl+F or dragging your cursor across a covered line. Because the exported file is flattened, text selection finds nothing beneath the box.',
+          'Cover full IBAN/account digits while leaving your name, bank logo, and address visible.',
+          'Hide unrelated line-item spending before apartment or visa reviews.',
         ],
       },
     ],
     faqs: [
       {
-        question: 'Can anyone undo a ReadyDoc redaction box after I download the PDF?',
+        question: 'Can a recipient remove ReadyDoc black boxes in Preview or Acrobat?',
         answer:
-          'No. The original file stays untouched on your device, while the downloaded copy contains flattened rasterized pixels with those covered areas permanently replaced.',
-      },
-      {
-        question: 'Can I match the paper background color instead of using black bars?',
-        answer:
-          'Yes. In Draw box mode you can switch any cover box between Black, White, Slate, Navy, a custom hex color picker, or Blur.',
+          'No. Because pages export as newly flattened images inside a fresh PDF container, underlying vector text is discarded completely.',
       },
     ],
   },
   {
     slug: 'passport-copy-watermark',
     category: 'Travel & Visas',
-    title: 'How to Watermark a Passport Scan for Hotels, Rentals, or Visas',
-    seoTitle: 'Watermark a Passport Copy Safely for Rentals, Visas & Hotels — ReadyDoc',
+    visual: 'passport-mrz',
+    title: 'Watermark a Passport Bio Page Without Blocking the MRZ Zone',
+    seoTitle: 'Watermark a Passport Scan Safely Without Breaking OCR — ReadyDoc',
     description:
-      'Protect passport bio pages from identity theft without covering the Machine Readable Zone (MRZ) or portrait photo.',
+      'Protect passport scans for hotel bookings, car rentals, and leases while leaving the bottom two-line OCR strip readable.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
-    readMinutes: 4,
-    ctaLabel: 'Prepare a Passport Copy →',
+    readMinutes: 3,
+    ctaLabel: 'Prepare Passport Copy',
     sections: [
       {
-        heading: '1. Never Cover the Two-Line MRZ Strip at the Bottom',
-        paragraphs: [
-          'Airlines, visa centers, and border portals use OCR scanners to read the two lines of `<<<` characters along the bottom edge of your passport bio page. Heavy lines over those characters cause automated rejections.',
-        ],
+        heading: '1. Keep the Bottom <<< Zone Completely Clear',
+        summary:
+          'Travel desks and booking systems parse the bottom two Machine Readable Zone lines automatically. Heavy strokes across that strip trigger instant scan errors.',
       },
       {
-        heading: '2. Best Watermark Placement on a Passport Page',
-        paragraphs: [
-          'Place a corner Cross-line or medium Diagonal banner diagonally across the center margin or upper half, avoiding both your eyes and the bottom MRZ block. Set opacity around 35% to 50% so background security guilloche patterns and fields stay crisp.',
-        ],
-        bullets: [
-          'Include hotel/agency name and check-in or submission month in the mark text.',
-          'Crop out dark desk borders around the open booklet before exporting.',
-          'Export as PDF or JPG under 1 MB or 2 MB depending on the embassy upload form.',
-        ],
+        heading: '2. Aim Text Across the Upper Margin or Center Seam',
+        summary:
+          'Use 35–48% opacity across the upper half or corner margin naming the property, airline, or date.',
       },
     ],
     faqs: [
       {
-        question: 'Do embassies reject watermarked passport copies?',
+        question: 'Should I watermark government embassy portal uploads?',
         answer:
-          'Official government visa portals sometimes require unwatermarked scans — check portal instructions before submitting. For private landlords, apartment bookings, car rentals, and coworking spaces, purpose-tagged watermarks are strongly recommended.',
+          'Check portal instructions first — official visa agencies often require unwatermarked scans, whereas hotels, landlords, and rental counters welcome purpose marks.',
       },
     ],
   },
   {
     slug: 'heic-iphone-photo-to-pdf',
-    category: 'File Conversion',
-    title: 'Convert iPhone HEIC Document Photos Into a Clean Portal PDF',
-    seoTitle: 'Convert iPhone HEIC Document Photos to PDF Locally — ReadyDoc',
+    category: 'Format Fix',
+    visual: 'heic-pdf',
+    title: 'Turn iPhone HEIC Document Photos Into Standard Portal PDFs',
+    seoTitle: 'Convert iPhone HEIC Document Photos to PDF Without Uploading — ReadyDoc',
     description:
-      'Turn Apple HEIC photos of IDs, receipts, and forms into standard watermarked PDFs or JPGs without uploading private photos to converters.',
+      'Decode Apple HEIC images locally, fix orientation, trim desk margins, and download compact PDFs or JPGs accepted anywhere.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
-    readMinutes: 3,
-    ctaLabel: 'Convert HEIC in Browser →',
+    readMinutes: 2,
+    ctaLabel: 'Convert HEIC Locally',
     sections: [
       {
-        heading: '1. Why Upload Portals Reject .HEIC Files',
-        paragraphs: [
-          'iPhones shoot photos in High Efficiency Image Container (.heic) by default to save phone storage. Most government forms, HR portals, and Windows desktop workflows still accept only PDF, JPG, or PNG.',
-        ],
+        heading: '1. Skip Third-Party Upload Converters for Sensitive Photos',
+        summary:
+          'Uploading tax forms or ID photos to unknown web converters exposes private scans to third-party servers. ReadyDoc decodes .heic and .heif locally in JavaScript.',
       },
       {
-        heading: '2. Convert, Rotate, Crop, and Shrink in One Pass',
-        paragraphs: [
-          'Drop one or more `.heic` or `.heif` photos straight into ReadyDoc. The local HEIC decoder converts each frame inside browser memory, respects EXIF orientation automatically, lets you rotate sideways shots or crop background table clutter, and saves a portal-ready PDF or JPG.',
-        ],
+        heading: '2. Fix Rotation and Pack Into One PDF',
+        summary:
+          'Drop multiple iPhone shots together, rotate sideways frames 90°, crop excess background, and download a single clean PDF.',
       },
     ],
     faqs: [
       {
-        question: 'Why avoid free online HEIC-to-PDF websites for ID cards?',
+        question: 'Does HEIC conversion keep portrait orientation straight?',
         answer:
-          'Online converter websites require uploading your private photos to third-party servers, often with unclear retention policies. Decoding HEIC inside your own browser guarantees the image never leaves your device.',
+          'Yes. ReadyDoc reads embedded EXIF orientation tags when decoding so vertical shots land upright automatically.',
       },
     ],
   },
   {
     slug: 'strip-exif-gps-from-id-photos',
-    category: 'Privacy Basics',
-    title: 'Why You Should Strip Camera EXIF & GPS Data From ID Photos',
-    seoTitle: 'Strip EXIF & GPS Location From Document Photos Before Uploading — ReadyDoc',
+    category: 'Metadata Privacy',
+    visual: 'exif-strip',
+    title: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
+    seoTitle: 'Strip EXIF & GPS Location From ID Photos in Your Browser — ReadyDoc',
     description:
-      'Phone photos of tax forms, IDs, and apartments contain hidden GPS coordinates and device metadata. Learn how re-encoding removes it.',
+      'Smartphone document snapshots embed home GPS coordinates and hardware serials. Learn how local canvas export wipes every header.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
-    readMinutes: 3,
-    ctaLabel: 'Strip Metadata & Export Cleanly →',
+    readMinutes: 2,
+    ctaLabel: 'Clean Photo Metadata',
     sections: [
       {
-        heading: '1. What Hidden Data Lives Inside a Raw Phone Photo',
-        paragraphs: [
-          'Whenever you snap a photo of a document on iOS or Android, the JPEG or HEIC header typically embeds exact latitude/longitude GPS coordinates (often your home address), phone hardware model, lens parameters, and exact second-by-second capture timestamps.',
-        ],
+        heading: '1. What Raw Camera Photos Leak by Default',
+        summary:
+          'Every standard phone JPEG or HEIC stores capture coordinates (often your apartment or office), device model, lens info, and second-level timestamps inside EXIF headers.',
       },
       {
-        heading: '2. How Browser Canvas Export Strips EXIF Automatically',
-        paragraphs: [
-          'When ReadyDoc decodes a photo and draws it onto a fresh HTML Canvas before encoding the exported JPG, PNG, or PDF, only raw color pixels carry over. Camera EXIF, GPS tags, and thumbnail previews stored in the original file header are discarded completely.',
-        ],
+        heading: '2. Fresh Canvas Encoding Drops All Headers',
+        summary:
+          'Drawing pixels onto a clean HTML Canvas buffer copies only color values into your exported JPG, PNG, or PDF. Original EXIF blocks never enter the saved file.',
       },
     ],
     faqs: [
       {
-        question: 'Does ReadyDoc remove EXIF data on JPG, PNG, and PDF exports?',
+        question: 'Are GPS tags removed across PDF, JPG, and PNG exports?',
         answer:
-          'Yes. Every export format runs through the same browser pixel compositor, so original camera EXIF/GPS headers are never copied into the downloaded file.',
+          'Yes. Every export format originates from the same clean canvas render pipeline.',
       },
     ],
   },
   {
     slug: 'combine-front-back-id-one-pdf',
-    category: 'Document Formatting',
-    title: 'How to Put the Front and Back of an ID Into One PDF',
+    category: 'Multi-Page Pack',
+    visual: 'front-back',
+    title: 'Combine Front and Back ID Photos Into One Clean PDF',
     seoTitle: 'Combine Front and Back of an ID Card Into One PDF (< 1 MB) — ReadyDoc',
     description:
-      'Merge front and back ID photos onto clean pages in order, watermark both sides consistently, and export one compact PDF.',
+      'Merge front and back ID snapshots onto ordered pages, trim excess desk clutter, and export one size-capped PDF.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
-    readMinutes: 3,
-    ctaLabel: 'Combine Front & Back ID Now →',
+    readMinutes: 2,
+    ctaLabel: 'Combine ID Pages',
     sections: [
       {
-        heading: '1. Drop Both Sides Together and Reorder in One Click',
-        paragraphs: [
-          'Many verification portals provide only a single upload button for your entire national ID, driver license, or insurance card. Drop both front and back photos into ReadyDoc at once, click left/right arrows in the top thumbnail strip if they loaded backward, and crop excess background on each side.',
-        ],
+        heading: '1. Drop Both Sides and Reorder in One Click',
+        summary:
+          'Portals often provide only one upload slot for front and back scans. Drop both photos together, reorder with left/right arrows, and crop each frame neatly.',
       },
       {
-        heading: '2. Apply Consistent Protection Across Both Pages',
-        paragraphs: [
-          'With Page Scope set to All pages, your watermark layers automatically protect both the front and back of the card. If the back contains an address or barcode you want readable, mute the watermark on page 2 with one click on its eye icon while leaving page 1 marked.',
-        ],
+        heading: '2. Mark Page 1, Page 2, or Both Consistently',
+        summary:
+          'Apply one watermark across all pages automatically, or mute the watermark on page 2 with a single click when the back barcode must stay uncovered.',
       },
     ],
     faqs: [
       {
-        question: 'Can I mix JPG photos and existing PDF pages in one combined PDF?',
+        question: 'Can I combine existing PDFs with phone JPG or HEIC photos?',
         answer:
-          'Yes. You can drop JPG, PNG, HEIC, and existing PDFs together, arrange their order in the page strip, and export them combined into a single PDF under your size cap.',
+          'Yes. Drop PDF pages alongside JPG, PNG, or HEIC images into the same strip and export one unified PDF.',
       },
     ],
   },

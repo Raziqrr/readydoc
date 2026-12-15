@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import AdSlot from '../components/AdSlot.astro';
+import GuideVisual from '../components/GuideVisual.astro';
 import { Workspace } from '../components/Workspace';
 import { GUIDES } from '../lib/guides';
 
@@ -50,14 +51,21 @@ const appJsonLd = {
           View all {GUIDES.length} guides →
         </a>
       </div>
-      <div class="grid gap-4 sm:grid-cols-2">
+      <div class="grid gap-3.5 sm:grid-cols-2">
         {featuredGuides.map((g) => (
           <a
             href={`/guides/${g.slug}`}
-            class="rounded-xl border border-[#dcebfa] bg-[#f7faff] p-4 transition-colors hover:border-[#55abff] hover:bg-white"
+            class="group flex flex-col gap-2.5 rounded-2xl border border-[#cfe2fb] bg-[#f8fbff] p-3.5 transition-all hover:border-[#1d76e8] hover:bg-white hover:shadow-[0_3px_0_#cfe2fb]"
           >
-            <div class="text-sm font-bold text-slate-900">{g.title}</div>
-            <p class="mt-1 text-xs leading-relaxed text-slate-600">{g.description}</p>
+            <GuideVisual kind={g.visual} compact />
+            <div>
+              <div class="text-[10px] font-bold uppercase tracking-wider text-[#1d76e8]">
+                {g.category}
+              </div>
+              <div class="font-display mt-0.5 text-sm font-bold leading-snug text-slate-950 group-hover:text-[#1d76e8]">
+                {g.title}
+              </div>
+            </div>
           </a>
         ))}
       </div>

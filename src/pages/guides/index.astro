@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
+import GuideVisual from '../../components/GuideVisual.astro';
 import { GUIDES } from '../../lib/guides';
 
 const structuredData = {
@@ -8,7 +9,7 @@ const structuredData = {
   '@type': 'CollectionPage',
   name: 'ReadyDoc Document Preparation Guides',
   description:
-    'Practical step-by-step guides for watermarking IDs, flattening bank statement redactions, converting HEIC photos, and fitting strict portal file limits.',
+    'Visual guides for watermarking IDs, flattening bank statement redactions, converting HEIC photos, and fitting strict portal size limits.',
   url: 'https://readydoc.dev/guides',
   mainEntity: {
     '@type': 'ItemList',
@@ -23,61 +24,54 @@ const structuredData = {
 ---
 
 <BaseLayout
-  title="Document Preparation Guides — ReadyDoc"
-  description="Practical browser privacy guides: watermark national IDs and passports safely, black out bank statements permanently, convert HEIC, and shrink PDFs under 1 MB."
+  title="Document Prep Guides — ReadyDoc"
+  description="Visual checklists for browser-local document protection: cross-line watermarks, permanent black cover boxes, HEIC conversion, and sub-1 MB PDF compression."
   jsonLd={structuredData}
 >
-  <section class="pop-card rounded-3xl p-6 sm:p-8">
-    <span class="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
-      GUIDES
-    </span>
-    <h1 class="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-      Prepare IDs and PDFs without leaking private files.
-    </h1>
-    <p class="mt-2 max-w-2xl text-sm leading-relaxed text-slate-600">
-      Practical workflows for everyday verifications, rentals, loans, visas, and strict government upload caps — all runnable offline in your browser.
-    </p>
-
-    <div class="mt-6 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {GUIDES.map((guide) => (
-        <a
-          href={`/guides/${guide.slug}`}
-          class="flex flex-col justify-between rounded-2xl border border-[#cfe2fb] bg-[#f7faff] p-5 transition-colors hover:border-[#3898ff] hover:bg-white"
-        >
-          <div>
-            <div class="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
-              <span>{guide.category}</span>
-              <span class="tabular-nums text-slate-500">{guide.readMinutes} min read</span>
-            </div>
-            <h2 class="font-display mt-2 text-base font-bold leading-snug text-slate-950">
-              {guide.title}
-            </h2>
-            <p class="mt-1.5 text-xs leading-relaxed text-slate-600">
-              {guide.description}
-            </p>
-          </div>
-          <span class="mt-4 inline-flex items-center text-xs font-bold text-[#1d76e8]">
-            Read guide →
-          </span>
-        </a>
-      ))}
-    </div>
-
-    <div class="mt-7 flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[#cfe2fb] bg-[#eef5ff] p-5">
+  <section class="pop-card rounded-3xl p-5 sm:p-8">
+    <div class="flex flex-wrap items-end justify-between gap-4 border-b border-[#dcebfa] pb-6">
       <div>
-        <h2 class="font-display text-base font-bold text-slate-950">
-          Need to prepare a document right now?
-        </h2>
-        <p class="text-xs text-slate-600">
-          Watermark, cover private digits, crop, and shrink files locally with zero uploads.
-        </p>
+        <span class="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
+          PLAYBOOKS · {GUIDES.length}
+        </span>
+        <h1 class="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+          Practical guides for safer document sharing.
+        </h1>
       </div>
+
       <a
         href="/"
         class="pop-pill-btn inline-flex items-center rounded-xl bg-[#55abff] px-4 py-2.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff]"
       >
-        Open ReadyDoc Studio →
+        Open Studio →
       </a>
+    </div>
+
+    <div class="mt-6 grid gap-4 sm:grid-cols-2">
+      {GUIDES.map((guide, index) => (
+        <a
+          href={`/guides/${guide.slug}`}
+          class="group flex flex-col justify-between gap-3 rounded-2xl border border-[#cfe2fb] bg-[#f8fbff] p-4 transition-all hover:border-[#1d76e8] hover:bg-white hover:shadow-[0_4px_0_#cfe2fb]"
+        >
+          <GuideVisual kind={guide.visual} compact />
+
+          <div>
+            <div class="flex items-center justify-between gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
+              <span>
+                <span class="tabular-nums text-slate-400">{String(index + 1).padStart(2, '0')} · </span>
+                {guide.category}
+              </span>
+              <span class="tabular-nums text-slate-500">{guide.readMinutes} min</span>
+            </div>
+            <h2 class="font-display mt-1.5 text-base font-bold leading-snug text-slate-950 group-hover:text-[#1d76e8]">
+              {guide.title}
+            </h2>
+            <p class="mt-1 text-xs leading-relaxed text-slate-600">
+              {guide.description}
+            </p>
+          </div>
+        </a>
+      ))}
     </div>
   </section>
 
