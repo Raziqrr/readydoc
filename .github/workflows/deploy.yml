@@ -37,6 +37,6 @@ jobs:
       - name: Post-Deploy Security Header Smoke Check
         if: ${{ vars.DEPLOY_URL != '' }}
         run: |
-          curl -fsSI "${{ vars.DEPLOY_URL }}" | grep -qi "x-frame-options: DENY"
-          curl -fsSI "${{ vars.DEPLOY_URL }}" | grep -qi "x-content-type-options: nosniff"
-          curl -fsSI "${{ vars.DEPLOY_URL }}/ads.txt" | grep -q "200"
+          curl -fsSL -D - -o /dev/null --retry 3 --retry-delay 2 "${{ vars.DEPLOY_URL }}" | grep -qi "x-frame-options: DENY"
+          curl -fsSL -D - -o /dev/null --retry 3 --retry-delay 2 "${{ vars.DEPLOY_URL }}" | grep -qi "x-content-type-options: nosniff"
+          curl -fsSL -o /dev/null -w "%{http_code}" --retry 3 --retry-delay 2 "${{ vars.DEPLOY_URL }}/ads.txt" | grep -q "200"
