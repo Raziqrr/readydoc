@@ -65,16 +65,34 @@ interface StudioHistory {
   future: StudioSnapshot[];
 }
 
+export interface WorkspaceProps {
+  initialTab?: InspectorTab;
+  initialToolMode?: StageToolMode;
+  initialWatermarkStyle?: WatermarkStyle;
+  initialTargetBytes?: number | null;
+  initialExportFormat?: Exclude<ExportFormat, 'zip'>;
+  studioBadge?: string;
+  studioHeadline?: string;
+}
+
 const MAX_HISTORY = 40;
 const DEFAULT_CROP_RECT: NormalizedRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
 
-export function Workspace() {
+export function Workspace({
+  initialTab = 'watermark',
+  initialToolMode = 'preview',
+  initialWatermarkStyle = 'palang',
+  initialTargetBytes = 1_000_000,
+  initialExportFormat = 'pdf',
+  studioBadge = 'STUDIO',
+  studioHeadline = 'Prepare documents before sharing.',
+}: WorkspaceProps = {}) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
 
   const [history, setHistory] = useState<StudioHistory>(() => {
-    const initialLayer = buildLayerForStyle('palang', formatDefaultDate());
+    const initialLayer = buildLayerForStyle(initialWatermarkStyle, formatDefaultDate());
     return {
       present: {
         pages: [],
@@ -94,15 +112,15 @@ export function Workspace() {
   const [cropDraft, setCropDraft] = useState<NormalizedRect | null>(null);
   const [cropDirty, setCropDirty] = useState<boolean>(false);
 
-  const [activeTab, setActiveTab] = useState<InspectorTab>('watermark');
-  const [toolMode, setToolMode] = useState<StageToolMode>('preview');
+  const [activeTab, setActiveTab] = useState<InspectorTab>(initialTab);
+  const [toolMode, setToolMode] = useState<StageToolMode>(initialToolMode);
   const [activeRedactionMode, setActiveRedactionMode] = useState<RedactionMode>('solid-black');
   const [activeRedactionColor, setActiveRedactionColor] = useState<string>('#000000');
   const [selectedRedactionId, setSelectedRedactionId] = useState<string | null>(null);
 
-  const [exportFormat, setExportFormat] = useState<Exclude<ExportFormat, 'zip'>>('pdf');
+  const [exportFormat, setExportFormat] = useState<Exclude<ExportFormat, 'zip'>>(initialExportFormat);
   const [bundleZip, setBundleZip] = useState<boolean>(false);
-  const [targetBytes, setTargetBytes] = useState<number | null>(1_000_000);
+  const [targetBytes, setTargetBytes] = useState<number | null>(initialTargetBytes);
   const [baseFilename, setBaseFilename] = useState<string>('document-readydoc');
   const [filenameTouched, setFilenameTouched] = useState<boolean>(false);
 
@@ -578,10 +596,10 @@ export function Workspace() {
           <div className="mb-6 flex flex-wrap items-end justify-between gap-4">
             <div>
               <span className="inline-block rounded-full border border-slate-900 bg-[#55abff] px-3 py-0.5 text-[11px] font-bold text-slate-950">
-                STUDIO
+                {studioBadge}
               </span>
               <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-                Prepare documents before sharing.
+                {studioHeadline}
               </h1>
             </div>
 

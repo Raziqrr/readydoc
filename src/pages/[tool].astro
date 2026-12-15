@@ -1,0 +1,140 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import AdSlot from '../components/AdSlot.astro';
+import GuideVisual from '../components/GuideVisual.astro';
+import { Workspace } from '../components/Workspace';
+import { TOOL_LANDINGS, type ToolLandingConfig } from '../lib/toolPages';
+
+export function getStaticPaths() {
+  return TOOL_LANDINGS.map((tool) => ({
+    params: { tool: tool.slug },
+    props: { tool },
+  }));
+}
+
+interface Props {
+  tool: ToolLandingConfig;
+}
+
+const { tool } = Astro.props;
+const canonicalToolUrl = `https://readydoc.dev/${tool.slug}/`;
+const otherTools = TOOL_LANDINGS.filter((t) => t.slug !== tool.slug);
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: `ReadyDoc — ${tool.badge}`,
+    url: canonicalToolUrl,
+    applicationCategory: 'UtilitiesApplication',
+    operatingSystem: 'Any',
+    isAccessibleForFree: true,
+    description: tool.description,
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: tool.faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: faq.answer,
+      },
+    })),
+  },
+];
+---
+
+<BaseLayout
+  title={tool.title}
+  description={tool.description}
+  jsonLd={jsonLd}
+>
+  <Workspace
+    client:load
+    initialTab={tool.initialTab}
+    initialToolMode={tool.initialToolMode}
+    initialWatermarkStyle={tool.initialWatermarkStyle}
+    initialExportFormat={tool.initialExportFormat}
+    initialTargetBytes={tool.initialTargetBytes}
+    studioBadge={tool.badge}
+    studioHeadline={tool.headline}
+  />
+
+  <div class="mt-8">
+    <AdSlot
+      placement="header"
+      slotId={import.meta.env.PUBLIC_AD_SLOT_HEADER ?? ''}
+      minHeightPx={90}
+      label="Horizontal ad slot"
+    />
+  </div>
+
+  <section aria-label="Tool highlights" class="mt-8 grid gap-6 lg:grid-cols-[minmax(0,1fr)_320px]">
+    <div class="pop-card space-y-5 rounded-3xl p-5 sm:p-7">
+      <div class="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)] md:items-center">
+        <GuideVisual kind={tool.visual} compact />
+        <div class="grid gap-2.5">
+          {tool.highlights.map((item) => (
+            <div class="rounded-xl border border-[#dcebfa] bg-[#f8fbff] px-3.5 py-2.5">
+              <div class="text-xs font-bold text-[#1d76e8]">{item.label}</div>
+              <p class="mt-0.5 text-xs text-slate-700">{item.detail}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div class="space-y-2 border-t border-[#dcebfa] pt-4">
+        <h2 class="font-display text-base font-bold text-slate-950">Quick Answers</h2>
+        <div class="grid gap-2 sm:grid-cols-2">
+          {tool.faqs.map((faq) => (
+            <div class="rounded-xl border border-[#dcebfa] bg-white p-3.5">
+              <h3 class="text-xs font-bold text-slate-900">{faq.question}</h3>
+              <p class="mt-1 text-xs leading-relaxed text-slate-600">{faq.answer}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#dcebfa] pt-4 text-xs">
+        <a href={`/guides/${tool.relatedGuideSlug}/`} class="font-bold text-[#1d76e8] hover:underline">
+          Read step-by-step guide: {tool.relatedGuideTitle} →
+        </a>
+        <div class="flex flex-wrap gap-2">
+          {otherTools.map((ot) => (
+            <a
+              href={`/${ot.slug}/`}
+              class="rounded-full border border-[#cfe2fb] bg-[#f8fbff] px-3 py-1 font-semibold text-slate-700 hover:border-[#55abff] hover:text-[#1d76e8]"
+            >
+              {ot.badge}
+            </a>
+          ))}
+        </div>
+      </div>
+    </div>
+
+    <div class="space-y-4">
+      <AdSlot
+        placement="rail"
+        slotId={import.meta.env.PUBLIC_AD_SLOT_RAIL ?? ''}
+        minHeightPx={250}
+        label="Sidebar ad slot"
+      />
+    </div>
+  </section>
+
+  <div class="mt-8">
+    <AdSlot
+      placement="footer"
+      slotId={import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? ''}
+      minHeightPx={90}
+      label="Footer banner slot"
+    />
+  </div>
+</BaseLayout>

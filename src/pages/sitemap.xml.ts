@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
 import { GUIDES } from '../lib/guides';
+import { TOOL_LANDINGS } from '../lib/toolPages';
 
 export const prerender = true;
 
@@ -7,6 +8,11 @@ export const GET: APIRoute = () => {
   const origin = 'https://readydoc.dev';
   const staticUrls: Array<{ loc: string; priority: string; lastmod: string }> = [
     { loc: `${origin}/`, priority: '1.0', lastmod: '2026-12-16' },
+    ...TOOL_LANDINGS.map((t) => ({
+      loc: `${origin}/${t.slug}/`,
+      priority: '0.95',
+      lastmod: '2026-12-16',
+    })),
     { loc: `${origin}/guides/`, priority: '0.9', lastmod: '2026-12-16' },
     ...GUIDES.map((g) => ({
       loc: `${origin}/guides/${g.slug}/`,
