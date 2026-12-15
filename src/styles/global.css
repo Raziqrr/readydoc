@@ -1,15 +1,24 @@
 @import "tailwindcss";
+@import "@fontsource/plus-jakarta-sans/400.css";
+@import "@fontsource/plus-jakarta-sans/500.css";
+@import "@fontsource/plus-jakarta-sans/600.css";
+@import "@fontsource/plus-jakarta-sans/700.css";
+@import "@fontsource/jetbrains-mono/400.css";
+@import "@fontsource/jetbrains-mono/500.css";
+@import "@fontsource/jetbrains-mono/600.css";
 
 @layer base {
   :root {
     color-scheme: light;
-    --surface-paper: #f8f7f4;
+    --surface-paper: #f6f4ef;
+    --surface-desk: #edeae2;
     --surface-card: #ffffff;
-    --ink-primary: #0f172a;
-    --ink-secondary: #475569;
-    --border-subtle: #e2e8f0;
+    --ink-primary: #18181b;
+    --ink-secondary: #57534e;
+    --border-subtle: #e5e0d5;
     --accent-primary: #1d4ed8;
-    --accent-trust: #047857;
+    --accent-trust: #15803d;
+    --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
   }
 
   @media (pointer: fine) {
@@ -21,6 +30,7 @@
   html {
     background-color: var(--surface-paper);
     color: var(--ink-primary);
+    font-family: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     scroll-behavior: smooth;
   }
 
@@ -53,6 +63,56 @@
   }
 }
 
+.font-mono-num {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, monospace;
+  font-variant-numeric: tabular-nums;
+}
+
 .tabular-nums {
   font-variant-numeric: tabular-nums;
+}
+
+@keyframes rdFadeUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rdBannerIn {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes rdReceiptIn {
+  from {
+    opacity: 0;
+    transform: scale(0.97);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.rd-enter {
+  animation: rdFadeUp 220ms var(--ease-out-expo) both;
+}
+
+.rd-banner-in {
+  animation: rdBannerIn 160ms var(--ease-out-expo) both;
+}
+
+.rd-receipt-in {
+  animation: rdReceiptIn 180ms var(--ease-out-expo) both;
 }

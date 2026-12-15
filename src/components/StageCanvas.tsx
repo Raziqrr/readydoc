@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, RotateCcw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import { Check, RotateCcw, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
 import type {
   CanvasLike,
   DocumentPage,
@@ -27,6 +27,7 @@ interface StageCanvasProps {
   onDeleteRedaction: (id: string) => void;
   onApplyCrop: (crop: NormalizedRect | null) => void;
   onExitCrop: () => void;
+  onRotatePage: (delta: 90 | -90) => void;
   onRenderTiming?: (ms: number) => void;
 }
 
@@ -44,6 +45,7 @@ export function StageCanvas({
   onDeleteRedaction,
   onApplyCrop,
   onExitCrop,
+  onRotatePage,
   onRenderTiming,
 }: StageCanvasProps) {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -54,7 +56,6 @@ export function StageCanvas({
   const [decoding, setDecoding] = useState<boolean>(false);
   const [decodeError, setDecodeError] = useState<string | null>(null);
 
-  // Draft box while dragging in redact mode
   const [draftBox, setDraftBox] = useState<NormalizedRect | null>(null);
   const dragStateRef = useRef<{
     kind: 'draw' | 'move' | 'crop';
@@ -64,7 +65,6 @@ export function StageCanvas({
     initialRect?: NormalizedRect;
   } | null>(null);
 
-  // Crop working rect (normalized 0..1 on oriented uncropped page)
   const [cropRect, setCropRect] = useState<NormalizedRect>(
     page.prep.crop ?? { x: 0.05, y: 0.05, width: 0.9, height: 0.9 }
   );
@@ -73,7 +73,6 @@ export function StageCanvas({
     setCropRect(page.prep.crop ?? { x: 0.05, y: 0.05, width: 0.9, height: 0.9 });
   }, [page.id, page.prep.crop]);
 
-  // Decode source canvas lazily ONLY for the active page (1-active-canvas memory invariant).
   useEffect(() => {
     let cancelled = false;
 
@@ -101,14 +100,12 @@ export function StageCanvas({
       }
     }
 
-    loadSource();
-
+    void loadSource();
     return () => {
       cancelled = true;
     };
   }, [page.id, page.sourceBlob]);
 
-  // Dispose cached source canvas on unmount
   useEffect(() => {
     return () => {
       if (sourceCacheRef.current) {
@@ -121,7 +118,6 @@ export function StageCanvas({
     };
   }, []);
 
-  // Composite preview frame coalesced with requestAnimationFrame (<= 50 ms target)
   useEffect(() => {
     let rafId = 0;
     rafId = requestAnimationFrame(() => {
@@ -130,7 +126,6 @@ export function StageCanvas({
       if (!srcEntry || srcEntry.pageId !== page.id || !target) return;
 
       const start = performance.now();
-      // In crop mode, show uncropped oriented page so the user can adjust bounds.
       const effectivePage: DocumentPage =
         toolMode === 'crop' ? { ...page, prep: { ...page.prep, crop: null } } : page;
 
@@ -180,7 +175,6 @@ export function StageCanvas({
       return;
     }
 
-    // Check if clicking an existing redaction box
     const hit = [...page.redactions].reverse().find(
       (b) => nx >= b.x && nx <= b.x + b.width && ny >= b.y && ny <= b.y + b.height
     );
@@ -281,22 +275,31 @@ export function StageCanvas({
     }
   }
 
+  const safeTitle = page.sourceName.trim() || 'Untitled page';
+
   return (
-    <div className="flex flex-col gap-2.5 rounded-xl border border-slate-200 bg-white p-3 shadow-xs">
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 pb-2">
-        <div className="flex items-center gap-2 text-xs text-slate-600">
-          <span className="font-semibold text-slate-800">{page.sourceName}</span>
-          <span className="tabular-nums rounded bg-slate-100 px-1.5 py-0.5 font-medium">
-            {page.width} × {page.height} px
+    <div className="flex min-w-0 flex-col gap-2.5 rounded-xl border border-[#e5e0d5] bg-white p-3">
+      {/* Stage Meta & Utility Strip */}
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#edeae2] pb-2">
+        <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+          <span
+            dir="auto"
+            title={safeTitle}
+            className="min-w-0 truncate font-semibold text-zinc-900"
+          >
+            {safeTitle}
+          </span>
+          <span className="font-mono-num shrink-0 rounded bg-[#f6f4ef] px-1.5 py-0.5 text-[11px] font-medium text-stone-700">
+            {page.width}×{page.height}
           </span>
           {!page.applyWatermark && (
-            <span className="rounded bg-amber-100 px-1.5 py-0.5 font-medium text-amber-800">
+            <span className="shrink-0 rounded bg-amber-100 px-1.5 py-0.5 text-[11px] font-medium text-amber-900">
               Watermark off on this page
             </span>
           )}
         </div>
 
-        <div className="flex items-center gap-1.5">
+        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
           {toolMode === 'crop' && (
             <>
               <button
@@ -305,10 +308,10 @@ export function StageCanvas({
                   onApplyCrop(cropRect);
                   onExitCrop();
                 }}
-                className="inline-flex items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-emerald-700 px-2.5 py-1 text-xs font-semibold text-white transition-colors hover:bg-emerald-800"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Apply Crop
+                Apply crop
               </button>
               <button
                 type="button"
@@ -316,9 +319,8 @@ export function StageCanvas({
                   onApplyCrop(null);
                   onExitCrop();
                 }}
-                className="inline-flex items-center gap-1 rounded-lg border border-slate-300 bg-white px-2.5 py-1 text-xs font-medium text-slate-700 transition-colors hover:bg-slate-50"
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#d6d0c4] bg-white px-2.5 py-1 text-xs font-medium text-zinc-800 transition-colors hover:bg-[#f6f4ef]"
               >
-                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                 Reset
               </button>
             </>
@@ -328,30 +330,51 @@ export function StageCanvas({
             <button
               type="button"
               onClick={() => onDeleteRedaction(selectedRedactionId)}
-              className="inline-flex items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100"
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-200 bg-red-50 px-2.5 py-1 text-xs font-medium text-red-700 transition-colors hover:bg-red-100"
             >
               <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-              Delete Box
+              Remove box
             </button>
           )}
 
-          <div className="flex items-center rounded-lg border border-slate-200 bg-slate-50 p-0.5">
+          <div className="flex items-center rounded-lg border border-[#e5e0d5] bg-[#faf9f6] p-0.5">
+            <button
+              type="button"
+              onClick={() => onRotatePage(-90)}
+              aria-label="Rotate left 90 degrees"
+              title="Rotate left 90°"
+              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+            <button
+              type="button"
+              onClick={() => onRotatePage(90)}
+              aria-label="Rotate right 90 degrees"
+              title="Rotate right 90°"
+              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
+            >
+              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+            </button>
+          </div>
+
+          <div className="flex items-center rounded-lg border border-[#e5e0d5] bg-[#faf9f6] p-0.5">
             <button
               type="button"
               onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
               aria-label="Zoom out preview"
-              className="rounded p-1 text-slate-700 transition-colors hover:bg-white"
+              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
             >
               <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <span className="tabular-nums px-1.5 text-xs font-medium text-slate-700">
+            <span className="font-mono-num px-1.5 text-xs font-medium text-zinc-800">
               {Math.round(zoom * 100)}%
             </span>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
               aria-label="Zoom in preview"
-              className="rounded p-1 text-slate-700 transition-colors hover:bg-white"
+              className="cursor-pointer rounded p-1 text-stone-700 transition-colors hover:bg-white"
             >
               <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -360,26 +383,25 @@ export function StageCanvas({
       </div>
 
       {toolMode === 'redact' && (
-        <p className="rounded-lg bg-slate-900 px-3 py-1.5 text-xs text-slate-100">
-          Drag anywhere on the document to cover sensitive numbers. Click a box to move it, or press
-          Arrow keys / Delete.
+        <p className="rd-banner-in rounded-lg bg-zinc-900 px-3 py-1.5 text-xs text-zinc-100">
+          Drag over numbers or names you want to hide. Click any box to move it, or press Arrow keys / Delete.
         </p>
       )}
       {toolMode === 'crop' && (
-        <p className="rounded-lg bg-blue-50 px-3 py-1.5 text-xs text-blue-900">
-          Drag across the page to set the crop area, then select Apply Crop.
+        <p className="rd-banner-in rounded-lg bg-blue-50 px-3 py-1.5 text-xs text-blue-950">
+          Drag across the page to set the crop area, then press Apply crop.
         </p>
       )}
 
       {decodeError ? (
         <div
           role="alert"
-          className="rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          className="break-words rounded-lg border border-red-200 bg-red-50 p-4 text-sm text-red-800"
         >
           {decodeError}
         </div>
       ) : (
-        <div className="relative flex max-h-[65vh] min-h-[300px] items-center justify-center overflow-auto rounded-lg border border-slate-200 bg-[radial-gradient(#cbd5e1_1px,transparent_1px)] [background-size:16px_16px] p-4">
+        <div className="relative flex max-h-[66vh] min-h-[320px] items-center justify-center overflow-auto rounded-lg border border-[#e5e0d5] bg-[#edeae2] bg-[radial-gradient(#cfc8b8_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:p-6">
           <div
             ref={overlayRef}
             role={toolMode === 'redact' ? 'application' : undefined}
@@ -398,22 +420,21 @@ export function StageCanvas({
               transformOrigin: 'center center',
               touchAction: toolMode === 'preview' ? 'auto' : 'none',
             }}
-            className={`relative inline-block shadow-md transition-transform ${
+            className={`relative inline-block shadow-[0_14px_38px_rgba(24,24,27,0.16)] ${
               toolMode !== 'preview' ? 'cursor-crosshair select-none' : ''
             }`}
           >
             <canvas
               ref={displayCanvasRef}
-              className="block max-h-[56vh] max-w-full rounded bg-white"
+              className="block max-h-[56vh] max-w-full rounded-xs bg-white"
             />
 
             {decoding && (
-              <div className="absolute inset-0 flex items-center justify-center rounded bg-white/80 text-xs font-medium text-slate-700">
-                Rendering preview…
+              <div className="absolute inset-0 flex items-center justify-center rounded-xs bg-white/80 text-xs font-medium text-zinc-700">
+                Loading preview…
               </div>
             )}
 
-            {/* Selection outlines in Redact mode */}
             {toolMode === 'redact' &&
               page.redactions.map((box) => {
                 const isSelected = box.id === selectedRedactionId;
@@ -427,7 +448,7 @@ export function StageCanvas({
                       height: `${box.height * 100}%`,
                     }}
                     className={`pointer-events-none absolute border-2 ${
-                      isSelected ? 'border-blue-500 ring-2 ring-blue-300' : 'border-amber-400/80'
+                      isSelected ? 'border-blue-600 ring-2 ring-blue-300' : 'border-amber-400/90'
                     }`}
                   />
                 );
@@ -453,7 +474,7 @@ export function StageCanvas({
                   width: `${cropRect.width * 100}%`,
                   height: `${cropRect.height * 100}%`,
                 }}
-                className="pointer-events-none absolute border-2 border-emerald-600 bg-emerald-500/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.45)]"
+                className="pointer-events-none absolute border-2 border-emerald-600 bg-emerald-500/10 shadow-[0_0_0_9999px_rgba(24,24,27,0.46)]"
               />
             )}
           </div>

@@ -1,5 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { FileCheck2, FileUp, ShieldCheck, Sparkles } from 'lucide-react';
+import {
+  Crop,
+  Download,
+  EyeOff,
+  FileUp,
+  Layers,
+  Plus,
+  ShieldCheck,
+  Sparkles,
+} from 'lucide-react';
 import type {
   DocumentPage,
   ExportFormat,
@@ -14,7 +23,7 @@ import {
   LARGE_BATCH_BYTES_THRESHOLD,
   LARGE_BATCH_PAGE_THRESHOLD,
 } from '../lib/ingest';
-import { createLayerId, formatDefaultDate, WATERMARK_PRESETS } from '../lib/presets';
+import { createLayerId, formatDefaultDate, SIZE_TARGETS, WATERMARK_PRESETS } from '../lib/presets';
 import { createSampleMockIdPage } from '../lib/sample';
 import { InspectorPanel, type InspectorTab } from './InspectorPanel';
 import { PageStrip } from './PageStrip';
@@ -25,6 +34,7 @@ export function Workspace() {
 
   const [pages, setPages] = useState<DocumentPage[]>([]);
   const [activePageId, setActivePageId] = useState<string | null>(null);
+  const [selectedPresetId, setSelectedPresetId] = useState<string>(WATERMARK_PRESETS[0].id);
   const [layers, setLayers] = useState<WatermarkLayer[]>(() =>
     WATERMARK_PRESETS[0].buildLayers(formatDefaultDate())
   );
@@ -57,7 +67,6 @@ export function Workspace() {
 
   const activePage = pages.find((p) => p.id === activePageId) ?? pages[0] ?? null;
 
-  // Revoke all thumbnail ObjectURLs on unmount
   const pagesRef = useRef<DocumentPage[]>(pages);
   pagesRef.current = pages;
   useEffect(() => {
@@ -71,17 +80,14 @@ export function Workspace() {
   const handleFilesConfirmed = useCallback(async (files: File[]) => {
     setIngesting(true);
     setErrors([]);
-    setIngestMessage('Checking file headers…');
+    setIngestMessage('Opening files on device…');
     try {
       const result = await ingestFiles(files, (msg) => setIngestMessage(msg));
       if (result.errors.length > 0) {
         setErrors(result.errors);
       }
       if (result.pages.length > 0) {
-        setPages((prev) => {
-          const next = [...prev, ...result.pages];
-          return next;
-        });
+        setPages((prev) => [...prev, ...result.pages]);
         setActivePageId((current) => current ?? result.pages[0].id);
       }
     } finally {
@@ -149,6 +155,7 @@ export function Workspace() {
   function handleApplyPreset(presetId: string) {
     const preset = WATERMARK_PRESETS.find((p) => p.id === presetId);
     if (!preset) return;
+    setSelectedPresetId(preset.id);
     const nextLayers = preset.buildLayers(formatDefaultDate());
     setLayers(nextLayers);
     setActiveLayerId(nextLayers[0]?.id ?? null);
@@ -192,7 +199,7 @@ export function Workspace() {
   async function handleExport() {
     if (pages.length === 0) return;
     setExporting(true);
-    setExportProgress('Preparing flattened export…');
+    setExportProgress('Creating flattened file…');
     setErrors([]);
     try {
       const artifact = await exportDocumentPack(
@@ -205,9 +212,7 @@ export function Workspace() {
           baseFilename,
         },
         (current, total, notice) => {
-          setExportProgress(
-            notice ?? `Processing page ${current} of ${total} locally…`
-          );
+          setExportProgress(notice ?? `Processing page ${current} of ${total} locally…`);
         }
       );
 
@@ -233,40 +238,32 @@ export function Workspace() {
     }
   }
 
+  const activeSizeLabel =
+    customTargetKb.trim() !== '' && Number(customTargetKb) >= 50
+      ? `< ${customTargetKb} KB`
+      : SIZE_TARGETS.find((t) => t.maxBytes === targetBytes)?.label ?? 'Original';
+
   return (
-    <div className="space-y-4">
+    <div className="space-y-3.5">
       <input
         ref={fileInputRef}
         type="file"
         multiple
         accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf"
         className="hidden"
-        aria-label="Upload documents from your device"
+        aria-label="Choose documents from your device"
         onChange={(e) => {
           if (e.target.files) handleIncomingFiles(e.target.files);
           e.target.value = '';
         }}
       />
 
-      {/* Trust & Timing Strip */}
-      <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-emerald-200 bg-emerald-50/70 px-3.5 py-2 text-xs text-emerald-950">
-        <div className="flex items-center gap-2 font-medium">
-          <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-          <span>Files never leave your device — 100% browser-local processing</span>
-        </div>
-        <div className="tabular-nums flex items-center gap-3 text-[11px] text-emerald-900">
-          {lastRenderMs !== null && <span>Preview: {lastRenderMs} ms</span>}
-          <span>0 bytes uploaded</span>
-        </div>
-      </div>
-
-      {/* Inline Errors */}
       {errors.length > 0 && (
         <div
           role="alert"
           className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900"
         >
-          <ul className="list-disc space-y-1 pl-4">
+          <ul className="list-disc space-y-1 break-words pl-4">
             {errors.map((err, i) => (
               <li key={i}>{err}</li>
             ))}
@@ -274,7 +271,6 @@ export function Workspace() {
         </div>
       )}
 
-      {/* Large-Batch Confirmation Guard */}
       {pendingLargeFiles && (
         <div
           role="region"
@@ -282,21 +278,20 @@ export function Workspace() {
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
         >
           <p>
-            This batch is large ({pendingLargeFiles.length} files). ReadyDoc streams pages one at a
-            time to protect device memory. Continue?
+            This batch has {pendingLargeFiles.length} files. ReadyDoc loads one page at a time to protect browser memory. Continue?
           </p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => void handleFilesConfirmed(pendingLargeFiles)}
-              className="rounded-lg bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-950"
+              className="cursor-pointer rounded-lg bg-amber-900 px-3 py-1.5 font-semibold text-white hover:bg-amber-950"
             >
-              Load Batch
+              Load files
             </button>
             <button
               type="button"
               onClick={() => setPendingLargeFiles(null)}
-              className="rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-950 hover:bg-amber-100"
+              className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium text-amber-950 hover:bg-amber-100"
             >
               Cancel
             </button>
@@ -304,9 +299,9 @@ export function Workspace() {
         </div>
       )}
 
-      {/* Empty Dropzone or Active Workspace */}
       {pages.length === 0 ? (
-        <div
+        /* Clean Direct Drop Desk */
+        <section
           onDragOver={(e) => {
             e.preventDefault();
             setDragOver(true);
@@ -317,46 +312,77 @@ export function Workspace() {
             setDragOver(false);
             if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
           }}
-          className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-14 text-center transition-colors ${
-            dragOver
-              ? 'border-blue-600 bg-blue-50/70'
-              : 'border-slate-300 bg-white hover:border-slate-400'
-          }`}
+          className="rd-enter rounded-2xl border border-[#e5e0d5] bg-white p-4 shadow-xs sm:p-6"
         >
-          <div className="mb-3 rounded-full bg-slate-100 p-3 text-slate-700">
-            <FileUp className="h-6 w-6" aria-hidden="true" />
+          {/* Quick Preset Picker before upload */}
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-[#edeae2] pb-4">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <span className="mr-1 text-xs font-medium text-stone-500">Default stamp:</span>
+              {WATERMARK_PRESETS.map((preset) => {
+                const selected = selectedPresetId === preset.id;
+                return (
+                  <button
+                    key={preset.id}
+                    type="button"
+                    onClick={() => handleApplyPreset(preset.id)}
+                    className={`cursor-pointer rounded-full px-3 py-1 text-xs font-medium transition-colors ${
+                      selected
+                        ? 'bg-zinc-900 text-white'
+                        : 'bg-[#f6f4ef] text-stone-700 hover:bg-[#edeae2]'
+                    }`}
+                  >
+                    {preset.name}
+                  </button>
+                );
+              })}
+            </div>
+            <span className="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-800">
+              <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+              0 bytes uploaded
+            </span>
           </div>
-          <h2 className="text-lg font-bold text-slate-900">
-            Drop IDs, photos, or multi-page PDFs
-          </h2>
-          <p className="mt-1 max-w-md text-sm text-slate-600">
-            Supports JPG, PNG, WebP, iPhone HEIC, and PDF. Watermark, redact, crop, and shrink
-            under 1 MB without uploading a single byte.
-          </p>
 
-          <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              disabled={ingesting}
-              onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-2 rounded-xl bg-slate-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-slate-800 disabled:opacity-60"
-            >
-              <FileCheck2 className="h-4 w-4" aria-hidden="true" />
-              {ingesting ? ingestMessage ?? 'Loading…' : 'Choose Files'}
-            </button>
+          <div
+            className={`flex flex-col items-center justify-center rounded-xl border-2 border-dashed px-6 py-12 text-center transition-colors ${
+              dragOver
+                ? 'border-blue-700 bg-blue-50/55'
+                : 'border-[#d6d0c4] bg-[#faf9f6] hover:border-stone-400'
+            }`}
+          >
+            <div className="mb-3 rounded-full border border-[#e5e0d5] bg-white p-3 text-zinc-800 shadow-2xs">
+              <FileUp className="h-5 w-5" aria-hidden="true" />
+            </div>
+            <h2 className="text-base font-bold text-zinc-900 sm:text-lg">
+              Drop an ID photo, scan, or multi-page PDF
+            </h2>
+            <p className="mt-1 max-w-md text-xs text-stone-600 sm:text-sm">
+              Works with JPG, PNG, WebP, iPhone HEIC, and PDF. Nothing is sent to a server.
+            </p>
 
-            <button
-              type="button"
-              disabled={ingesting}
-              onClick={() => void handleLoadSample()}
-              className="inline-flex items-center gap-2 rounded-xl border border-slate-300 bg-white px-4 py-2.5 text-sm font-medium text-slate-800 transition-colors hover:bg-slate-50"
-            >
-              <Sparkles className="h-4 w-4 text-blue-700" aria-hidden="true" />
-              Try with Sample Mock ID
-            </button>
+            <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                disabled={ingesting}
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl bg-zinc-900 px-5 py-2.5 text-sm font-semibold text-white transition-colors hover:bg-zinc-800 disabled:opacity-60"
+              >
+                {ingesting ? ingestMessage ?? 'Opening…' : 'Choose files'}
+              </button>
+
+              <button
+                type="button"
+                disabled={ingesting}
+                onClick={() => void handleLoadSample()}
+                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#d6d0c4] bg-white px-4 py-2.5 text-sm font-medium text-zinc-800 transition-colors hover:bg-[#f6f4ef]"
+              >
+                <Sparkles className="h-4 w-4 text-blue-700" aria-hidden="true" />
+                Load sample ID
+              </button>
+            </div>
           </div>
-        </div>
+        </section>
       ) : (
+        /* Canvas-First Studio Bar + Workspace Split */
         <div
           onDragOver={(e) => {
             e.preventDefault();
@@ -368,57 +394,160 @@ export function Workspace() {
             setDragOver(false);
             if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
           }}
-          className="space-y-4"
+          className="rd-enter space-y-3"
         >
-          <PageStrip
-            pages={pages}
-            activeId={activePage?.id ?? null}
-            onSelect={(id) => {
-              setActivePageId(id);
-              setSelectedRedactionId(null);
-            }}
-            onMove={handleMovePage}
-            onDelete={handleDeletePage}
-            onToggleWatermark={(id) =>
-              setPages((prev) =>
-                prev.map((p) => (p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p))
-              )
-            }
-            onAddMore={() => fileInputRef.current?.click()}
-          />
+          {/* Top Unified Command Bar */}
+          <div className="flex flex-wrap items-center justify-between gap-2.5 rounded-xl border border-[#e5e0d5] bg-white px-3 py-2">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-[#d6d0c4] bg-[#f6f4ef] px-2.5 py-1.5 text-xs font-semibold text-zinc-800 transition-colors hover:bg-[#edeae2]"
+              >
+                <Plus className="h-3.5 w-3.5" aria-hidden="true" />
+                Add files
+              </button>
+              <span className="font-mono-num hidden items-center gap-1.5 text-[11px] text-emerald-800 sm:inline-flex">
+                <ShieldCheck className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                0 B uploaded
+                {lastRenderMs !== null ? ` · ${lastRenderMs} ms` : ''}
+              </span>
+            </div>
 
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_360px]">
-            {activePage && (
-              <StageCanvas
-                page={activePage}
-                layers={layers}
-                toolMode={toolMode}
-                activeRedactionMode={activeRedactionMode}
-                selectedRedactionId={selectedRedactionId}
-                onSelectRedaction={setSelectedRedactionId}
-                onAddRedaction={(box) =>
-                  updateActivePage((p) => ({ ...p, redactions: [...p.redactions, box] }))
-                }
-                onUpdateRedaction={(id, patch) =>
-                  updateActivePage((p) => ({
-                    ...p,
-                    redactions: p.redactions.map((b) => (b.id === id ? { ...b, ...patch } : b)),
-                  }))
-                }
-                onDeleteRedaction={(id) => {
-                  updateActivePage((p) => ({
-                    ...p,
-                    redactions: p.redactions.filter((b) => b.id !== id),
-                  }));
-                  if (selectedRedactionId === id) setSelectedRedactionId(null);
+            {/* Direct Tool Mode Pills */}
+            <div className="flex items-center gap-1 rounded-lg bg-[#f6f4ef] p-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('watermark');
+                  setToolMode('preview');
                 }}
-                onApplyCrop={(crop: NormalizedRect | null) =>
-                  updateActivePage((p) => ({ ...p, prep: { ...p.prep, crop } }))
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  activeTab === 'watermark' && toolMode === 'preview'
+                    ? 'bg-white text-zinc-950 shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-950'
+                }`}
+              >
+                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
+                Watermark
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('redact');
+                  setToolMode('redact');
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  toolMode === 'redact'
+                    ? 'bg-white text-zinc-950 shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-950'
+                }`}
+              >
+                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                Hide numbers
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('redact');
+                  setToolMode('crop');
+                }}
+                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md px-2.5 py-1 text-xs font-semibold transition-colors ${
+                  toolMode === 'crop'
+                    ? 'bg-white text-zinc-950 shadow-2xs'
+                    : 'text-stone-600 hover:text-zinc-950'
+                }`}
+              >
+                <Crop className="h-3.5 w-3.5" aria-hidden="true" />
+                Crop
+              </button>
+            </div>
+
+            {/* Always-Visible Save Split Action */}
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={() => {
+                  setActiveTab('export');
+                  setToolMode('preview');
+                }}
+                className={`font-mono-num cursor-pointer rounded-lg border px-2.5 py-1.5 text-xs font-medium transition-colors ${
+                  activeTab === 'export'
+                    ? 'border-blue-700 bg-blue-50 text-blue-900'
+                    : 'border-[#d6d0c4] bg-white text-stone-700 hover:bg-[#f6f4ef]'
+                }`}
+              >
+                {exportFormat.toUpperCase()} · {activeSizeLabel}
+              </button>
+              <button
+                type="button"
+                disabled={exporting}
+                onClick={() => void handleExport()}
+                className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg bg-blue-700 px-3 py-1.5 text-xs font-semibold text-white transition-colors hover:bg-blue-800 disabled:opacity-60"
+              >
+                <Download className="h-3.5 w-3.5" aria-hidden="true" />
+                {exporting ? 'Saving…' : `Download ${exportFormat.toUpperCase()}`}
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[minmax(0,1fr)_336px]">
+            <div className="flex min-w-0 flex-col gap-3">
+              <PageStrip
+                pages={pages}
+                activeId={activePage?.id ?? null}
+                onSelect={(id) => {
+                  setActivePageId(id);
+                  setSelectedRedactionId(null);
+                }}
+                onMove={handleMovePage}
+                onDelete={handleDeletePage}
+                onToggleWatermark={(id) =>
+                  setPages((prev) =>
+                    prev.map((p) => (p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p))
+                  )
                 }
-                onExitCrop={() => setToolMode(activeTab === 'redact' ? 'redact' : 'preview')}
-                onRenderTiming={setLastRenderMs}
+                onAddMore={() => fileInputRef.current?.click()}
               />
-            )}
+
+              {activePage && (
+                <StageCanvas
+                  page={activePage}
+                  layers={layers}
+                  toolMode={toolMode}
+                  activeRedactionMode={activeRedactionMode}
+                  selectedRedactionId={selectedRedactionId}
+                  onSelectRedaction={setSelectedRedactionId}
+                  onAddRedaction={(box) =>
+                    updateActivePage((p) => ({ ...p, redactions: [...p.redactions, box] }))
+                  }
+                  onUpdateRedaction={(id, patch) =>
+                    updateActivePage((p) => ({
+                      ...p,
+                      redactions: p.redactions.map((b) => (b.id === id ? { ...b, ...patch } : b)),
+                    }))
+                  }
+                  onDeleteRedaction={(id) => {
+                    updateActivePage((p) => ({
+                      ...p,
+                      redactions: p.redactions.filter((b) => b.id !== id),
+                    }));
+                    if (selectedRedactionId === id) setSelectedRedactionId(null);
+                  }}
+                  onApplyCrop={(crop: NormalizedRect | null) =>
+                    updateActivePage((p) => ({ ...p, prep: { ...p.prep, crop } }))
+                  }
+                  onExitCrop={() => setToolMode(activeTab === 'redact' ? 'redact' : 'preview')}
+                  onRotatePage={(delta) =>
+                    updateActivePage((p) => ({
+                      ...p,
+                      prep: { ...p.prep, rotation: rotateStep(p.prep.rotation, delta) },
+                    }))
+                  }
+                  onRenderTiming={setLastRenderMs}
+                />
+              )}
+            </div>
 
             <InspectorPanel
               activeTab={activeTab}
