@@ -1,5 +1,15 @@
 import { useEffect, useRef, useState } from 'react';
-import { Check, RotateCcw, RotateCw, Trash2, ZoomIn, ZoomOut } from 'lucide-react';
+import {
+  Check,
+  Crop,
+  Move,
+  RotateCcw,
+  RotateCw,
+  SquarePen,
+  Trash2,
+  ZoomIn,
+  ZoomOut,
+} from 'lucide-react';
 import type {
   CanvasLike,
   DocumentPage,
@@ -10,7 +20,7 @@ import type {
 } from '../lib/types';
 import { browserCanvasFactory, purgeCanvas } from '../lib/canvasLifecycle';
 import { renderPageToCanvas } from '../lib/compositor';
-import { clamp01, normalizeRect } from '../lib/geometry';
+import { clamp01, getOrientedDimensions, normalizeRect } from '../lib/geometry';
 import { decodePageSourceToCanvas } from '../lib/ingest';
 
 export type StageToolMode = 'preview' | 'redact' | 'crop';
@@ -22,7 +32,9 @@ interface StageCanvasProps {
   pageIndex: number;
   totalPages: number;
   layers: WatermarkLayer[];
+  activeLayer: WatermarkLayer | null;
   toolMode: StageToolMode;
+  onToolModeChange: (mode: StageToolMode) => void;
   activeRedactionMode: RedactionMode;
   activeRedactionColor: string;
   selectedRedactionId: string | null;
@@ -30,6 +42,7 @@ interface StageCanvasProps {
   onAddRedaction: (box: RedactionBox) => void;
   onUpdateRedaction: (id: string, patch: Partial<RedactionBox>) => void;
   onDeleteRedaction: (id: string) => void;
+  onMoveWatermarkLayer: (layerId: string, posX: number, posY: number) => void;
   onApplyCrop: (crop: NormalizedRect | null) => void;
   onExitCrop: () => void;
   onRotatePage: (delta: 90 | -90) => void;
@@ -132,11 +145,26 @@ function resizeRectWithHandle(
 }
 
 function getCursorForHandle(handle: DragHandle | null, toolMode: StageToolMode, isDragging: boolean): string {
-  if (toolMode === 'preview') return 'default';
+  if (toolMode === 'preview') return isDragging ? 'grabbing' : 'grab';
   if (!handle) return 'crosshair';
   if (handle === 'move') return isDragging ? 'grabbing' : 'grab';
   const match = HANDLE_POINTS.find((h) => h.handle === handle);
   return match?.cursor ?? 'crosshair';
+}
+
+function getDefaultWatermarkPos(layer: WatermarkLayer): { x: number; y: number } {
+  if (layer.posX !== undefined && layer.posY !== undefined) {
+    return { x: layer.posX, y: layer.posY };
+  }
+  if (layer.style === 'diagonal' || layer.style === 'tiled' || layer.palangSpan === 'full') {
+    return { x: 0.5, y: 0.5 };
+  }
+  const anchor = layer.cornerAnchor ?? (layer.style === 'stamp' ? 'br' : 'tl');
+  if (anchor === 'tr') return { x: 0.68, y: 0.3 };
+  if (anchor === 'bl') return { x: 0.32, y: 0.7 };
+  if (anchor === 'br') return { x: 0.68, y: 0.7 };
+  if (anchor === 'center') return { x: 0.5, y: 0.5 };
+  return { x: 0.32, y: 0.3 };
 }
 
 export function StageCanvas({
@@ -144,7 +172,9 @@ export function StageCanvas({
   pageIndex,
   totalPages,
   layers,
+  activeLayer,
   toolMode,
+  onToolModeChange,
   activeRedactionMode,
   activeRedactionColor,
   selectedRedactionId,
@@ -152,6 +182,7 @@ export function StageCanvas({
   onAddRedaction,
   onUpdateRedaction,
   onDeleteRedaction,
+  onMoveWatermarkLayer,
   onApplyCrop,
   onExitCrop,
   onRotatePage,
@@ -163,16 +194,18 @@ export function StageCanvas({
   const [zoom, setZoom] = useState<number>(1);
   const [decoding, setDecoding] = useState<boolean>(false);
   const [decodeError, setDecodeError] = useState<string | null>(null);
-  const [hoverCursor, setHoverCursor] = useState<string>('default');
+  const [hoverCursor, setHoverCursor] = useState<string>('grab');
 
   const [draftBox, setDraftBox] = useState<NormalizedRect | null>(null);
   const dragStateRef = useRef<{
-    kind: 'draw' | 'handle' | 'crop-handle' | 'crop-draw';
+    kind: 'draw' | 'handle' | 'crop-handle' | 'crop-draw' | 'wm-move';
     handle?: DragHandle;
     startX: number;
     startY: number;
     boxId?: string;
     initialRect: NormalizedRect;
+    layerId?: string;
+    initialPos?: { x: number; y: number };
   } | null>(null);
 
   const [cropRect, setCropRect] = useState<NormalizedRect>(
@@ -184,8 +217,8 @@ export function StageCanvas({
   }, [page.id, page.prep.crop]);
 
   useEffect(() => {
-    setHoverCursor(toolMode === 'preview' ? 'default' : 'crosshair');
-  }, [toolMode]);
+    setHoverCursor(toolMode === 'preview' ? (activeLayer?.style === 'tiled' ? 'default' : 'grab') : 'crosshair');
+  }, [toolMode, activeLayer?.style]);
 
   useEffect(() => {
     let cancelled = false;
@@ -280,9 +313,25 @@ export function StageCanvas({
   }
 
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
-    if (toolMode === 'preview') return;
-    e.currentTarget.setPointerCapture(e.pointerId);
     const { nx, ny, w, h } = getPointerMetrics(e.clientX, e.clientY);
+
+    if (toolMode === 'preview') {
+      if (!activeLayer || activeLayer.style === 'tiled') return;
+      e.currentTarget.setPointerCapture(e.pointerId);
+      const startPos = getDefaultWatermarkPos(activeLayer);
+      dragStateRef.current = {
+        kind: 'wm-move',
+        startX: nx,
+        startY: ny,
+        initialRect: { x: 0, y: 0, width: 0, height: 0 },
+        layerId: activeLayer.id,
+        initialPos: startPos,
+      };
+      setHoverCursor('grabbing');
+      return;
+    }
+
+    e.currentTarget.setPointerCapture(e.pointerId);
 
     if (toolMode === 'crop') {
       const hit = hitTestBoxHandle(cropRect, nx, ny, w, h);
@@ -373,6 +422,10 @@ export function StageCanvas({
     const drag = dragStateRef.current;
 
     if (!drag) {
+      if (toolMode === 'preview') {
+        setHoverCursor(activeLayer && activeLayer.style !== 'tiled' ? 'grab' : 'default');
+        return;
+      }
       if (toolMode === 'crop') {
         const hit = hitTestBoxHandle(cropRect, nx, ny, w, h);
         setHoverCursor(getCursorForHandle(hit, 'crop', false));
@@ -403,7 +456,13 @@ export function StageCanvas({
     const dx = nx - drag.startX;
     const dy = ny - drag.startY;
 
-    if (drag.kind === 'draw') {
+    if (drag.kind === 'wm-move' && drag.layerId && drag.initialPos) {
+      onMoveWatermarkLayer(
+        drag.layerId,
+        clamp01(drag.initialPos.x + dx),
+        clamp01(drag.initialPos.y + dy)
+      );
+    } else if (drag.kind === 'draw') {
       setDraftBox(
         normalizeRect({
           x: drag.startX,
@@ -438,7 +497,13 @@ export function StageCanvas({
     if (e.currentTarget.hasPointerCapture(e.pointerId)) {
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
-    setHoverCursor(toolMode === 'preview' ? 'default' : 'crosshair');
+    setHoverCursor(
+      toolMode === 'preview'
+        ? activeLayer && activeLayer.style !== 'tiled'
+          ? 'grab'
+          : 'default'
+        : 'crosshair'
+    );
 
     if (drag.kind === 'draw' && draftBox) {
       if (draftBox.width >= MIN_BOX_SIZE && draftBox.height >= MIN_BOX_SIZE) {
@@ -456,6 +521,17 @@ export function StageCanvas({
   }
 
   function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
+    if (toolMode === 'crop') {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        onApplyCrop(cropRect);
+        onExitCrop();
+      } else if (e.key === 'Escape') {
+        e.preventDefault();
+        onExitCrop();
+      }
+      return;
+    }
     if (!selectedRedactionId || toolMode !== 'redact') return;
     const box = page.redactions.find((b) => b.id === selectedRedactionId);
     if (!box) return;
@@ -482,6 +558,11 @@ export function StageCanvas({
   }
 
   const safeTitle = page.sourceName.trim() || 'Untitled page';
+  const orientedDims = getOrientedDimensions(page.width, page.height, page.prep);
+  const previewCropDims =
+    toolMode === 'crop'
+      ? getOrientedDimensions(page.width, page.height, { ...page.prep, crop: cropRect })
+      : orientedDims;
   const selectedBox =
     toolMode === 'redact' && selectedRedactionId
       ? page.redactions.find((b) => b.id === selectedRedactionId) ?? null
@@ -489,7 +570,7 @@ export function StageCanvas({
 
   return (
     <div className="pop-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-3">
-      {/* Stage Top Strip */}
+      {/* Canvas Integrated Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2edfc] pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
           <span
@@ -500,11 +581,64 @@ export function StageCanvas({
             {safeTitle}
           </span>
           <span className="tabular-nums shrink-0 rounded-md bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
-            {page.width}×{page.height}
+            {previewCropDims.width}×{previewCropDims.height}
           </span>
+          {page.prep.crop && toolMode !== 'crop' && (
+            <button
+              type="button"
+              onClick={() => onApplyCrop(null)}
+              title="Reset crop to full page"
+              className="shrink-0 cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-1.5 py-0.5 text-[10px] font-bold text-[#1d76e8] hover:bg-[#eef5ff]"
+            >
+              Cropped · Reset
+            </button>
+          )}
         </div>
 
-        <div className="flex shrink-0 flex-wrap items-center gap-1.5">
+        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
+          {/* Direct Canvas Interaction Mode Buttons inside Canvas */}
+          <div className="flex items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5">
+            <button
+              type="button"
+              onClick={() => onToolModeChange('preview')}
+              title="Drag watermark position on page"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                toolMode === 'preview'
+                  ? 'bg-[#55abff] text-slate-950'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-900'
+              }`}
+            >
+              <Move className="h-3.5 w-3.5" aria-hidden="true" />
+              Move mark
+            </button>
+            <button
+              type="button"
+              onClick={() => onToolModeChange('redact')}
+              title="Draw and resize cover boxes"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                toolMode === 'redact'
+                  ? 'bg-[#55abff] text-slate-950'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-900'
+              }`}
+            >
+              <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
+              Draw box
+            </button>
+            <button
+              type="button"
+              onClick={() => onToolModeChange('crop')}
+              title="Crop page area"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                toolMode === 'crop'
+                  ? 'bg-[#55abff] text-slate-950'
+                  : 'text-slate-600 hover:bg-white hover:text-slate-900'
+              }`}
+            >
+              <Crop className="h-3.5 w-3.5" aria-hidden="true" />
+              Crop
+            </button>
+          </div>
+
           {toolMode === 'crop' && (
             <div className="flex items-center gap-1">
               <button
@@ -516,7 +650,7 @@ export function StageCanvas({
                 className="pop-pill-btn inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Apply
+                Apply crop
               </button>
               <button
                 type="button"
@@ -527,6 +661,13 @@ export function StageCanvas({
                 className="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff]"
               >
                 Reset
+              </button>
+              <button
+                type="button"
+                onClick={() => onExitCrop()}
+                className="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800"
+              >
+                Cancel
               </button>
             </div>
           )}
@@ -584,17 +725,17 @@ export function StageCanvas({
           {decodeError}
         </div>
       ) : (
-        <div className="relative flex max-h-[68vh] min-h-[340px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-5 sm:p-8">
+        <div className="sky-scrollbar relative flex max-h-[68vh] min-h-[340px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-5 sm:p-8">
           <div
             ref={overlayRef}
-            role={toolMode === 'redact' ? 'application' : undefined}
-            tabIndex={toolMode === 'redact' ? 0 : undefined}
+            role={toolMode === 'redact' || toolMode === 'crop' ? 'application' : undefined}
+            tabIndex={toolMode === 'redact' || toolMode === 'crop' ? 0 : undefined}
             aria-label={
               toolMode === 'redact'
                 ? 'Interactive cover box surface'
                 : toolMode === 'crop'
                   ? 'Interactive crop surface'
-                  : 'Document preview'
+                  : 'Document canvas — drag to move watermark'
             }
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -606,12 +747,13 @@ export function StageCanvas({
             style={{
               transform: `scale(${zoom})`,
               transformOrigin: 'center center',
-              touchAction: toolMode === 'preview' ? 'auto' : 'none',
+              touchAction:
+                toolMode !== 'preview' || (activeLayer && activeLayer.style !== 'tiled')
+                  ? 'none'
+                  : 'auto',
               cursor: hoverCursor,
             }}
-            className={`relative inline-block shadow-[0_18px_44px_rgba(15,23,42,0.16)] ${
-              toolMode !== 'preview' ? 'select-none' : ''
-            }`}
+            className="relative inline-block select-none shadow-[0_18px_44px_rgba(15,23,42,0.16)]"
           >
             <canvas
               ref={displayCanvasRef}
@@ -676,8 +818,10 @@ export function StageCanvas({
                 {QUICK_COVER_COLORS.map((c) => {
                   const selected =
                     selectedBox.mode !== 'pixelate' &&
-                    (selectedBox.color ?? (selectedBox.mode === 'solid-white' ? '#ffffff' : '#000000')).toLowerCase() ===
-                      c.color;
+                    (
+                      selectedBox.color ??
+                      (selectedBox.mode === 'solid-white' ? '#ffffff' : '#000000')
+                    ).toLowerCase() === c.color;
                   return (
                     <button
                       key={c.color}
@@ -698,9 +842,7 @@ export function StageCanvas({
                 })}
                 <button
                   type="button"
-                  onClick={() =>
-                    onUpdateRedaction(selectedBox.id, { mode: 'pixelate' })
-                  }
+                  onClick={() => onUpdateRedaction(selectedBox.id, { mode: 'pixelate' })}
                   className={`ml-0.5 cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
                     selectedBox.mode === 'pixelate'
                       ? 'bg-[#55abff] text-slate-950'
@@ -734,26 +876,72 @@ export function StageCanvas({
 
             {/* Snipping-Tool 8-Handle Crop Box */}
             {toolMode === 'crop' && (
-              <div
-                style={{
-                  left: `${cropRect.x * 100}%`,
-                  top: `${cropRect.y * 100}%`,
-                  width: `${cropRect.width * 100}%`,
-                  height: `${cropRect.height * 100}%`,
-                }}
-                className="pointer-events-none absolute border-2 border-white bg-[#3898ff]/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.48)]"
-              >
-                {HANDLE_POINTS.map((hp) => (
-                  <span
-                    key={hp.handle}
-                    style={{
-                      left: `${hp.xFrac * 100}%`,
-                      top: `${hp.yFrac * 100}%`,
+              <>
+                <div
+                  style={{
+                    left: `${cropRect.x * 100}%`,
+                    top: `${cropRect.y * 100}%`,
+                    width: `${cropRect.width * 100}%`,
+                    height: `${cropRect.height * 100}%`,
+                  }}
+                  className="pointer-events-none absolute border-2 border-white bg-[#3898ff]/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.48)]"
+                >
+                  {HANDLE_POINTS.map((hp) => (
+                    <span
+                      key={hp.handle}
+                      style={{
+                        left: `${hp.xFrac * 100}%`,
+                        top: `${hp.yFrac * 100}%`,
+                      }}
+                      className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-sm"
+                    />
+                  ))}
+                </div>
+
+                {/* Floating Crop Action Pill directly attached to crop box */}
+                <div
+                  onPointerDown={(e) => e.stopPropagation()}
+                  style={{
+                    left: `${Math.min(70, Math.max(4, (cropRect.x + cropRect.width / 2) * 100))}%`,
+                    top:
+                      cropRect.y + cropRect.height < 0.86
+                        ? `${(cropRect.y + cropRect.height) * 100}%`
+                        : `${cropRect.y * 100}%`,
+                  }}
+                  className={`absolute z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-900 bg-slate-900 px-2.5 py-1 text-xs font-bold text-white shadow-lg ${
+                    cropRect.y + cropRect.height < 0.86 ? 'translate-y-2' : '-translate-y-[calc(100%+8px)]'
+                  }`}
+                >
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyCrop(cropRect);
+                      onExitCrop();
                     }}
-                    className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-sm"
-                  />
-                ))}
-              </div>
+                    className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#55abff] px-2.5 py-0.5 text-slate-950 hover:bg-[#7cc0ff]"
+                  >
+                    <Check className="h-3 w-3" aria-hidden="true" />
+                    Apply
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onApplyCrop(null);
+                      onExitCrop();
+                    }}
+                    className="cursor-pointer rounded-full px-2 py-0.5 text-slate-200 hover:bg-white/15"
+                  >
+                    Reset
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onExitCrop()}
+                    className="cursor-pointer rounded-full px-2 py-0.5 text-slate-400 hover:bg-white/15 hover:text-white"
+                  >
+                    Cancel
+                  </button>
+                </div>
+              </>
             )}
           </div>
         </div>

@@ -106,6 +106,32 @@
   }
 }
 
+.sky-scrollbar {
+  scrollbar-width: thin;
+  scrollbar-color: #7cc0ff #eaf3ff;
+}
+
+.sky-scrollbar::-webkit-scrollbar {
+  height: 7px;
+  width: 7px;
+}
+
+.sky-scrollbar::-webkit-scrollbar-track {
+  border-radius: 9999px;
+  background: #eaf3ff;
+}
+
+.sky-scrollbar::-webkit-scrollbar-thumb {
+  border-radius: 9999px;
+  background: #7cc0ff;
+  border: 1.5px solid #eaf3ff;
+}
+
+.sky-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: #3898ff;
+}
+
+
 .rd-enter {
   animation: rdFadeUp 220ms var(--ease-out-expo) both;
 }

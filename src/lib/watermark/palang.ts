@@ -13,7 +13,7 @@ export const palangRenderer: WatermarkLayerRenderer = {
     const spanLen = Math.hypot(bounds.width, bounds.height) * 1.3;
 
     const anchor = layer.cornerAnchor ?? 'tl';
-    const anchorCoords =
+    const defaultCoords =
       layer.palangSpan === 'full' || anchor === 'center'
         ? { x: bounds.width * 0.5, y: bounds.height * 0.5 }
         : anchor === 'tr'
@@ -23,6 +23,11 @@ export const palangRenderer: WatermarkLayerRenderer = {
             : anchor === 'br'
               ? { x: bounds.width * 0.68, y: bounds.height * 0.7 }
               : { x: bounds.width * 0.32, y: bounds.height * 0.3 };
+
+    const anchorCoords = {
+      x: layer.posX !== undefined ? bounds.width * layer.posX : defaultCoords.x,
+      y: layer.posY !== undefined ? bounds.height * layer.posY : defaultCoords.y,
+    };
 
     const maxTextWidth =
       layer.palangSpan === 'corner'

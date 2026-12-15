@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   ArrowRight,
@@ -53,8 +53,18 @@ export function PageStrip({
   const [windowStart, setWindowStart] = useState<number>(0);
   const [jumpInput, setJumpInput] = useState<string>('');
   const [dropActive, setDropActive] = useState<boolean>(false);
+  const [canScrollLeft, setCanScrollLeft] = useState<boolean>(false);
+  const [canScrollRight, setCanScrollRight] = useState<boolean>(false);
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
 
   const activeIndex = pages.findIndex((p) => p.id === activeId);
+
+  const syncScrollState = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 4);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 4);
+  }, []);
 
   useEffect(() => {
     if (activeIndex >= 0) {
@@ -64,6 +74,21 @@ export function PageStrip({
       setWindowStart(Math.max(0, Math.floor(Math.max(0, pages.length - 1) / WINDOW_SIZE) * WINDOW_SIZE));
     }
   }, [activeIndex, pages.length]);
+
+  useEffect(() => {
+    syncScrollState();
+    const el = scrollContainerRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => syncScrollState());
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, [syncScrollState, pages.length, windowStart]);
+
+  function scrollByStrip(delta: number) {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    el.scrollBy({ left: delta, behavior: 'smooth' });
+  }
 
   if (pages.length === 0) return null;
 
@@ -136,8 +161,25 @@ export function PageStrip({
         )}
       </div>
 
-      <div className="flex gap-2.5 overflow-x-auto pb-1">
-        {visiblePages.map((page, offsetIdx) => {
+      <div className="flex items-stretch gap-2">
+        <div className="flex min-w-0 flex-1 items-center gap-1.5">
+          <button
+            type="button"
+            onClick={() => scrollByStrip(-260)}
+            disabled={!canScrollLeft}
+            aria-label="Scroll pages left"
+            title="Scroll left"
+            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-1.5 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+
+          <div
+            ref={scrollContainerRef}
+            onScroll={syncScrollState}
+            className="sky-scrollbar flex min-w-0 flex-1 gap-2.5 overflow-x-auto pb-1.5"
+          >
+            {visiblePages.map((page, offsetIdx) => {
           const index = windowStart + offsetIdx;
           const isActive = page.id === activeId;
           const activeLayerCount = layers.filter((l) =>
@@ -147,25 +189,30 @@ export function PageStrip({
           return (
             <div
               key={page.id}
-              className={`flex w-32 shrink-0 flex-col rounded-xl border p-1.5 transition-all ${
+              role="button"
+              tabIndex={0}
+              aria-pressed={isActive}
+              aria-label={`Select page ${index + 1}: ${page.sourceName.trim() || 'Untitled'}`}
+              onClick={() => onSelect(page.id)}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter' || e.key === ' ') {
+                  e.preventDefault();
+                  onSelect(page.id);
+                }
+              }}
+              className={`flex w-32 shrink-0 cursor-pointer flex-col rounded-xl border p-1.5 text-left transition-all ${
                 isActive
                   ? 'border-[#1d76e8] bg-[#f2f8ff] ring-2 ring-[#55abff]/50'
                   : 'border-[#dcebfa] bg-white hover:border-[#93c5fd]'
               }`}
             >
-              <button
-                type="button"
-                onClick={() => onSelect(page.id)}
-                className="relative mb-1.5 block h-16 w-full cursor-pointer overflow-hidden rounded-lg bg-[#eef5ff] text-left"
-                aria-label={`Select page ${index + 1}: ${page.sourceName.trim() || 'Untitled'}`}
-                aria-pressed={isActive}
-              >
+              <div className="relative mb-1.5 block h-16 w-full overflow-hidden rounded-lg bg-[#eef5ff]">
                 <img
                   src={page.thumbnailUrl}
                   alt={page.sourceName.trim() || `Page ${index + 1}`}
                   width={128}
                   height={64}
-                  className="h-full w-full object-contain"
+                  className="pointer-events-none h-full w-full object-contain"
                 />
                 <span className="tabular-nums absolute top-1 left-1 rounded-md bg-slate-900/90 px-1.5 py-0.5 text-[10px] font-bold text-white">
                   {index + 1}
@@ -183,7 +230,7 @@ export function PageStrip({
                     {formatBoxCount(page.redactions.length)}
                   </span>
                 )}
-              </button>
+              </div>
 
               <p
                 dir="auto"
@@ -193,7 +240,10 @@ export function PageStrip({
                 {smartMiddleTruncate(page.sourceName)}
               </p>
 
-              <div className="flex items-center justify-between gap-1 text-slate-500">
+              <div
+                onClick={(e) => e.stopPropagation()}
+                className="flex items-center justify-between gap-1 text-slate-500"
+              >
                 <div className="flex items-center gap-0.5">
                   <button
                     type="button"
@@ -248,10 +298,23 @@ export function PageStrip({
                 </div>
               </div>
             </div>
-          );
-        })}
+            );
+          })}
+          </div>
 
-        {/* Inline Drop / Add Box directly beside thumbnails */}
+          <button
+            type="button"
+            onClick={() => scrollByStrip(260)}
+            disabled={!canScrollRight}
+            aria-label="Scroll pages right"
+            title="Scroll right"
+            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-1.5 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
+        </div>
+
+        {/* Pinned Add / Drop Box (always visible regardless of page count) */}
         <button
           type="button"
           onClick={onAddMore}
@@ -267,14 +330,14 @@ export function PageStrip({
             setDropActive(false);
             if (e.dataTransfer.files?.length) onDropFiles(e.dataTransfer.files);
           }}
-          className={`flex w-28 shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed p-2 text-center transition-colors ${
+          className={`flex w-24 shrink-0 cursor-pointer flex-col items-center justify-center gap-1.5 rounded-xl border-2 border-dashed p-2 text-center transition-colors sm:w-28 ${
             dropActive
               ? 'border-[#1d76e8] bg-[#dcebfa] text-[#1d76e8]'
               : 'border-[#bdd8fc] bg-[#f7faff] text-slate-600 hover:border-[#55abff] hover:text-[#1d76e8]'
           }`}
         >
           <FilePlus2 className="h-5 w-5" aria-hidden="true" />
-          <span className="text-[11px] font-bold leading-tight">Drop or add files</span>
+          <span className="text-[11px] font-bold leading-tight">Add files</span>
         </button>
       </div>
     </section>

@@ -6,7 +6,6 @@ import {
   EyeOff,
   FileUp,
   Layers,
-  Sparkles,
 } from 'lucide-react';
 import type {
   DocumentPage,
@@ -28,7 +27,6 @@ import {
   formatDefaultDate,
   WATERMARK_TYPES,
 } from '../lib/presets';
-import { createSampleMockIdPage } from '../lib/sample';
 import { InspectorPanel, type InspectorTab } from './InspectorPanel';
 import { PageStrip } from './PageStrip';
 import { StageCanvas, type StageToolMode } from './StageCanvas';
@@ -65,7 +63,8 @@ export function Workspace() {
   const [activeRedactionColor, setActiveRedactionColor] = useState<string>('#000000');
   const [selectedRedactionId, setSelectedRedactionId] = useState<string | null>(null);
 
-  const [exportFormat, setExportFormat] = useState<ExportFormat>('pdf');
+  const [exportFormat, setExportFormat] = useState<Exclude<ExportFormat, 'zip'>>('pdf');
+  const [bundleZip, setBundleZip] = useState<boolean>(false);
   const [targetBytes, setTargetBytes] = useState<number | null>(1_000_000);
   const [baseFilename, setBaseFilename] = useState<string>('document-readydoc');
   const [filenameTouched, setFilenameTouched] = useState<boolean>(false);
@@ -90,6 +89,7 @@ export function Workspace() {
     activePageId ? pages.findIndex((p) => p.id === activePageId) : 0
   );
   const activePage = pages[activeIndex] ?? null;
+  const activeLayer = layers.find((l) => l.id === activeLayerId) ?? layers[0] ?? null;
 
   const pagesRef = useRef<DocumentPage[]>(pages);
   pagesRef.current = pages;
@@ -157,23 +157,6 @@ export function Workspace() {
     [handleFilesConfirmed, pages.length]
   );
 
-  async function handleLoadSample() {
-    setErrors([]);
-    setIngesting(true);
-    setIngestMessage('Loading sample…');
-    try {
-      const sample = await createSampleMockIdPage();
-      if (pages.length === 0 && !filenameTouched) {
-        setBaseFilename(deriveBaseName(sample.sourceName));
-      }
-      setPages((prev) => [...prev, sample]);
-      setActivePageId(sample.id);
-    } finally {
-      setIngesting(false);
-      setIngestMessage(null);
-    }
-  }
-
   function handleDeletePage(id: string) {
     setPages((prev) => {
       const target = prev.find((p) => p.id === id);
@@ -228,11 +211,16 @@ export function Workspace() {
     setExportProgress('Preparing files in browser…');
     setErrors([]);
     try {
+      const resolvedFormat: ExportFormat =
+        (exportFormat === 'jpg' || exportFormat === 'png') && bundleZip && pages.length > 1
+          ? 'zip'
+          : exportFormat;
+
       const artifact = await exportDocumentPack(
         pages,
         layers,
         {
-          format: exportFormat,
+          format: resolvedFormat,
           imageMime: exportFormat === 'png' ? 'image/png' : 'image/jpeg',
           targetBytes,
           baseFilename,
@@ -269,7 +257,12 @@ export function Workspace() {
       ? 'Original'
       : targetBytes >= 1_000_000
         ? `< ${(targetBytes / 1_000_000).toFixed(targetBytes % 1_000_000 === 0 ? 0 : 1)} MB`
-        : `< ${Math.round(targetBytes / 1024)} KB`;
+        : `< ${Math.round(targetBytes / 1000)} KB`;
+
+  const topFormatText =
+    (exportFormat === 'jpg' || exportFormat === 'png') && bundleZip && pages.length > 1
+      ? 'ZIP'
+      : exportFormat.toUpperCase();
 
   const primaryType = layers[0]?.style ?? 'palang';
 
@@ -410,16 +403,6 @@ export function Workspace() {
               >
                 {ingesting ? ingestMessage ?? 'Loading…' : 'Choose files'}
               </button>
-
-              <button
-                type="button"
-                disabled={ingesting}
-                onClick={() => void handleLoadSample()}
-                className="inline-flex cursor-pointer items-center gap-2 rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-sm font-semibold text-slate-800 transition-colors hover:bg-[#eef5ff]"
-              >
-                <Sparkles className="h-4 w-4 text-[#1d76e8]" aria-hidden="true" />
-                Load sample
-              </button>
             </div>
           </div>
         </section>
@@ -438,7 +421,7 @@ export function Workspace() {
           }}
           className="rd-enter space-y-3"
         >
-          {/* Floating Studio Tool Dock */}
+          {/* Top Dock */}
           <div className="pop-card flex flex-wrap items-center justify-between gap-2.5 rounded-2xl px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
@@ -519,7 +502,7 @@ export function Workspace() {
                     : 'border-[#cfe2fb] bg-white text-slate-700 hover:bg-[#eef5ff]'
                 }`}
               >
-                {exportFormat.toUpperCase()} · {activeSizeLabel}
+                {topFormatText} · {activeSizeLabel}
               </button>
               <button
                 type="button"
@@ -528,11 +511,7 @@ export function Workspace() {
                 className="pop-pill-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
                 <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                {exporting
-                  ? 'Saving…'
-                  : (exportFormat === 'jpg' || exportFormat === 'png') && pages.length > 1
-                    ? `Download ${pages.length}`
-                    : `Download ${exportFormat.toUpperCase()}`}
+                {exporting ? 'Saving…' : `Download ${topFormatText}`}
               </button>
             </div>
           </div>
@@ -564,7 +543,12 @@ export function Workspace() {
                   pageIndex={activeIndex}
                   totalPages={pages.length}
                   layers={layers}
+                  activeLayer={activeLayer}
                   toolMode={toolMode}
+                  onToolModeChange={(m) => {
+                    setToolMode(m);
+                    if (m === 'redact' || m === 'crop') setActiveTab('redact');
+                  }}
                   activeRedactionMode={activeRedactionMode}
                   activeRedactionColor={activeRedactionColor}
                   selectedRedactionId={selectedRedactionId}
@@ -585,6 +569,11 @@ export function Workspace() {
                     }));
                     if (selectedRedactionId === id) setSelectedRedactionId(null);
                   }}
+                  onMoveWatermarkLayer={(layerId, posX, posY) =>
+                    setLayers((prev) =>
+                      prev.map((l) => (l.id === layerId ? { ...l, posX, posY } : l))
+                    )
+                  }
                   onApplyCrop={(crop: NormalizedRect | null) =>
                     updateActivePage((p) => ({ ...p, prep: { ...p.prep, crop } }))
                   }
@@ -637,9 +626,11 @@ export function Workspace() {
               }}
               exportFormat={exportFormat}
               onExportFormatChange={setExportFormat}
+              bundleZip={bundleZip}
+              onBundleZipChange={setBundleZip}
               targetBytes={targetBytes}
               onTargetBytesChange={setTargetBytes}
-              baseFilename={(baseFilename)}
+              baseFilename={baseFilename}
               onBaseFilenameChange={(val) => {
                 setFilenameTouched(true);
                 setBaseFilename(val);

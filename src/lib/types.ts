@@ -40,6 +40,8 @@ export interface WatermarkLayer {
   bandGap: number; // 24 - 160 px gap between parallel rails at 1000px reference
   palangSpan: 'corner' | 'full';
   cornerAnchor?: WatermarkAnchor;
+  posX?: number; // optional normalized 0..1 custom position
+  posY?: number; // optional normalized 0..1 custom position
   fontWeight?: WatermarkWeight;
   showRails?: boolean;
   pageScope?: 'all' | 'selected';

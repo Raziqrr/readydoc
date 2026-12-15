@@ -9,9 +9,19 @@ import {
   Download,
   Eye,
   EyeOff,
+  FileImage,
+  FileText,
+  FolderArchive,
+  HardDrive,
+  Image,
+  Layers,
+  Move,
+  Palette,
   Plus,
   RotateCcw,
   RotateCw,
+  SlidersHorizontal,
+  SquarePen,
   Trash2,
   X,
 } from 'lucide-react';
@@ -50,8 +60,10 @@ interface InspectorPanelProps {
   onRedactionColorChange: (color: string) => void;
   onRotatePage: (delta: 90 | -90) => void;
   onClearPageRedactions: () => void;
-  exportFormat: ExportFormat;
-  onExportFormatChange: (fmt: ExportFormat) => void;
+  exportFormat: Exclude<ExportFormat, 'zip'>;
+  onExportFormatChange: (fmt: Exclude<ExportFormat, 'zip'>) => void;
+  bundleZip: boolean;
+  onBundleZipChange: (bundle: boolean) => void;
   targetBytes: number | null;
   onTargetBytesChange: (bytes: number | null) => void;
   baseFilename: string;
@@ -74,12 +86,12 @@ const STYLE_LABELS: Record<WatermarkStyle, string> = {
   stamp: 'Corner seal',
 };
 
-const ANCHORS: Array<{ id: WatermarkAnchor; label: string }> = [
-  { id: 'tl', label: 'Top L' },
-  { id: 'tr', label: 'Top R' },
-  { id: 'center', label: 'Center' },
-  { id: 'bl', label: 'Bot L' },
-  { id: 'br', label: 'Bot R' },
+const ANCHORS: Array<{ id: WatermarkAnchor; label: string; x: number; y: number }> = [
+  { id: 'tl', label: 'Top L', x: 0.32, y: 0.3 },
+  { id: 'tr', label: 'Top R', x: 0.68, y: 0.3 },
+  { id: 'center', label: 'Center', x: 0.5, y: 0.5 },
+  { id: 'bl', label: 'Bot L', x: 0.32, y: 0.7 },
+  { id: 'br', label: 'Bot R', x: 0.68, y: 0.7 },
 ];
 
 const BOX_COLORS = [
@@ -106,6 +118,21 @@ function formatBoxCount(count: number): string {
   return count === 1 ? '1 box' : `${count} boxes`;
 }
 
+function SectionHeading({
+  icon: Icon,
+  title,
+}: {
+  icon: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
+  title: string;
+}) {
+  return (
+    <div className="flex items-center gap-1.5 pb-1">
+      <Icon className="h-4 w-4 text-[#1d76e8]" aria-hidden={true} />
+      <h3 className="font-display text-sm font-bold tracking-tight text-slate-900">{title}</h3>
+    </div>
+  );
+}
+
 function ModuleCard({
   title,
   badge,
@@ -128,9 +155,9 @@ function ModuleCard({
         className="flex w-full cursor-pointer items-center justify-between gap-2 px-3 py-2 text-left"
       >
         <div className="flex min-w-0 items-center gap-2">
-          <span className="text-xs font-bold text-slate-900">{title}</span>
+          <span className="font-display text-xs font-bold text-slate-900">{title}</span>
           {badge && (
-            <span className="truncate rounded-full bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1d76e8] border border-[#dcebfa]">
+            <span className="truncate rounded-full border border-[#dcebfa] bg-white px-2 py-0.5 text-[10px] font-semibold text-[#1d76e8]">
               {badge}
             </span>
           )}
@@ -141,7 +168,7 @@ function ModuleCard({
           <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
         )}
       </button>
-      {open && <div className="border-t border-[#e2edfc] p-3 space-y-2.5">{children}</div>}
+      {open && <div className="space-y-2.5 border-t border-[#e2edfc] p-3">{children}</div>}
     </div>
   );
 }
@@ -169,6 +196,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onClearPageRedactions,
     exportFormat,
     onExportFormatChange,
+    bundleZip,
+    onBundleZipChange,
     targetBytes,
     onTargetBytesChange,
     baseFilename,
@@ -205,12 +234,26 @@ export function InspectorPanel(props: InspectorPanelProps) {
   const currentLimitKb = targetBytes !== null ? Math.round(targetBytes / 1000) : 1000;
   const hasRecipient = showRecipientField || Boolean(activeLayer?.recipient.trim());
 
+  const defaultAnchor = activeLayer
+    ? ANCHORS.find((a) => a.id === (activeLayer.cornerAnchor ?? (activeLayer.style === 'stamp' ? 'br' : 'tl')))
+    : undefined;
+  const activePosX = activeLayer?.posX ?? (activeLayer?.palangSpan === 'full' || activeLayer?.style === 'diagonal' ? 0.5 : defaultAnchor?.x ?? 0.32);
+  const activePosY = activeLayer?.posY ?? (activeLayer?.palangSpan === 'full' || activeLayer?.style === 'diagonal' ? 0.5 : defaultAnchor?.y ?? 0.3);
+
+  const exportButtonLabel = exporting
+    ? 'Creating…'
+    : (exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1
+      ? bundleZip
+        ? 'Download ZIP'
+        : `Download ${pageCount} ${exportFormat.toUpperCase()}s`
+      : `Download ${exportFormat.toUpperCase()}`;
+
   return (
     <aside
       aria-label="Properties"
       className="pop-card flex min-w-0 flex-col overflow-hidden rounded-2xl"
     >
-      {/* Tabs */}
+      {/* Tabs with Icons */}
       <div
         role="tablist"
         aria-label="Tools"
@@ -218,11 +261,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
       >
         {(
           [
-            { id: 'watermark', label: 'Watermark' },
-            { id: 'redact', label: 'Hide & Crop' },
-            { id: 'export', label: 'Export' },
+            { id: 'watermark', label: 'Watermark', icon: Layers },
+            { id: 'redact', label: 'Hide & Crop', icon: SquarePen },
+            { id: 'export', label: 'Export', icon: Download },
           ] as const
         ).map((tab) => {
+          const Icon = tab.icon;
           const selected = activeTab === tab.id;
           return (
             <button
@@ -238,27 +282,25 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   onToolModeChange('preview');
                 }
               }}
-              className={`cursor-pointer rounded-xl px-2 py-2 text-xs font-bold transition-all ${
+              className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition-all ${
                 selected
                   ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
                   : 'text-slate-600 hover:bg-white hover:text-slate-950'
               }`}
             >
-              {tab.label}
+              <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span className="truncate">{tab.label}</span>
             </button>
           );
         })}
       </div>
 
-      <div className="max-h-[62vh] flex-1 space-y-3 overflow-y-auto overscroll-contain p-3.5">
+      <div className="sky-scrollbar max-h-[62vh] flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4">
         {activeTab === 'watermark' && (
           <>
-            {/* Add Type Tiles */}
             <div>
-              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Add layer
-              </span>
-              <div className="grid grid-cols-2 gap-1.5">
+              <SectionHeading icon={Layers} title="Add Watermark Layer" />
+              <div className="mt-1 grid grid-cols-2 gap-1.5">
                 {WATERMARK_TYPES.map((wt) => (
                   <button
                     key={wt.style}
@@ -273,7 +315,6 @@ export function InspectorPanel(props: InspectorPanelProps) {
               </div>
             </div>
 
-            {/* Layer Stack */}
             <div className="space-y-1.5">
               {layers.map((layer) => {
                 const isSelected = activeLayer?.id === layer.id;
@@ -348,7 +389,6 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
             {activeLayer && (
               <div className="space-y-2.5 pt-1">
-                {/* Module 1: Page Scope */}
                 <ModuleCard
                   title="Pages"
                   badge={
@@ -437,28 +477,24 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   )}
                 </ModuleCard>
 
-                {/* Module 2: Modular Content Blocks (Text + optional Recipient & Date chips) */}
                 <ModuleCard
                   title="Text & Tags"
                   badge={activeLayer.text || 'Empty'}
                   open={openModules.content}
                   onToggle={() => toggleModule('content')}
                 >
-                  <div>
-                    <input
-                      id="wm-text"
-                      dir="auto"
-                      type="text"
-                      aria-label="Watermark text"
-                      autoComplete="off"
-                      value={activeLayer.text}
-                      onChange={(e) => onUpdateLayer(activeLayer.id, { text: e.target.value })}
-                      placeholder="Enter text…"
-                      className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900"
-                    />
-                  </div>
+                  <input
+                    id="wm-text"
+                    dir="auto"
+                    type="text"
+                    aria-label="Watermark text"
+                    autoComplete="off"
+                    value={activeLayer.text}
+                    onChange={(e) => onUpdateLayer(activeLayer.id, { text: e.target.value })}
+                    placeholder="Enter text…"
+                    className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900"
+                  />
 
-                  {/* Modular Add/Remove Field Chips */}
                   <div className="flex flex-wrap gap-1.5">
                     {!hasRecipient && (
                       <button
@@ -532,7 +568,6 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   )}
                 </ModuleCard>
 
-                {/* Module 3: Style & Color */}
                 <ModuleCard
                   title="Style"
                   badge={`${Math.round(activeLayer.opacity * 100)}% · ${activeLayer.angle}°`}
@@ -680,35 +715,98 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   </div>
                 </ModuleCard>
 
-                {/* Module 4: Modular Layout & Lines */}
+                {/* Position & Custom X/Y + Lines */}
                 <ModuleCard
                   title="Position & Lines"
                   badge={STYLE_LABELS[activeLayer.style]}
                   open={openModules.placement}
                   onToggle={() => toggleModule('placement')}
                 >
-                  {((activeLayer.style === 'palang' && activeLayer.palangSpan === 'corner') ||
-                    activeLayer.style === 'stamp') && (
-                    <div className="grid grid-cols-5 gap-1">
-                      {ANCHORS.map((anc) => {
-                        const fallbackAnchor = activeLayer.style === 'stamp' ? 'br' : 'tl';
-                        const isActive = (activeLayer.cornerAnchor ?? fallbackAnchor) === anc.id;
-                        return (
-                          <button
-                            key={anc.id}
-                            type="button"
-                            onClick={() => onUpdateLayer(activeLayer.id, { cornerAnchor: anc.id })}
-                            className={`cursor-pointer rounded-lg border py-1 text-[10px] font-bold transition-colors ${
-                              isActive
-                                ? 'border-slate-900 bg-[#55abff] text-slate-950'
-                                : 'border-[#cfe2fb] bg-white text-slate-600 hover:bg-[#eef5ff]'
-                            }`}
-                          >
-                            {anc.label}
-                          </button>
-                        );
-                      })}
-                    </div>
+                  {activeLayer.style !== 'tiled' && (
+                    <>
+                      <div className="grid grid-cols-5 gap-1">
+                        {ANCHORS.map((anc) => {
+                          const fallbackAnchor = activeLayer.style === 'stamp' ? 'br' : 'tl';
+                          const isActive =
+                            activeLayer.posX === undefined &&
+                            (activeLayer.cornerAnchor ?? fallbackAnchor) === anc.id;
+                          return (
+                            <button
+                              key={anc.id}
+                              type="button"
+                              onClick={() =>
+                                onUpdateLayer(activeLayer.id, {
+                                  cornerAnchor: anc.id,
+                                  posX: undefined,
+                                  posY: undefined,
+                                  palangSpan: anc.id === 'center' ? 'full' : 'corner',
+                                })
+                              }
+                              className={`cursor-pointer rounded-lg border py-1 text-[10px] font-bold transition-colors ${
+                                isActive
+                                  ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                  : 'border-[#cfe2fb] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                              }`}
+                            >
+                              {anc.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+
+                      <div className="grid grid-cols-2 gap-3 pt-1">
+                        <div>
+                          <div className="mb-1 flex justify-between text-[11px]">
+                            <label htmlFor="wm-pos-x" className="inline-flex items-center gap-1 font-semibold text-slate-700">
+                              <Move className="h-3 w-3 text-[#1d76e8]" aria-hidden="true" />
+                              X
+                            </label>
+                            <span className="tabular-nums text-slate-600">
+                              {Math.round(activePosX * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            id="wm-pos-x"
+                            type="range"
+                            min={5}
+                            max={95}
+                            value={Math.round(activePosX * 100)}
+                            onChange={(e) =>
+                              onUpdateLayer(activeLayer.id, {
+                                posX: Number(e.target.value) / 100,
+                                posY: activePosY,
+                              })
+                            }
+                            className="w-full cursor-pointer accent-[#1d76e8]"
+                          />
+                        </div>
+
+                        <div>
+                          <div className="mb-1 flex justify-between text-[11px]">
+                            <label htmlFor="wm-pos-y" className="font-semibold text-slate-700">
+                              Y
+                            </label>
+                            <span className="tabular-nums text-slate-600">
+                              {Math.round(activePosY * 100)}%
+                            </span>
+                          </div>
+                          <input
+                            id="wm-pos-y"
+                            type="range"
+                            min={5}
+                            max={95}
+                            value={Math.round(activePosY * 100)}
+                            onChange={(e) =>
+                              onUpdateLayer(activeLayer.id, {
+                                posX: activePosX,
+                                posY: Number(e.target.value) / 100,
+                              })
+                            }
+                            className="w-full cursor-pointer accent-[#1d76e8]"
+                          />
+                        </div>
+                      </div>
+                    </>
                   )}
 
                   {activeLayer.style === 'tiled' && (
@@ -736,7 +834,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   )}
 
                   {(activeLayer.style === 'palang' || activeLayer.style === 'stamp') && (
-                    <div className="space-y-2">
+                    <div className="space-y-2 border-t border-[#e2edfc] pt-2">
                       <div className="flex items-center justify-between gap-2 text-xs">
                         <label className="inline-flex cursor-pointer items-center gap-1.5 font-semibold text-slate-800">
                           <input
@@ -755,7 +853,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <button
                               type="button"
                               onClick={() =>
-                                onUpdateLayer(activeLayer.id, { palangSpan: 'corner' })
+                                onUpdateLayer(activeLayer.id, {
+                                  palangSpan: 'corner',
+                                  posX: undefined,
+                                  posY: undefined,
+                                })
                               }
                               className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
                                 activeLayer.palangSpan === 'corner'
@@ -767,7 +869,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             </button>
                             <button
                               type="button"
-                              onClick={() => onUpdateLayer(activeLayer.id, { palangSpan: 'full' })}
+                              onClick={() =>
+                                onUpdateLayer(activeLayer.id, {
+                                  palangSpan: 'full',
+                                  posX: undefined,
+                                  posY: undefined,
+                                })
+                              }
                               className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
                                 activeLayer.palangSpan === 'full'
                                   ? 'bg-[#55abff] text-slate-950'
@@ -843,10 +951,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
         {activeTab === 'redact' && (
           <div className="space-y-4">
             <div>
-              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Rotate & Crop
-              </span>
-              <div className="grid grid-cols-3 gap-2">
+              <SectionHeading icon={Crop} title="Rotate & Crop" />
+              <div className="mt-1 grid grid-cols-3 gap-2">
                 <button
                   type="button"
                   onClick={() => onRotatePage(-90)}
@@ -879,22 +985,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             </div>
 
             <div className="space-y-3 border-t border-[#e2edfc] pt-3">
-              <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                  Cover Box
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onToolModeChange(toolMode === 'redact' ? 'preview' : 'redact')}
-                  className={`cursor-pointer rounded-lg px-2.5 py-0.5 text-[11px] font-bold ${
-                    toolMode === 'redact'
-                      ? 'bg-[#55abff] text-slate-950'
-                      : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
-                  }`}
-                >
-                  {toolMode === 'redact' ? 'Drawing on' : 'Enable draw'}
-                </button>
-              </div>
+              <SectionHeading icon={Palette} title="Cover Box Style" />
 
               <div className="space-y-2.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-3">
                 <div className="flex items-center justify-between">
@@ -999,135 +1090,169 @@ export function InspectorPanel(props: InspectorPanelProps) {
         {activeTab === 'export' && (
           <div className="space-y-4">
             <div>
-              <label htmlFor="export-name" className="mb-1 block text-xs font-semibold text-slate-800">
-                File name
-              </label>
+              <SectionHeading icon={FileText} title="File Name" />
               <input
                 id="export-name"
                 dir="auto"
                 type="text"
+                aria-label="File name"
                 autoComplete="off"
                 spellCheck={false}
                 value={baseFilename}
                 onChange={(e) => onBaseFilenameChange(e.target.value)}
                 placeholder="document-readydoc"
-                className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm text-slate-900"
+                className="mt-1 w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-2 text-sm font-medium text-slate-900"
               />
             </div>
 
             <div>
-              <span className="mb-1.5 block text-[11px] font-bold uppercase tracking-wider text-slate-500">
-                Format
-              </span>
-              <div className="grid grid-cols-2 gap-1.5">
+              <SectionHeading icon={FileImage} title="Format" />
+              <div className="mt-1 grid grid-cols-3 gap-2">
                 {(
                   [
-                    { id: 'pdf', label: 'Combined PDF', note: `${pageCount} ${pageCount === 1 ? 'page' : 'pages'}` },
-                    { id: 'jpg', label: 'JPG', note: pageCount > 1 ? `All ${pageCount} individually` : 'Single image' },
-                    { id: 'png', label: 'PNG', note: pageCount > 1 ? `All ${pageCount} individually` : 'Sharp image' },
-                    { id: 'zip', label: 'ZIP', note: `All ${pageCount} in 1 archive` },
+                    { id: 'pdf', label: 'PDF', icon: FileText },
+                    { id: 'jpg', label: 'JPG', icon: Image },
+                    { id: 'png', label: 'PNG', icon: FileImage },
                   ] as const
-                ).map((fmt) => (
-                  <button
-                    key={fmt.id}
-                    type="button"
-                    onClick={() => onExportFormatChange(fmt.id)}
-                    className={`cursor-pointer rounded-xl border p-2 text-left transition-colors ${
-                      exportFormat === fmt.id
-                        ? 'border-[#1d76e8] bg-[#eef6ff] ring-1 ring-[#55abff]'
-                        : 'border-[#dcebfa] hover:bg-[#f7faff]'
-                    }`}
-                  >
-                    <div className="text-xs font-bold text-slate-900">{fmt.label}</div>
-                    <div className="text-[10px] text-slate-500">{fmt.note}</div>
-                  </button>
-                ))}
+                ).map((fmt) => {
+                  const Icon = fmt.icon;
+                  const active = exportFormat === fmt.id;
+                  return (
+                    <button
+                      key={fmt.id}
+                      type="button"
+                      onClick={() => onExportFormatChange(fmt.id)}
+                      className={`flex cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border py-2.5 text-center transition-all ${
+                        active
+                          ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                          : 'border-[#dcebfa] bg-white text-slate-700 hover:border-[#55abff] hover:bg-[#f7faff]'
+                      }`}
+                    >
+                      <Icon className="h-4 w-4" aria-hidden="true" />
+                      <span className="font-display text-xs font-bold">{fmt.label}</span>
+                    </button>
+                  );
+                })}
               </div>
+
+              {(exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1 && (
+                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-2">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                    <FolderArchive className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
+                    Download
+                  </span>
+                  <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onBundleZipChange(false)}
+                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                        !bundleZip ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
+                      }`}
+                    >
+                      Individually
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onBundleZipChange(true)}
+                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                        bundleZip ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
+                      }`}
+                    >
+                      Together (ZIP)
+                    </button>
+                  </div>
+                </div>
+              )}
             </div>
 
-            {/* Target File Size Slider Card */}
-            <div className="space-y-2.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-3">
-              <div className="flex items-center justify-between gap-2">
-                <span className="text-xs font-bold text-slate-800">File size limit</span>
-                <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
-                  <button
-                    type="button"
-                    onClick={() => onTargetBytesChange(null)}
-                    className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                      targetBytes === null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
-                    }`}
-                  >
-                    Original
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (targetBytes === null) onTargetBytesChange(1_000_000);
-                    }}
-                    className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
-                      targetBytes !== null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
-                    }`}
-                  >
-                    Cap size
-                  </button>
+            <div>
+              <SectionHeading icon={HardDrive} title="File Size" />
+              <div className="mt-1 space-y-2.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-3">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
+                    Limit
+                  </span>
+                  <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onTargetBytesChange(null)}
+                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                        targetBytes === null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
+                      }`}
+                    >
+                      Original
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        if (targetBytes === null) onTargetBytesChange(1_000_000);
+                      }}
+                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                        targetBytes !== null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
+                      }`}
+                    >
+                      Cap size
+                    </button>
+                  </div>
                 </div>
-              </div>
 
-              {targetBytes !== null && (
-                <>
-                  <div className="flex items-center gap-2">
-                    <input
-                      type="range"
-                      aria-label="Target size slider"
-                      min={100}
-                      max={5000}
-                      step={50}
-                      value={Math.min(5000, Math.max(100, currentLimitKb))}
-                      onChange={(e) => onTargetBytesChange(Number(e.target.value) * 1000)}
-                      className="flex-1 cursor-pointer accent-[#1d76e8]"
-                    />
-                    <div className="flex items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1">
+                {targetBytes !== null && (
+                  <>
+                    <div className="flex items-center gap-2">
                       <input
-                        id="custom-kb"
-                        type="number"
-                        inputMode="numeric"
-                        aria-label="Target size in KB"
-                        min={50}
-                        max={50000}
-                        value={currentLimitKb}
-                        onChange={(e) => {
-                          const kb = Number(e.target.value);
-                          if (Number.isFinite(kb) && kb >= 50) {
-                            onTargetBytesChange(kb * 1000);
-                          }
-                        }}
-                        className="tabular-nums w-14 text-right text-xs font-bold text-slate-900 focus:outline-none"
+                        type="range"
+                        aria-label="Target size slider"
+                        min={100}
+                        max={5000}
+                        step={50}
+                        value={Math.min(5000, Math.max(100, currentLimitKb))}
+                        onChange={(e) => onTargetBytesChange(Number(e.target.value) * 1000)}
+                        className="flex-1 cursor-pointer accent-[#1d76e8]"
                       />
-                      <span className="text-[11px] font-semibold text-slate-500">KB</span>
+                      <div className="flex items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1">
+                        <input
+                          id="custom-kb"
+                          type="number"
+                          inputMode="numeric"
+                          aria-label="Target size in KB"
+                          min={50}
+                          max={50000}
+                          value={currentLimitKb}
+                          onChange={(e) => {
+                            const kb = Number(e.target.value);
+                            if (Number.isFinite(kb) && kb >= 50) {
+                              onTargetBytesChange(kb * 1000);
+                            }
+                          }}
+                          className="tabular-nums w-14 text-right text-xs font-bold text-slate-900 focus:outline-none"
+                        />
+                        <span className="text-[11px] font-semibold text-slate-500">KB</span>
+                      </div>
                     </div>
-                  </div>
 
-                  <div className="grid grid-cols-4 gap-1">
-                    {QUICK_KB_STEPS.map((step) => {
-                      const active = Math.abs(targetBytes - step.bytes) < 50_000;
-                      return (
-                        <button
-                          key={step.label}
-                          type="button"
-                          onClick={() => onTargetBytesChange(step.bytes)}
-                          className={`tabular-nums cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
-                            active
-                              ? 'border-slate-900 bg-[#55abff] text-slate-950'
-                              : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
-                          }`}
-                        >
-                          {step.label}
-                        </button>
-                      );
-                    })}
-                  </div>
-                </>
-              )}
+                    <div className="grid grid-cols-4 gap-1">
+                      {QUICK_KB_STEPS.map((step) => {
+                        const active = Math.abs(targetBytes - step.bytes) < 50_000;
+                        return (
+                          <button
+                            key={step.label}
+                            type="button"
+                            onClick={() => onTargetBytesChange(step.bytes)}
+                            className={`tabular-nums cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
+                              active
+                                ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                            }`}
+                          >
+                            {step.label}
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </>
+                )}
+              </div>
             </div>
 
             <div aria-live="polite" className="space-y-2">
@@ -1190,11 +1315,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
-            {exporting
-              ? 'Creating…'
-              : (exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1
-                ? `Download ${pageCount} ${exportFormat.toUpperCase()}s`
-                : `Download ${exportFormat.toUpperCase()}`}
+            {exportButtonLabel}
           </button>
         )}
       </div>

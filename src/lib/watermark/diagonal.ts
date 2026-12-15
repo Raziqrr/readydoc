@@ -13,7 +13,9 @@ export const diagonalRenderer: WatermarkLayerRenderer = {
     ctx.fillStyle = layer.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.translate(bounds.width / 2, bounds.height / 2);
+    const cx = layer.posX !== undefined ? bounds.width * layer.posX : bounds.width / 2;
+    const cy = layer.posY !== undefined ? bounds.height * layer.posY : bounds.height / 2;
+    ctx.translate(cx, cy);
     ctx.rotate(toRadians(layer.angle));
 
     const lineStep = fontPx * 1.25;

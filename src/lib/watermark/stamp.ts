@@ -28,18 +28,21 @@ export const stampRenderer: WatermarkLayerRenderer = {
     const boxH = lines.length * lineStep + padY * 1.6;
     const margin = 20 * scale;
     const anchor = layer.cornerAnchor ?? 'br';
-    const cx =
+    const defaultCx =
       anchor === 'center'
         ? bounds.width / 2
         : anchor === 'tl' || anchor === 'bl'
           ? boxW / 2 + margin
           : bounds.width - boxW / 2 - margin;
-    const cy =
+    const defaultCy =
       anchor === 'center'
         ? bounds.height / 2
         : anchor === 'tl' || anchor === 'tr'
           ? boxH / 2 + margin
           : bounds.height - boxH / 2 - margin;
+
+    const cx = layer.posX !== undefined ? bounds.width * layer.posX : defaultCx;
+    const cy = layer.posY !== undefined ? bounds.height * layer.posY : defaultCy;
 
     ctx.translate(cx, cy);
     ctx.rotate(toRadians(layer.angle));
