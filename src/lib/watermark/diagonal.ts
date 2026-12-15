@@ -1,0 +1,32 @@
+import type { Canvas2DLike, RenderBounds, WatermarkLayer, WatermarkLayerRenderer } from '../types';
+import { buildLayerLines, getReferenceScale, toRadians } from './textFormat';
+
+export const diagonalRenderer: WatermarkLayerRenderer = {
+  style: 'diagonal',
+  draw(ctx: Canvas2DLike, bounds: RenderBounds, layer: WatermarkLayer): void {
+    const scale = getReferenceScale(bounds);
+    const lines = buildLayerLines(layer);
+    const fontPx = Math.max(12, Math.round(layer.fontSize * 1.25 * scale));
+
+    ctx.save();
+    ctx.globalAlpha = layer.opacity;
+    ctx.fillStyle = layer.color;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.translate(bounds.width / 2, bounds.height / 2);
+    ctx.rotate(toRadians(layer.angle));
+
+    const lineStep = fontPx * 1.25;
+    const startY = -((lines.length - 1) * lineStep) / 2;
+    const maxTextWidth = Math.hypot(bounds.width, bounds.height) * 0.88;
+
+    lines.forEach((line, index) => {
+      const isMain = index === 0;
+      const size = isMain ? fontPx : Math.max(10, Math.round(fontPx * 0.65));
+      ctx.font = `${isMain ? '800' : '600'} ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+      ctx.fillText(line, 0, startY + index * lineStep, maxTextWidth);
+    });
+
+    ctx.restore();
+  },
+};

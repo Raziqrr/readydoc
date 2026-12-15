@@ -1,0 +1,181 @@
+import type { CompressionTarget, WatermarkLayer } from './types';
+
+export function formatDefaultDate(date: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-GB', {
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+  }).format(date);
+}
+
+export function createLayerId(prefix = 'layer'): string {
+  return `${prefix}-${Math.random().toString(36).slice(2, 9)}`;
+}
+
+export const WATERMARK_COLORS = [
+  { label: 'Crimson', value: '#b91c1c' },
+  { label: 'Slate Ink', value: '#0f172a' },
+  { label: 'Cobalt', value: '#1d4ed8' },
+  { label: 'Emerald', value: '#047857' },
+  { label: 'Amber', value: '#b45309' },
+  { label: 'White', value: '#ffffff' },
+] as const;
+
+export const SIZE_TARGETS: CompressionTarget[] = [
+  { label: 'Original', maxBytes: null },
+  { label: '< 5 MB', maxBytes: 5_000_000 },
+  { label: '< 2 MB', maxBytes: 2_000_000 },
+  { label: '< 1 MB', maxBytes: 1_000_000 },
+  { label: '< 500 KB', maxBytes: 500_000 },
+];
+
+export interface WatermarkPreset {
+  id: string;
+  name: string;
+  description: string;
+  badge: string;
+  buildLayers: (dateText: string) => WatermarkLayer[];
+}
+
+export const WATERMARK_PRESETS: WatermarkPreset[] = [
+  {
+    id: 'kyc-dual',
+    name: 'KYC Anti-Crop Combo',
+    description: 'Subtle full-page tiled grid plus a crisp corner Palang // band.',
+    badge: 'Recommended',
+    buildLayers: (dateText) => [
+      {
+        id: createLayerId('tiled'),
+        name: 'Anti-Crop Grid',
+        enabled: true,
+        style: 'tiled',
+        text: 'FOR VERIFICATION ONLY',
+        recipient: '',
+        dateText,
+        includeDate: true,
+        fontSize: 18,
+        color: '#0f172a',
+        opacity: 0.16,
+        angle: -32,
+        spacing: 2.2,
+        lineWidth: 2,
+        bandGap: 60,
+        palangSpan: 'corner',
+      },
+      {
+        id: createLayerId('palang'),
+        name: 'Corner Palang //',
+        enabled: true,
+        style: 'palang',
+        text: 'FOR KYC VERIFICATION ONLY',
+        recipient: '',
+        dateText,
+        includeDate: true,
+        fontSize: 22,
+        color: '#b91c1c',
+        opacity: 0.55,
+        angle: -38,
+        spacing: 2.0,
+        lineWidth: 3,
+        bandGap: 58,
+        palangSpan: 'corner',
+      },
+    ],
+  },
+  {
+    id: 'palang-classic',
+    name: 'Classic Palang //',
+    description: 'Two parallel diagonal lines with purpose text between rails.',
+    badge: 'ID / MyKad',
+    buildLayers: (dateText) => [
+      {
+        id: createLayerId('palang'),
+        name: 'Classic Palang //',
+        enabled: true,
+        style: 'palang',
+        text: 'FOR TENANCY / OFFICIAL USE ONLY',
+        recipient: '',
+        dateText,
+        includeDate: true,
+        fontSize: 22,
+        color: '#b91c1c',
+        opacity: 0.58,
+        angle: -40,
+        spacing: 2.0,
+        lineWidth: 3.5,
+        bandGap: 64,
+        palangSpan: 'corner',
+      },
+    ],
+  },
+  {
+    id: 'rental-pack',
+    name: 'Rental / Tenancy Pack',
+    description: 'Full-page diagonal grid plus recipient stamp for landlord packs.',
+    badge: 'Global',
+    buildLayers: (dateText) => [
+      {
+        id: createLayerId('tiled'),
+        name: 'Tenancy Grid',
+        enabled: true,
+        style: 'tiled',
+        text: 'FOR RENTAL APPLICATION ONLY',
+        recipient: 'Property Agent',
+        dateText,
+        includeDate: true,
+        fontSize: 20,
+        color: '#1d4ed8',
+        opacity: 0.24,
+        angle: -30,
+        spacing: 2.1,
+        lineWidth: 2,
+        bandGap: 60,
+        palangSpan: 'full',
+      },
+      {
+        id: createLayerId('stamp'),
+        name: 'Footer Stamp',
+        enabled: true,
+        style: 'stamp',
+        text: 'DO NOT REUSE OR REDISTRIBUTE',
+        recipient: 'Property Agent',
+        dateText,
+        includeDate: true,
+        fontSize: 15,
+        color: '#0f172a',
+        opacity: 0.72,
+        angle: 0,
+        spacing: 2.0,
+        lineWidth: 2,
+        bandGap: 48,
+        palangSpan: 'corner',
+      },
+    ],
+  },
+  {
+    id: 'bank-loan',
+    name: 'Bank / Loan Submission',
+    description: 'Balanced diagonal banner across statements and payslips.',
+    badge: 'Finance',
+    buildLayers: (dateText) => [
+      {
+        id: createLayerId('diag'),
+        name: 'Diagonal Banner',
+        enabled: true,
+        style: 'diagonal',
+        text: 'FOR LOAN APPLICATION ONLY',
+        recipient: 'Bank Underwriting',
+        dateText,
+        includeDate: true,
+        fontSize: 32,
+        color: '#0f172a',
+        opacity: 0.28,
+        angle: -35,
+        spacing: 2.2,
+        lineWidth: 3,
+        bandGap: 72,
+        palangSpan: 'full',
+      },
+    ],
+  },
+];
