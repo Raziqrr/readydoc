@@ -23,6 +23,11 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <title>{title}</title>
     {
+      providerName === 'adsense' && clientId && (
+        <meta name="google-adsense-account" content={clientId} />
+      )
+    }
+    {
       headScriptUrl && (
         <script async src={headScriptUrl} crossorigin="anonymous"></script>
       )

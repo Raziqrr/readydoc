@@ -21,15 +21,16 @@ const adapter = AD_PROVIDER_ADAPTERS[providerName];
 const active = adapter.isConfigured(clientId, slotId);
 ---
 
+{active && (
 <aside
   aria-label={label}
   data-ad-placement={placement}
   data-ad-provider={providerName}
   style={`min-height: ${minHeightPx}px;`}
-  class="flex w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100/70 px-3 py-2 text-center"
+  class="flex w-full items-center justify-center overflow-hidden rounded-2xl border border-[#cfe2fb] bg-white/80 px-3 py-2 text-center"
 >
   {
-    active && providerName === 'adsense' ? (
+    providerName === 'adsense' ? (
       <>
         <ins
           class="adsbygoogle block w-full"
@@ -43,14 +44,11 @@ const active = adapter.isConfigured(clientId, slotId);
           {`(adsbygoogle = window.adsbygoogle || []).push({});`}
         </script>
       </>
-    ) : active && providerName === 'ethicalads' ? (
+    ) : providerName === 'ethicalads' ? (
       <div data-ea-publisher={slotId} data-ea-type="text" class="w-full" />
-    ) : active && providerName === 'carbon' ? (
+    ) : providerName === 'carbon' ? (
       <div id={`carbon-${slotId}`} data-carbon-slot={slotId} class="w-full text-xs text-slate-500" />
-    ) : (
-      <span class="text-[11px] font-medium tracking-wide text-slate-400">
-        {label} · Reserved ad space (zero layout shift)
-      </span>
-    )
+    ) : null
   }
 </aside>
+)}

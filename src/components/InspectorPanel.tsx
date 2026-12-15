@@ -971,7 +971,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 </button>
                 <button
                   type="button"
-                  onClick={() => onToolModeChange(toolMode === 'crop' ? 'redact' : 'crop')}
+                  onClick={() => onToolModeChange('crop')}
                   className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${
                     toolMode === 'crop'
                       ? 'border-slate-900 bg-[#55abff] text-slate-950'

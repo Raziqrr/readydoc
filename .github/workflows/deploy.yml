@@ -26,6 +26,17 @@ jobs:
         env:
           PUBLIC_AD_PROVIDER: ${{ vars.PUBLIC_AD_PROVIDER }}
           PUBLIC_ADSENSE_CLIENT_ID: ${{ vars.PUBLIC_ADSENSE_CLIENT_ID }}
+          PUBLIC_AD_SLOT_HEADER: ${{ vars.PUBLIC_AD_SLOT_HEADER }}
+          PUBLIC_AD_SLOT_RAIL: ${{ vars.PUBLIC_AD_SLOT_RAIL }}
+          PUBLIC_AD_SLOT_FOOTER: ${{ vars.PUBLIC_AD_SLOT_FOOTER }}
+          PUBLIC_AD_SLOT_ARTICLE: ${{ vars.PUBLIC_AD_SLOT_ARTICLE }}
+
+      - name: Sync ads.txt for configured AdSense publisher
+        if: ${{ vars.PUBLIC_AD_PROVIDER == 'adsense' && vars.PUBLIC_ADSENSE_CLIENT_ID != '' }}
+        run: |
+          PUB_ID="${{ vars.PUBLIC_ADSENSE_CLIENT_ID }}"
+          PUB_ID="${PUB_ID#ca-}"
+          printf "google.com, %s, DIRECT, f08c47fec0942fa0\n" "$PUB_ID" > dist/ads.txt
 
       - name: Deploy to Cloudflare Workers Static Assets
         uses: cloudflare/wrangler-action@v3

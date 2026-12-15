@@ -43,8 +43,11 @@ interface StageCanvasProps {
   onUpdateRedaction: (id: string, patch: Partial<RedactionBox>) => void;
   onDeleteRedaction: (id: string) => void;
   onMoveWatermarkLayer: (layerId: string, posX: number, posY: number) => void;
+  cropDraft: NormalizedRect | null;
+  onCropDraftChange: (rect: NormalizedRect) => void;
   onApplyCrop: (crop: NormalizedRect | null) => void;
   onExitCrop: () => void;
+  onCancelCrop: () => void;
   onRotatePage: (delta: 90 | -90) => void;
 }
 
@@ -183,8 +186,11 @@ export function StageCanvas({
   onUpdateRedaction,
   onDeleteRedaction,
   onMoveWatermarkLayer,
+  cropDraft,
+  onCropDraftChange,
   onApplyCrop,
   onExitCrop,
+  onCancelCrop,
   onRotatePage,
 }: StageCanvasProps) {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
@@ -208,13 +214,8 @@ export function StageCanvas({
     initialPos?: { x: number; y: number };
   } | null>(null);
 
-  const [cropRect, setCropRect] = useState<NormalizedRect>(
-    page.prep.crop ?? { x: 0.06, y: 0.06, width: 0.88, height: 0.88 }
-  );
-
-  useEffect(() => {
-    setCropRect(page.prep.crop ?? { x: 0.06, y: 0.06, width: 0.88, height: 0.88 });
-  }, [page.id, page.prep.crop]);
+  const cropRect: NormalizedRect =
+    cropDraft ?? page.prep.crop ?? { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
 
   useEffect(() => {
     setHoverCursor(toolMode === 'preview' ? (activeLayer?.style === 'tiled' ? 'default' : 'grab') : 'crosshair');
@@ -352,7 +353,7 @@ export function StageCanvas({
           startY: ny,
           initialRect: init,
         };
-        setCropRect(init);
+        onCropDraftChange(init);
         setHoverCursor('crosshair');
       }
       return;
@@ -472,7 +473,7 @@ export function StageCanvas({
         })
       );
     } else if (drag.kind === 'crop-draw') {
-      setCropRect(
+      onCropDraftChange(
         normalizeRect({
           x: drag.startX,
           y: drag.startY,
@@ -481,7 +482,7 @@ export function StageCanvas({
         })
       );
     } else if (drag.kind === 'crop-handle' && drag.handle) {
-      setCropRect(resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy));
+      onCropDraftChange(resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy));
     } else if (drag.kind === 'handle' && drag.handle && drag.boxId) {
       onUpdateRedaction(
         drag.boxId,
@@ -528,7 +529,7 @@ export function StageCanvas({
         onExitCrop();
       } else if (e.key === 'Escape') {
         e.preventDefault();
-        onExitCrop();
+        onCancelCrop();
       }
       return;
     }
@@ -664,7 +665,7 @@ export function StageCanvas({
               </button>
               <button
                 type="button"
-                onClick={() => onExitCrop()}
+                onClick={() => onCancelCrop()}
                 className="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800"
               >
                 Cancel
@@ -902,14 +903,18 @@ export function StageCanvas({
                 <div
                   onPointerDown={(e) => e.stopPropagation()}
                   style={{
-                    left: `${Math.min(70, Math.max(4, (cropRect.x + cropRect.width / 2) * 100))}%`,
+                    left: `${Math.min(76, Math.max(24, (cropRect.x + cropRect.width / 2) * 100))}%`,
                     top:
-                      cropRect.y + cropRect.height < 0.86
+                      cropRect.y + cropRect.height < 0.84
                         ? `${(cropRect.y + cropRect.height) * 100}%`
                         : `${cropRect.y * 100}%`,
                   }}
-                  className={`absolute z-20 flex -translate-x-1/2 items-center gap-1.5 rounded-full border border-slate-900 bg-slate-900 px-2.5 py-1 text-xs font-bold text-white shadow-lg ${
-                    cropRect.y + cropRect.height < 0.86 ? 'translate-y-2' : '-translate-y-[calc(100%+8px)]'
+                  className={`absolute z-20 flex -translate-x-1/2 items-center gap-1.5 whitespace-nowrap rounded-full border border-slate-900 bg-slate-900 px-2.5 py-1 text-xs font-bold text-white shadow-lg ${
+                    cropRect.y + cropRect.height < 0.84
+                      ? 'translate-y-2'
+                      : cropRect.y > 0.16
+                        ? '-translate-y-[calc(100%+8px)]'
+                        : 'translate-y-2'
                   }`}
                 >
                   <button
@@ -921,7 +926,7 @@ export function StageCanvas({
                     className="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#55abff] px-2.5 py-0.5 text-slate-950 hover:bg-[#7cc0ff]"
                   >
                     <Check className="h-3 w-3" aria-hidden="true" />
-                    Apply
+                    Apply ({previewCropDims.width}×{previewCropDims.height})
                   </button>
                   <button
                     type="button"
@@ -935,7 +940,7 @@ export function StageCanvas({
                   </button>
                   <button
                     type="button"
-                    onClick={() => onExitCrop()}
+                    onClick={() => onCancelCrop()}
                     className="cursor-pointer rounded-full px-2 py-0.5 text-slate-400 hover:bg-white/15 hover:text-white"
                   >
                     Cancel
