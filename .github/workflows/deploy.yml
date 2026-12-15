@@ -1,0 +1,42 @@
+name: Deploy to Cloudflare Workers
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  deployments: write
+
+jobs:
+  deploy:
+    name: Build & Deploy Static Assets
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm run test
+      - run: npm run build
+        env:
+          PUBLIC_AD_PROVIDER: ${{ vars.PUBLIC_AD_PROVIDER }}
+          PUBLIC_ADSENSE_CLIENT_ID: ${{ vars.PUBLIC_ADSENSE_CLIENT_ID }}
+
+      - name: Deploy to Cloudflare Workers Static Assets
+        uses: cloudflare/wrangler-action@v3
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          command: deploy
+
+      - name: Post-Deploy Security Header Smoke Check
+        if: ${{ vars.DEPLOY_URL != '' }}
+        run: |
+          curl -fsSI "${{ vars.DEPLOY_URL }}" | grep -qi "x-frame-options: DENY"
+          curl -fsSI "${{ vars.DEPLOY_URL }}" | grep -qi "x-content-type-options: nosniff"
+          curl -fsSI "${{ vars.DEPLOY_URL }}/ads.txt" | grep -q "200"

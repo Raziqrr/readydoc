@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.astro/
+.wrangler/
+.agent_tmp/
+.agent_reports/
+.env
+.env.*
+!.env.example
+coverage/
+public/pdf.worker.min.mjs
+*.log
+.DS_Store
+Thumbs.db

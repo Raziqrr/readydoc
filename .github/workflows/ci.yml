@@ -1,0 +1,55 @@
+name: ReadyDoc CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  hygiene-and-secrets:
+    name: Hygiene & Secret Scan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Check Repo Hygiene (.tidy-skill.json)
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: node scripts/check-hygiene.mjs
+
+      - name: Gitleaks Secret Scan
+        uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+  test-and-build:
+    name: Typecheck, Audit, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+      - run: npm audit --audit-level=high
+      - run: npm run check
+      - run: npm run test
+      - run: npm run build
+
+      - name: Verify Build Output
+        run: |
+          test -f dist/index.html
+          test -f dist/_headers
+          test -f dist/ads.txt
+          test -f dist/manifest.webmanifest
+          test -f dist/pdf.worker.min.mjs
+          test -f dist/privacy/index.html
+          test -f dist/guides/watermark-id-safely/index.html
