@@ -1,0 +1,28 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="About ReadyDoc — Private Browser Document Prep"
+  description="Why ReadyDoc exists: free, zero-upload watermarking, flattened redaction, and portal compression for everyone."
+>
+  <article class="mx-auto max-w-3xl space-y-5 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8 text-sm leading-relaxed text-slate-700">
+    <h1 class="text-2xl font-bold text-slate-950">About ReadyDoc</h1>
+
+    <p>
+      ReadyDoc solves an everyday frustration: people routinely upload passports, national IDs,
+      payslips, and bank statements to unknown servers only to hit a surprise subscription wall at
+      download time.
+    </p>
+
+    <section class="space-y-2">
+      <h2 class="text-lg font-bold text-slate-900">Our Engineering Commitments</h2>
+      <ul class="list-disc space-y-1.5 pl-5">
+        <li><strong>Zero Uploads:</strong> Every pixel operation executes inside your own browser.</li>
+        <li><strong>Zero Paywalls:</strong> Core watermarking, redaction, and compression stay free.</li>
+        <li><strong>True Flattening:</strong> Redacted PDFs export as flat images with zero hidden text layers.</li>
+        <li><strong>Mobile Memory Safety:</strong> Streaming one active page at a time keeps multi-page PDFs stable on phones.</li>
+      </ul>
+    </section>
+  </article>
+</BaseLayout>

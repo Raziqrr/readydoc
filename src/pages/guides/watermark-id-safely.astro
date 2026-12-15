@@ -1,0 +1,74 @@
+---
+import BaseLayout from '../../layouts/BaseLayout.astro';
+import AdSlot from '../../components/AdSlot.astro';
+---
+
+<BaseLayout
+  title="How to Watermark an ID Safely — ReadyDoc Guide"
+  description="Use diagonal Palang lines, full-page tiled grids, and solid redaction boxes to protect passports, national IDs, and payslips."
+>
+  <article class="mx-auto max-w-3xl space-y-6 rounded-2xl border border-slate-200 bg-white p-6 sm:p-8">
+    <header class="border-b border-slate-200 pb-4">
+      <p class="text-xs font-semibold uppercase tracking-wide text-blue-700">Security Guide</p>
+      <h1 class="mt-1 text-2xl font-bold text-slate-950 sm:text-3xl">
+        How to Watermark and Redact an ID Safely
+      </h1>
+      <p class="mt-2 text-sm text-slate-600">
+        Follow four concrete rules before you send a passport, MyKad, driver license, or bank
+        statement over email or chat.
+      </p>
+    </header>
+
+    <AdSlot
+      placement="in-article"
+      slotId={import.meta.env.PUBLIC_AD_SLOT_ARTICLE ?? ''}
+      minHeightPx={90}
+      label="In-article ad slot"
+    />
+
+    <section class="space-y-2 text-sm leading-relaxed text-slate-700">
+      <h2 class="text-lg font-bold text-slate-900">1. Combine a Palang Band and a Tiled Grid</h2>
+      <p>
+        Two parallel diagonal lines (often called a <em>palang</em>) state the exact purpose of your
+        document. Always pair that corner band with a light tiled grid across the full page so
+        nobody can crop the stamp off.
+      </p>
+    </section>
+
+    <section class="space-y-2 text-sm leading-relaxed text-slate-700">
+      <h2 class="text-lg font-bold text-slate-900">2. Name the Recipient and Date</h2>
+      <p>
+        Include who receives the file and the date, such as{' '}
+        <code class="rounded bg-slate-100 px-1.5 py-0.5 text-xs">FOR RENTAL ONLY · TO: ACME REALTY · 15 DEC 2026</code>.
+        Specific text blocks reuse for unrelated loans or SIM registrations.
+      </p>
+    </section>
+
+    <section class="space-y-2 text-sm leading-relaxed text-slate-700">
+      <h2 class="text-lg font-bold text-slate-900">3. Use Solid Black Boxes Instead of Blur</h2>
+      <p>
+        Weak Gaussian blur leaks digits when attackers sharpen contrast. Draw solid black boxes over
+        account numbers or partial ID digits. ReadyDoc flattens every page into new pixels so
+        hidden text cannot be copied from the exported PDF.
+      </p>
+    </section>
+
+    <section class="space-y-2 text-sm leading-relaxed text-slate-700">
+      <h2 class="text-lg font-bold text-slate-900">4. Keep Original Photo Metadata Off</h2>
+      <p>
+        Phone camera photos store GPS location and device serial data inside EXIF headers. ReadyDoc
+        re-encodes every image through a clean Canvas buffer so location tags never leave your
+        device.
+      </p>
+    </section>
+
+    <div class="pt-2">
+      <a
+        href="/"
+        class="inline-flex items-center rounded-xl bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800"
+      >
+        Open ReadyDoc Workspace →
+      </a>
+    </div>
+  </article>
+</BaseLayout>

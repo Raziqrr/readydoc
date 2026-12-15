@@ -1,0 +1,56 @@
+---
+import { AD_PROVIDER_ADAPTERS, resolveAdProvider, type AdPlacement } from '../lib/ads/adapter';
+
+interface Props {
+  placement: AdPlacement;
+  slotId?: string;
+  minHeightPx?: number;
+  label?: string;
+}
+
+const {
+  placement,
+  slotId = '',
+  minHeightPx = placement === 'rail' ? 250 : 90,
+  label = 'Sponsored placement',
+} = Astro.props;
+
+const providerName = resolveAdProvider(import.meta.env.PUBLIC_AD_PROVIDER);
+const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID ?? '';
+const adapter = AD_PROVIDER_ADAPTERS[providerName];
+const active = adapter.isConfigured(clientId, slotId);
+---
+
+<aside
+  aria-label={label}
+  data-ad-placement={placement}
+  data-ad-provider={providerName}
+  style={`min-height: ${minHeightPx}px;`}
+  class="flex w-full items-center justify-center overflow-hidden rounded-xl border border-slate-200/80 bg-slate-100/70 px-3 py-2 text-center"
+>
+  {
+    active && providerName === 'adsense' ? (
+      <>
+        <ins
+          class="adsbygoogle block w-full"
+          style={`display:block;min-height:${minHeightPx - 16}px`}
+          data-ad-client={clientId}
+          data-ad-slot={slotId}
+          data-ad-format="auto"
+          data-full-width-responsive="true"
+        />
+        <script is:inline>
+          {`(adsbygoogle = window.adsbygoogle || []).push({});`}
+        </script>
+      </>
+    ) : active && providerName === 'ethicalads' ? (
+      <div data-ea-publisher={slotId} data-ea-type="text" class="w-full" />
+    ) : active && providerName === 'carbon' ? (
+      <div id={`carbon-${slotId}`} data-carbon-slot={slotId} class="w-full text-xs text-slate-500" />
+    ) : (
+      <span class="text-[11px] font-medium tracking-wide text-slate-400">
+        {label} · Reserved ad space (zero layout shift)
+      </span>
+    )
+  }
+</aside>
