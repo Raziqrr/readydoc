@@ -6,6 +6,11 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 10
+    ignore:
+      - dependency-name: "typescript"
+        versions: [">= 6.0.0"]
+      - dependency-name: "@types/node"
+        versions: [">= 25.0.0"]
     groups:
       npm-dependencies:
         patterns:
@@ -20,6 +25,11 @@ updates:
       interval: "weekly"
       day: "monday"
     open-pull-requests-limit: 5
+    ignore:
+      - dependency-name: "typescript"
+        versions: [">= 6.0.0"]
+      - dependency-name: "@types/node"
+        versions: [">= 25.0.0"]
 
   - package-ecosystem: "github-actions"
     directory: "/"
