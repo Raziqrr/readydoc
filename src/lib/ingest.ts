@@ -103,13 +103,14 @@ async function loadPdfJs() {
   return pdfjs;
 }
 
+import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from './constants';
+
 export interface IngestResult {
   pages: DocumentPage[];
   errors: string[];
 }
 
-export const LARGE_BATCH_PAGE_THRESHOLD = 25;
-export const LARGE_BATCH_BYTES_THRESHOLD = 100 * 1024 * 1024;
+export { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD };
 
 export async function ingestFiles(
   files: File[],

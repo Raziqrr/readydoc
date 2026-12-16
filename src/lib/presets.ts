@@ -195,7 +195,7 @@ export const WATERMARK_PRESETS: WatermarkPreset[] = [
     id: 'palang-classic',
     name: 'Classic Palang //',
     description: 'Two parallel diagonal lines with purpose text between rails.',
-    badge: 'ID / MyKad',
+    badge: 'Personal ID',
     buildLayers: (dateText) => [
       {
         id: createLayerId('palang'),

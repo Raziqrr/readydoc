@@ -1,5 +1,3 @@
-import { PDFDocument } from 'pdf-lib';
-import { zipSync } from 'fflate';
 import type {
   CanvasFactory,
   CanvasLike,
@@ -21,6 +19,7 @@ export const EXPORTERS: Record<ExportFormat, DocumentExporter> = {
   pdf: {
     format: 'pdf',
     async package(pages: EncodedPage[], baseFilename: string): Promise<ExportArtifact> {
+      const { PDFDocument } = await import('pdf-lib');
       const pdf = await PDFDocument.create();
       for (const page of pages) {
         const embedded =
@@ -117,6 +116,7 @@ export const EXPORTERS: Record<ExportFormat, DocumentExporter> = {
         const itemName = `${String(idx + 1).padStart(2, '0')}-${sanitizeFilename(p.filename)}.${ext}`;
         files[itemName] = p.bytes;
       });
+      const { zipSync } = await import('fflate');
       const zipped = zipSync(files, { level: 6 });
       const blob = new Blob([new Uint8Array(zipped)], { type: 'application/zip' });
       return {

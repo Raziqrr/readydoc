@@ -133,7 +133,7 @@ function SectionHeading({
 }) {
   return (
     <div className="flex items-center gap-1.5 pb-1">
-      <Icon className="h-4 w-4 text-[#1d76e8]" aria-hidden={true} />
+      <Icon className="h-4 w-4 text-[#155ec2]" aria-hidden={true} />
       <h3 className="font-display text-sm font-bold tracking-tight text-slate-900">{title}</h3>
     </div>
   );
@@ -163,7 +163,7 @@ function ModuleCard({
         <div className="flex min-w-0 items-center gap-2">
           <span className="font-display text-xs font-bold text-slate-900">{title}</span>
           {badge && (
-            <span className="truncate rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[10px] font-semibold text-[#1d76e8]">
+            <span className="truncate rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[10px] font-semibold text-[#155ec2]">
               {badge}
             </span>
           )}
@@ -319,7 +319,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     className="flex cursor-pointer items-center justify-between rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-2.5 py-2 text-left transition-all hover:border-[#3898ff] hover:bg-[#eef6ff] active:translate-y-[1px]"
                   >
                     <span className="truncate text-xs font-bold text-slate-900">{wt.label}</span>
-                    <Plus className="h-3.5 w-3.5 shrink-0 text-[#1d76e8]" aria-hidden="true" />
+                    <Plus className="h-3.5 w-3.5 shrink-0 text-[#155ec2]" aria-hidden="true" />
                   </button>
                 ))}
               </div>
@@ -339,7 +339,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     key={layer.id}
                     className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-1.5 transition-colors ${
                       isSelected
-                        ? 'border-[#1d76e8] bg-[#eef6ff] ring-1 ring-[#55abff]'
+                        ? 'border-[#155ec2] bg-[#eef6ff] ring-1 ring-[#55abff]'
                         : 'border-[#dcebfa] bg-white'
                     }`}
                   >
@@ -363,7 +363,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         aria-label={layer.enabled ? 'Hide layer' : 'Show layer'}
                         className={`cursor-pointer rounded-lg p-1 transition-colors ${
                           layer.enabled
-                            ? 'text-[#1d76e8] hover:bg-[#dcebfa]'
+                            ? 'text-[#155ec2] hover:bg-[#dcebfa]'
                             : 'text-slate-400 hover:bg-slate-100'
                         }`}
                       >
@@ -479,7 +479,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             Even
                           </button>
                         </div>
-                        <span className="tabular-nums text-[11px] font-bold text-[#1d76e8]">
+                        <span className="tabular-nums text-[11px] font-bold text-[#155ec2]">
                           {matchedRangeCount}/{pageCount}
                         </span>
                       </div>
@@ -510,7 +510,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         type="button"
                         onClick={() => setShowRecipientField(true)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8] hover:bg-[#eef5ff]"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff]"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         Recipient
@@ -520,7 +520,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         type="button"
                         onClick={() => onUpdateLayer(activeLayer.id, { includeDate: true })}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8] hover:bg-[#eef5ff]"
+                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff]"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         Date
@@ -636,7 +636,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         style={{ backgroundColor: c.value }}
                         className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
                           activeLayer.color.toLowerCase() === c.value
-                            ? 'ring-2 ring-[#1d76e8] ring-offset-1'
+                            ? 'ring-2 ring-[#155ec2] ring-offset-1'
                             : 'border-slate-300'
                         }`}
                       />
@@ -672,7 +672,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       onChange={(e) =>
                         onUpdateLayer(activeLayer.id, { opacity: Number(e.target.value) / 100 })
                       }
-                      className="w-full cursor-pointer accent-[#1d76e8]"
+                      className="w-full cursor-pointer accent-[#155ec2]"
                     />
                     {activeLayer.opacity > 0.65 && (
                       <p className="mt-1 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
@@ -699,7 +699,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { fontSize: Number(e.target.value) })
                         }
-                        className="w-full cursor-pointer accent-[#1d76e8]"
+                        className="w-full cursor-pointer accent-[#155ec2]"
                       />
                     </div>
 
@@ -719,7 +719,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { angle: Number(e.target.value) })
                         }
-                        className="w-full cursor-pointer accent-[#1d76e8]"
+                        className="w-full cursor-pointer accent-[#155ec2]"
                       />
                     </div>
                   </div>
@@ -768,7 +768,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         <div>
                           <div className="mb-1 flex justify-between text-[11px]">
                             <label htmlFor="wm-pos-x" className="inline-flex items-center gap-1 font-semibold text-slate-700">
-                              <Move className="h-3 w-3 text-[#1d76e8]" aria-hidden="true" />
+                              <Move className="h-3 w-3 text-[#155ec2]" aria-hidden="true" />
                               X
                             </label>
                             <span className="tabular-nums text-slate-600">
@@ -787,7 +787,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 posY: activePosY,
                               })
                             }
-                            className="w-full cursor-pointer accent-[#1d76e8]"
+                            className="w-full cursor-pointer accent-[#155ec2]"
                           />
                         </div>
 
@@ -812,7 +812,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 posY: Number(e.target.value) / 100,
                               })
                             }
-                            className="w-full cursor-pointer accent-[#1d76e8]"
+                            className="w-full cursor-pointer accent-[#155ec2]"
                           />
                         </div>
                       </div>
@@ -838,7 +838,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { spacing: Number(e.target.value) / 10 })
                         }
-                        className="w-full cursor-pointer accent-[#1d76e8]"
+                        className="w-full cursor-pointer accent-[#155ec2]"
                       />
                     </div>
                   )}
@@ -853,7 +853,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             onChange={(e) =>
                               onUpdateLayer(activeLayer.id, { showRails: e.target.checked })
                             }
-                            className="accent-[#1d76e8]"
+                            className="accent-[#155ec2]"
                           />
                           {activeLayer.style === 'stamp' ? 'Box border' : 'Parallel lines'}
                         </label>
@@ -921,7 +921,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   lineWidth: Number(e.target.value),
                                 })
                               }
-                              className="w-full cursor-pointer accent-[#1d76e8]"
+                              className="w-full cursor-pointer accent-[#155ec2]"
                             />
                           </div>
 
@@ -944,7 +944,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 onChange={(e) =>
                                   onUpdateLayer(activeLayer.id, { bandGap: Number(e.target.value) })
                                 }
-                                className="w-full cursor-pointer accent-[#1d76e8]"
+                                className="w-full cursor-pointer accent-[#155ec2]"
                               />
                             </div>
                           )}
@@ -1001,7 +1001,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   {cropDims && (
                     <div className="flex items-center justify-between font-semibold text-slate-900">
                       <span>Output size</span>
-                      <span className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-[#1d76e8]">
+                      <span className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-[#155ec2]">
                         {cropDims.width} × {cropDims.height} px
                       </span>
                     </div>
@@ -1102,7 +1102,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           style={{ backgroundColor: c.value }}
                           className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
                             activeRedactionColor.toLowerCase() === c.value
-                              ? 'ring-2 ring-[#1d76e8] ring-offset-1'
+                              ? 'ring-2 ring-[#155ec2] ring-offset-1'
                               : 'border-slate-300'
                           }`}
                         />
@@ -1200,7 +1200,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               {(exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1 && (
                 <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] p-2.5">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
-                    <FolderArchive className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
+                    <FolderArchive className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
                     Download
                   </span>
                   <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
@@ -1232,7 +1232,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               <div className="mt-1 space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
-                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#1d76e8]" aria-hidden="true" />
+                    <SlidersHorizontal className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
                     Limit
                   </span>
                   <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
@@ -1270,7 +1270,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         step={50}
                         value={Math.min(5000, Math.max(100, currentLimitKb))}
                         onChange={(e) => onTargetBytesChange(Number(e.target.value) * 1000)}
-                        className="flex-1 cursor-pointer accent-[#1d76e8]"
+                        className="flex-1 cursor-pointer accent-[#155ec2]"
                       />
                       <div className="flex items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1">
                         <input
@@ -1319,7 +1319,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
             <div aria-live="polite" className="space-y-2">
               {exportProgress && (
-                <div className="rounded-xl border border-[#93c5fd] bg-[#eef6ff] px-3 py-2 text-xs font-semibold text-[#1d76e8]">
+                <div className="rounded-xl border border-[#93c5fd] bg-[#eef6ff] px-3 py-2 text-xs font-semibold text-[#155ec2]">
                   {exportProgress}
                 </div>
               )}

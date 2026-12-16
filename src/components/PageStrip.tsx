@@ -117,7 +117,7 @@ export function PageStrip({
           <h2 className="font-display text-xs font-bold uppercase tracking-wider text-slate-700">
             Pages
           </h2>
-          <span className="tabular-nums rounded-lg bg-[#e4efff] px-2 py-0.5 text-[11px] font-bold text-[#1d76e8]">
+          <span className="tabular-nums rounded-lg bg-[#e4efff] px-2 py-0.5 text-[11px] font-bold text-[#155ec2]">
             {pages.length}
           </span>
         </div>
@@ -169,7 +169,7 @@ export function PageStrip({
             disabled={!canScrollLeft}
             aria-label="Scroll pages left"
             title="Scroll left"
-            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30 lg:hidden"
+            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
           >
             <ChevronLeft className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -202,7 +202,7 @@ export function PageStrip({
                   }}
                   className={`flex w-28 shrink-0 cursor-pointer flex-col rounded-xl p-1.5 text-left transition-colors lg:w-full ${
                     isActive
-                      ? 'bg-[#e4efff] ring-2 ring-[#1d76e8]'
+                      ? 'bg-[#e4efff] ring-2 ring-[#155ec2]'
                       : 'bg-[#f5f9ff] hover:bg-[#eaf2ff]'
                   }`}
                 >
@@ -277,7 +277,7 @@ export function PageStrip({
                         title={page.applyWatermark ? 'Watermarks active' : 'Watermarks muted'}
                         className={`cursor-pointer rounded-lg p-1 transition-colors ${
                           page.applyWatermark
-                            ? 'text-[#1d76e8] hover:bg-white'
+                            ? 'text-[#155ec2] hover:bg-white'
                             : 'text-slate-400 hover:bg-white'
                         }`}
                       >
@@ -308,7 +308,7 @@ export function PageStrip({
             disabled={!canScrollRight}
             aria-label="Scroll pages right"
             title="Scroll right"
-            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#1d76e8] disabled:cursor-default disabled:opacity-30 lg:hidden"
+            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
           >
             <ChevronRight className="h-4 w-4" aria-hidden="true" />
           </button>
@@ -332,8 +332,8 @@ export function PageStrip({
           }}
           className={`flex w-20 shrink-0 cursor-pointer flex-col items-center justify-center gap-1 rounded-xl border-2 border-dashed p-2 text-center transition-colors lg:w-full lg:flex-row lg:py-2.5 ${
             dropActive
-              ? 'border-[#1d76e8] bg-[#dcebfa] text-[#1d76e8]'
-              : 'border-[#bdd8fc] bg-[#f5f9ff] text-slate-600 hover:border-[#55abff] hover:text-[#1d76e8]'
+              ? 'border-[#155ec2] bg-[#dcebfa] text-[#155ec2]'
+              : 'border-[#bdd8fc] bg-[#f5f9ff] text-slate-600 hover:border-[#55abff] hover:text-[#155ec2]'
           }`}
         >
           <FilePlus2 className="h-4 w-4 shrink-0" aria-hidden="true" />

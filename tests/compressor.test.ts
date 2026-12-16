@@ -61,10 +61,10 @@ describe('Adaptive target-size compressor & multi-format exporters', () => {
         { filename: 'front.png', bytes: pngBytes, mime: 'image/jpeg', width: 1000, height: 700 },
         { filename: 'back.png', bytes: pngBytes, mime: 'image/jpeg', width: 1000, height: 700 },
       ],
-      'mykad-readydoc'
+      'id-readydoc'
     );
     expect(jpgMulti.extraFiles?.length).toBe(2);
-    expect(jpgMulti.extraFiles?.[0].filename).toBe('mykad-readydoc-1.jpg');
-    expect(jpgMulti.extraFiles?.[1].filename).toBe('mykad-readydoc-2.jpg');
+    expect(jpgMulti.extraFiles?.[0].filename).toBe('id-readydoc-1.jpg');
+    expect(jpgMulti.extraFiles?.[1].filename).toBe('id-readydoc-2.jpg');
   });
 });

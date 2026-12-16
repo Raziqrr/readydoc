@@ -581,7 +581,7 @@ export function StageCanvas({
           >
             {safeTitle}
           </span>
-          <span className="tabular-nums shrink-0 rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
+          <span className="tabular-nums shrink-0 rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#155ec2]">
             {previewCropDims.width}×{previewCropDims.height}
           </span>
           {page.prep.crop && toolMode !== 'crop' && (
@@ -589,7 +589,7 @@ export function StageCanvas({
               type="button"
               onClick={() => onApplyCrop(null)}
               title="Reset crop to full page"
-              className="shrink-0 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[10px] font-bold text-[#1d76e8] hover:bg-[#eef5ff]"
+              className="shrink-0 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[10px] font-bold text-[#155ec2] hover:bg-[#eef5ff]"
             >
               Cropped · Reset
             </button>
@@ -762,7 +762,7 @@ export function StageCanvas({
             />
 
             {decoding && (
-              <div className="absolute inset-0 flex items-center justify-center rounded-[2px] bg-white/85 text-xs font-semibold text-[#1d76e8] backdrop-blur-[1px]">
+              <div className="absolute inset-0 flex items-center justify-center rounded-[2px] bg-white/85 text-xs font-semibold text-[#155ec2] backdrop-blur-[1px]">
                 Loading page…
               </div>
             )}
@@ -794,7 +794,7 @@ export function StageCanvas({
                             left: `${hp.xFrac * 100}%`,
                             top: `${hp.yFrac * 100}%`,
                           }}
-                          className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-xs"
+                          className="absolute h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#155ec2] bg-white shadow-xs"
                         />
                       ))}
                   </div>
@@ -893,7 +893,7 @@ export function StageCanvas({
                       left: `${hp.xFrac * 100}%`,
                       top: `${hp.yFrac * 100}%`,
                     }}
-                    className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#1d76e8] bg-white shadow-sm"
+                    className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#155ec2] bg-white shadow-sm"
                   />
                 ))}
                 <span className="tabular-nums absolute right-2 bottom-2 rounded-lg bg-slate-900/90 px-2 py-0.5 text-[10px] font-bold text-white">

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Crop,
@@ -10,6 +10,7 @@ import {
   Undo2,
 } from 'lucide-react';
 import type {
+  CanvasLike,
   DocumentPage,
   ExportFormat,
   NormalizedRect,
@@ -17,24 +18,21 @@ import type {
   WatermarkLayer,
   WatermarkStyle,
 } from '../lib/types';
-import { browserCanvasFactory, canvasToBlob, purgeCanvas } from '../lib/canvasLifecycle';
-import { renderPageToCanvas } from '../lib/compositor';
-import { exportDocumentPack } from '../lib/exporter';
+import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from '../lib/constants';
 import { getOrientedDimensions, rotateStep } from '../lib/geometry';
-import {
-  decodePageSourceToCanvas,
-  ingestFiles,
-  LARGE_BATCH_BYTES_THRESHOLD,
-  LARGE_BATCH_PAGE_THRESHOLD,
-} from '../lib/ingest';
 import {
   buildLayerForStyle,
   formatDefaultDate,
   WATERMARK_TYPES,
 } from '../lib/presets';
-import { InspectorPanel, type InspectorTab } from './InspectorPanel';
-import { PageStrip } from './PageStrip';
-import { StageCanvas, type StageToolMode } from './StageCanvas';
+import type { InspectorTab } from './InspectorPanel';
+import type { StageToolMode } from './StageCanvas';
+
+const InspectorPanel = lazy(() =>
+  import('./InspectorPanel').then((m) => ({ default: m.InspectorPanel }))
+);
+const PageStrip = lazy(() => import('./PageStrip').then((m) => ({ default: m.PageStrip })));
+const StageCanvas = lazy(() => import('./StageCanvas').then((m) => ({ default: m.StageCanvas })));
 
 function deriveBaseName(sourceName: string): string {
   const clean = sourceName.trim().replace(/\.[^.]+$/, '');
@@ -74,6 +72,7 @@ export interface WorkspaceProps {
   initialExportFormat?: Exclude<ExportFormat, 'zip'>;
   studioBadge?: string;
   studioHeadline?: string;
+  initialFiles?: File[];
 }
 
 const MAX_HISTORY = 40;
@@ -87,11 +86,13 @@ export function Workspace({
   initialTargetBytes = 1_000_000,
   initialExportFormat = 'pdf',
   studioBadge = 'STUDIO',
-  studioHeadline = 'Prepare documents before sharing.',
+  studioHeadline = 'Watermark, redact and compress IDs and PDFs for free.',
+  initialFiles,
 }: WorkspaceProps = {}) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
+  const consumedInitialFilesRef = useRef<File[] | null>(null);
 
   const [history, setHistory] = useState<StudioHistory>(() => {
     const initialLayer = {
@@ -209,12 +210,30 @@ export function Workspace({
 
   const refreshPageThumbnail = useCallback(
     async (pageSnapshot: DocumentPage) => {
-      let src = null;
-      let rendered = null;
+      let src: CanvasLike | null = null;
+      let rendered: CanvasLike | null = null;
+      let purgeCanvasFn: ((canvas: CanvasLike | null | undefined) => void) | null = null;
       try {
-        src = await decodePageSourceToCanvas(pageSnapshot, 360, browserCanvasFactory);
-        rendered = renderPageToCanvas(src, pageSnapshot, [], 280, browserCanvasFactory);
-        const blob = await canvasToBlob(rendered, 'image/jpeg', 0.72);
+        const [{ decodePageSourceToCanvas }, { renderPageToCanvas }, canvasLifecycle] =
+          await Promise.all([
+            import('../lib/ingest'),
+            import('../lib/compositor'),
+            import('../lib/canvasLifecycle'),
+          ]);
+        purgeCanvasFn = canvasLifecycle.purgeCanvas;
+        src = await decodePageSourceToCanvas(
+          pageSnapshot,
+          360,
+          canvasLifecycle.browserCanvasFactory
+        );
+        rendered = renderPageToCanvas(
+          src,
+          pageSnapshot,
+          [],
+          280,
+          canvasLifecycle.browserCanvasFactory
+        );
+        const blob = await canvasLifecycle.canvasToBlob(rendered, 'image/jpeg', 0.72);
         const url = URL.createObjectURL(blob);
         createdThumbUrlsRef.current.add(url);
         updatePresent((cur) => ({
@@ -224,8 +243,8 @@ export function Workspace({
       } catch {
         // Keep existing thumbnail if offscreen re-render fails.
       } finally {
-        purgeCanvas(rendered);
-        purgeCanvas(src);
+        purgeCanvasFn?.(rendered);
+        purgeCanvasFn?.(src);
       }
     },
     [updatePresent]
@@ -324,6 +343,7 @@ export function Workspace({
       setErrors([]);
       setIngestMessage('Opening files…');
       try {
+        const { ingestFiles } = await import('../lib/ingest');
         const result = await ingestFiles(files, (msg) => setIngestMessage(msg));
         if (result.errors.length > 0) setErrors(result.errors);
         if (result.pages.length > 0) {
@@ -364,6 +384,13 @@ export function Workspace({
     },
     [handleFilesConfirmed, pages.length]
   );
+
+  useEffect(() => {
+    if (!initialFiles || initialFiles.length === 0) return;
+    if (consumedInitialFilesRef.current === initialFiles) return;
+    consumedInitialFilesRef.current = initialFiles;
+    void handleFilesConfirmed(initialFiles);
+  }, [initialFiles, handleFilesConfirmed]);
 
   function handleDeletePage(id: string) {
     applyStudioEdit((cur) => {
@@ -484,6 +511,7 @@ export function Workspace({
           ? 'zip'
           : exportFormat;
 
+      const { exportDocumentPack } = await import('../lib/exporter');
       const artifact = await exportDocumentPack(
         pages,
         layers,
@@ -608,7 +636,7 @@ export function Workspace({
             setDragOver(false);
             if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
           }}
-          className="rd-enter pop-card rounded-2xl p-5 sm:p-8"
+          className="pop-card rounded-2xl p-5 sm:p-8"
         >
           <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
             <div>
@@ -621,7 +649,7 @@ export function Workspace({
             </div>
 
             {ingesting && ingestMessage && (
-              <div className="rounded-xl border border-[#3898ff] bg-[#eef6ff] px-3 py-1.5 text-xs font-semibold text-[#1d76e8]">
+              <div className="rounded-xl border border-[#3898ff] bg-[#eef6ff] px-3 py-1.5 text-xs font-semibold text-[#155ec2]">
                 {ingestMessage}
               </div>
             )}
@@ -670,11 +698,11 @@ export function Workspace({
             }}
             className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
               dragOver
-                ? 'border-[#1d76e8] bg-[#e2efff]'
+                ? 'border-[#155ec2] bg-[#e2efff]'
                 : 'border-[#bdd8fc] bg-[#f5f9ff] hover:border-[#55abff]'
             }`}
           >
-            <div className="mb-3 rounded-xl border border-[#cfe2fb] bg-white p-3 text-[#1d76e8]">
+            <div className="mb-3 rounded-xl border border-[#cfe2fb] bg-white p-3 text-[#155ec2]">
               <FileUp className="h-5 w-5" aria-hidden="true" />
             </div>
             <h2 className="font-display text-lg font-bold text-slate-950">
@@ -752,7 +780,7 @@ export function Workspace({
               </div>
 
               {(ingesting || exporting) && (
-                <span className="rounded-lg bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#1d76e8]">
+                <span className="rounded-lg bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#155ec2]">
                   {ingesting
                     ? ingestMessage ?? 'Opening…'
                     : exportProgress ?? 'Saving…'}
@@ -834,7 +862,14 @@ export function Workspace({
             </button>
           </div>
 
-          <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[156px_minmax(0,1fr)_336px] lg:items-start">
+          <Suspense
+            fallback={
+              <div className="pop-card rounded-2xl p-6 text-xs font-semibold text-slate-600">
+                Loading studio workspace…
+              </div>
+            }
+          >
+            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[156px_minmax(0,1fr)_336px] lg:items-start">
             <PageStrip
               pages={pages}
               layers={layers}
@@ -1027,6 +1062,7 @@ export function Workspace({
               onExport={() => void handleExport()}
             />
           </div>
+          </Suspense>
         </div>
       )}
     </div>

@@ -24,7 +24,7 @@ describe('OWASP magic-byte sniffing & filename sanitization', () => {
   it('sanitizes path traversal and unsafe filename characters', () => {
     expect(sanitizeFilename('../../<evil>:name?.pdf')).toBe('evil-name');
     expect(sanitizeFilename('...')).toBe('readydoc-export');
-    expect(sanitizeFilename('MyKad_Tenancy-2026.jpg')).toBe('MyKad_Tenancy-2026');
+    expect(sanitizeFilename('ID_Tenancy-2026.jpg')).toBe('ID_Tenancy-2026');
   });
 
   it('computes oriented and cropped dimensions accurately', () => {

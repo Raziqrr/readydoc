@@ -19,6 +19,12 @@ const providerName = resolveAdProvider(import.meta.env.PUBLIC_AD_PROVIDER);
 const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID ?? '';
 const adapter = AD_PROVIDER_ADAPTERS[providerName];
 const active = adapter.isConfigured(clientId, slotId);
+
+const boundedSizeClass =
+  placement === 'rail'
+    ? 'h-[250px] min-h-[250px] max-h-[250px]'
+    : 'h-[100px] min-h-[90px] max-h-[100px] sm:h-[90px] sm:max-h-[90px]';
+const innerHeightPx = Math.max(50, minHeightPx - 16);
 ---
 
 {active && (
@@ -26,19 +32,18 @@ const active = adapter.isConfigured(clientId, slotId);
   aria-label={label}
   data-ad-placement={placement}
   data-ad-provider={providerName}
-  style={`min-height: ${minHeightPx}px;`}
-  class="flex w-full items-center justify-center overflow-hidden rounded-2xl border border-[#cfe2fb] bg-white/80 px-3 py-2 text-center"
+  style="contain: layout size;"
+  class={`flex w-full items-center justify-center overflow-hidden rounded-2xl border border-[#cfe2fb] bg-white/80 px-3 py-2 text-center ${boundedSizeClass}`}
 >
   {
     providerName === 'adsense' ? (
       <>
         <ins
-          class="adsbygoogle block w-full"
-          style={`display:block;min-height:${minHeightPx - 16}px`}
+          class="adsbygoogle block w-full overflow-hidden"
+          style={`display:block;width:100%;height:${innerHeightPx}px;`}
           data-ad-client={clientId}
           data-ad-slot={slotId}
-          data-ad-format="auto"
-          data-full-width-responsive="true"
+          data-ad-format={placement === 'rail' ? 'rectangle' : 'horizontal'}
         />
         <script is:inline>
           {`(adsbygoogle = window.adsbygoogle || []).push({});`}
