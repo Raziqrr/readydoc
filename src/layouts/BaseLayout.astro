@@ -2,7 +2,9 @@
 import '../styles/global.css';
 import { AD_PROVIDER_ADAPTERS, resolveAdProvider } from '../lib/ads/adapter';
 import { buildGoogleTagBootstrap, resolveMeasurementId } from '../lib/analytics';
-import { TOOL_LANDINGS } from '../lib/toolPages';
+import { FOOTER_CONVERT_LINKS, FOOTER_PROTECT_LINKS } from '../lib/toolPages';
+
+const buildYear = new Date().getFullYear();
 
 interface Props {
   title: string;
@@ -126,28 +128,29 @@ const googleTagBootstrap =
           <p class="leading-relaxed text-slate-600">
             Browser-local watermarking, flattened redaction, EXIF stripping, and portal PDF compression with zero uploads.
           </p>
+          <p class="text-[11px] font-medium text-slate-500">
+            &copy; {buildYear} ReadyDoc ·{' '}
+            <a href="mailto:hello@readydoc.dev" class="hover:text-[#155ec2]">hello@readydoc.dev</a>
+          </p>
         </div>
 
         <div class="space-y-2">
           <p class="font-display font-bold text-slate-900">Protect &amp; Redact</p>
           <ul class="space-y-1.5 font-medium">
-            {TOOL_LANDINGS.filter((t) => t.initialTab !== 'export' && t.initialToolMode !== 'crop').map((t) => (
+            {FOOTER_PROTECT_LINKS.map((item) => (
               <li>
-                <a href={`/${t.slug}/`} class="hover:text-[#155ec2]">{t.badge}</a>
+                <a href={item.href} class="hover:text-[#155ec2]">{item.label}</a>
               </li>
             ))}
-            <li>
-              <a href="/check-pdf-redaction/" class="hover:text-[#155ec2]">Check PDF Redaction</a>
-            </li>
           </ul>
         </div>
 
         <div class="space-y-2">
           <p class="font-display font-bold text-slate-900">Convert &amp; Compress</p>
           <ul class="space-y-1.5 font-medium">
-            {TOOL_LANDINGS.filter((t) => t.initialTab === 'export' || t.initialToolMode === 'crop').map((t) => (
+            {FOOTER_CONVERT_LINKS.map((item) => (
               <li>
-                <a href={`/${t.slug}/`} class="hover:text-[#155ec2]">{t.badge}</a>
+                <a href={item.href} class="hover:text-[#155ec2]">{item.label}</a>
               </li>
             ))}
           </ul>
@@ -161,6 +164,7 @@ const googleTagBootstrap =
             <li><a href="/privacy/" class="hover:text-[#155ec2]">Privacy Policy</a></li>
             <li><a href="/terms/" class="hover:text-[#155ec2]">Terms of Use</a></li>
             <li><a href="/about/" class="hover:text-[#155ec2]">About</a></li>
+            <li><a href="mailto:hello@readydoc.dev" class="hover:text-[#155ec2]">Contact Us</a></li>
           </ul>
         </div>
       </div>

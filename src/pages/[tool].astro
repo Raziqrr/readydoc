@@ -4,7 +4,14 @@ import AdSlot from '../components/AdSlot.astro';
 import GuideVisual from '../components/GuideVisual.astro';
 import { Workspace } from '../components/Workspace';
 import { isAdSlotConfigured } from '../lib/ads/adapter';
-import { TOOL_LANDINGS, type ToolLandingConfig } from '../lib/toolPages';
+import {
+  COMPRESS_PRESET_LINKS,
+  FOOTER_CONVERT_LINKS,
+  FOOTER_PROTECT_LINKS,
+  TOOL_LANDINGS,
+  WATERMARK_PRESET_LINKS,
+  type ToolLandingConfig,
+} from '../lib/toolPages';
 
 export function getStaticPaths() {
   return TOOL_LANDINGS.map((tool) => ({
@@ -19,7 +26,19 @@ interface Props {
 
 const { tool } = Astro.props;
 const canonicalToolUrl = `https://readydoc.dev/${tool.slug}/`;
-const otherTools = TOOL_LANDINGS.filter((t) => t.slug !== tool.slug);
+const isCompressPreset = COMPRESS_PRESET_LINKS.some((p) => p.slug === tool.slug);
+const isWatermarkPreset = WATERMARK_PRESET_LINKS.some((p) => p.slug === tool.slug);
+const presetBar = isCompressPreset
+  ? { label: 'Size preset', links: COMPRESS_PRESET_LINKS }
+  : isWatermarkPreset
+    ? { label: 'Document preset', links: WATERMARK_PRESET_LINKS }
+    : null;
+const primaryNavTools = [...FOOTER_PROTECT_LINKS, ...FOOTER_CONVERT_LINKS].filter((item) => {
+  if (item.href === `/${tool.slug}/`) return false;
+  if (isCompressPreset && item.href === '/compress-pdf-under-1mb/') return false;
+  if (isWatermarkPreset && item.href === '/watermark-id-online/') return false;
+  return true;
+});
 
 const provider = import.meta.env.PUBLIC_AD_PROVIDER;
 const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID;
@@ -76,6 +95,31 @@ const jsonLd = [
   description={tool.description}
   jsonLd={jsonLd}
 >
+  {presetBar && (
+    <nav
+      aria-label={`${presetBar.label}s`}
+      class="mb-4 flex flex-wrap items-center gap-2 rounded-2xl border border-[#cfe2fb] bg-white/90 px-3.5 py-2.5 text-xs"
+    >
+      <span class="font-bold text-slate-700">{presetBar.label}:</span>
+      {presetBar.links.map((preset) => {
+        const active = preset.slug === tool.slug;
+        return (
+          <a
+            href={`/${preset.slug}/`}
+            aria-current={active ? 'page' : undefined}
+            class={`rounded-xl px-3 py-1 font-bold transition-colors ${
+              active
+                ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                : 'border border-[#cfe2fb] bg-[#f5f9ff] text-[#155ec2] hover:bg-[#e4efff]'
+            }`}
+          >
+            {preset.label}
+          </a>
+        );
+      })}
+    </nav>
+  )}
+
   <Workspace
     client:load
     initialTab={tool.initialTab}
@@ -139,12 +183,12 @@ const jsonLd = [
           Read step-by-step guide: {tool.relatedGuideTitle} →
         </a>
         <div class="flex flex-wrap gap-2">
-          {otherTools.map((ot) => (
+          {primaryNavTools.map((ot) => (
             <a
-              href={`/${ot.slug}/`}
+              href={ot.href}
               class="rounded-lg bg-[#f5f9ff] px-2.5 py-1 font-semibold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-[#155ec2]"
             >
-              {ot.badge}
+              {ot.label}
             </a>
           ))}
         </div>

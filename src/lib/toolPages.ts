@@ -600,3 +600,40 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     relatedGuideTitle: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
   },
 ];
+
+export interface ToolPresetLink {
+  slug: string;
+  label: string;
+}
+
+export const COMPRESS_PRESET_LINKS: ToolPresetLink[] = [
+  { slug: 'compress-pdf-to-100kb', label: 'Under 100 KB' },
+  { slug: 'compress-pdf-to-200kb', label: 'Under 200 KB' },
+  { slug: 'compress-pdf-under-500kb', label: 'Under 500 KB' },
+  { slug: 'compress-pdf-under-1mb', label: 'Under 1 MB' },
+  { slug: 'reduce-pdf-file-size', label: 'Custom Size' },
+];
+
+export const WATERMARK_PRESET_LINKS: ToolPresetLink[] = [
+  { slug: 'watermark-id-online', label: 'Personal ID' },
+  { slug: 'passport-watermark', label: 'Passport MRZ' },
+  { slug: 'watermark-pdf', label: 'Any PDF' },
+  { slug: 'watermark-photo', label: 'Photos' },
+];
+
+export const FOOTER_PROTECT_LINKS: Array<{ href: string; label: string }> = [
+  { href: '/watermark-id-online/', label: 'Watermark Docs' },
+  { href: '/black-out-pdf-permanently/', label: 'Redact PDF' },
+  { href: '/check-pdf-redaction/', label: 'Check PDF Redaction' },
+  { href: '/strip-exif-gps-photos/', label: 'Strip EXIF / GPS' },
+  { href: '/flatten-pdf/', label: 'Flatten PDF' },
+];
+
+export const FOOTER_CONVERT_LINKS: Array<{ href: string; label: string }> = [
+  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF' },
+  { href: '/heic-to-pdf-offline/', label: 'HEIC to PDF' },
+  { href: '/png-to-pdf/', label: 'PNG & JPG to PDF' },
+  { href: '/combine-id-front-and-back-pdf/', label: 'Combine ID PDF' },
+  { href: '/crop-pdf/', label: 'Crop PDF' },
+  { href: '/rotate-pdf/', label: 'Rotate PDF' },
+];
