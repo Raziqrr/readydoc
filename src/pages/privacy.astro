@@ -4,7 +4,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 <BaseLayout
   title="Privacy Policy — ReadyDoc"
-  description="ReadyDoc processes documents locally inside volatile browser memory with zero file uploads, transparent offline script caching, and third-party ad disclosures."
+  description="ReadyDoc processes documents locally in your browser with zero file uploads. Read how we use Google Analytics, ads, cookies and offline caching."
 >
   <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-6 sm:p-8 text-sm leading-relaxed text-slate-700">
     <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
@@ -36,8 +36,24 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         </p>
       </section>
 
+      <section class="space-y-1.5 py-5">
+        <h2 class="font-display text-base font-bold text-slate-950">3. Site Analytics (Google Analytics)</h2>
+        <p class="text-sm text-slate-700">
+          We use Google Analytics 4 to count visits and see which pages people use and whether they come back. It records the pages you open, how you arrived (for example a search engine or a link), your approximate location and device type. It never sees your documents, filenames or anything you type into the editor, because those never leave your browser.
+        </p>
+        <p class="text-sm text-slate-700">
+          Google Analytics sets first-party cookies (named <code>_ga</code> and <code>_ga_&lt;ID&gt;</code>) that keep a random ID for up to 2 years so returning visits can be counted. We turn off Google signals and ad personalization for analytics, and Google Analytics does not log or store IP addresses.
+        </p>
+        <p class="text-sm text-slate-700">
+          If you visit from the European Economic Area, the UK or Switzerland, analytics and ad cookies stay off unless you agree to them. Until then Google may still receive basic visit pings without cookies or identifiers. Elsewhere, analytics runs by default, and you can block it with your browser's cookie settings, a content blocker, or
+          <a href="https://tools.google.com/dlpage/gaoptout" class="font-semibold text-[#155ec2] hover:underline" rel="noopener">Google's opt-out add-on</a>.
+          Google handles this data under the
+          <a href="https://policies.google.com/privacy" class="font-semibold text-[#155ec2] hover:underline" rel="noopener">Google Privacy Policy</a>.
+        </p>
+      </section>
+
       <section class="space-y-1.5 pt-5">
-        <h2 class="font-display text-base font-bold text-slate-950">3. App Shell &amp; Offline Service Worker</h2>
+        <h2 class="font-display text-base font-bold text-slate-950">4. App Shell &amp; Offline Service Worker</h2>
         <p class="text-sm text-slate-700">
           ReadyDoc registers a browser Service Worker (<code>/sw.js</code>) to cache public HTML routes, UI scripts, and the local PDF worker so core image and PDF preparation continues after the page loads even if your connection drops. HEIC camera files require an initial online decode load, and user document bytes are never cached.
         </p>

@@ -30,6 +30,7 @@ jobs:
           PUBLIC_AD_SLOT_RAIL: ${{ vars.PUBLIC_AD_SLOT_RAIL }}
           PUBLIC_AD_SLOT_FOOTER: ${{ vars.PUBLIC_AD_SLOT_FOOTER }}
           PUBLIC_AD_SLOT_ARTICLE: ${{ vars.PUBLIC_AD_SLOT_ARTICLE }}
+          PUBLIC_GA4_MEASUREMENT_ID: ${{ vars.PUBLIC_GA4_MEASUREMENT_ID }}
 
       - name: Sync ads.txt for configured AdSense publisher
         if: ${{ vars.PUBLIC_AD_PROVIDER == 'adsense' && vars.PUBLIC_ADSENSE_CLIENT_ID != '' }}

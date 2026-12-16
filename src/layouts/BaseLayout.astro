@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { AD_PROVIDER_ADAPTERS, resolveAdProvider } from '../lib/ads/adapter';
+import { buildGoogleTagBootstrap, resolveMeasurementId } from '../lib/analytics';
 import { TOOL_LANDINGS } from '../lib/toolPages';
 
 interface Props {
@@ -30,6 +31,13 @@ const structuredBlocks = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : []
 const providerName = resolveAdProvider(import.meta.env.PUBLIC_AD_PROVIDER);
 const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID ?? '';
 const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(clientId);
+
+// Consent defaults must run before any Google tag, so render them whenever GA4 or AdSense is on.
+const measurementId = resolveMeasurementId(import.meta.env.PUBLIC_GA4_MEASUREMENT_ID);
+const googleTagBootstrap =
+  measurementId || (providerName === 'adsense' && clientId)
+    ? buildGoogleTagBootstrap(measurementId)
+    : null;
 ---
 
 <!doctype html>
@@ -74,6 +82,7 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
         <meta name="google-adsense-account" content={clientId} />
       )
     }
+    {googleTagBootstrap && <script is:inline set:html={googleTagBootstrap} />}
     {
       headScriptUrl && (
         <script async src={headScriptUrl} crossorigin="anonymous"></script>

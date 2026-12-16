@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import {
+  CONSENT_REQUIRED_REGIONS,
+  buildGoogleTagBootstrap,
+  resolveMeasurementId,
+} from '../src/lib/analytics';
+
+describe('resolveMeasurementId', () => {
+  it('accepts a GA4 web stream ID', () => {
+    expect(resolveMeasurementId('G-ABC123XYZ9')).toBe('G-ABC123XYZ9');
+    expect(resolveMeasurementId('  g-abc123xyz9 ')).toBe('G-ABC123XYZ9');
+  });
+
+  it('rejects empty, legacy and malformed values', () => {
+    expect(resolveMeasurementId(undefined)).toBeNull();
+    expect(resolveMeasurementId('')).toBeNull();
+    expect(resolveMeasurementId('UA-12345-1')).toBeNull();
+    expect(resolveMeasurementId('G-ABC");alert(1)//')).toBeNull();
+  });
+});
+
+describe('buildGoogleTagBootstrap', () => {
+  it('denies every consent type in the EEA, UK and Switzerland by default', () => {
+    const script = buildGoogleTagBootstrap(null);
+    const regional = script.match(/gtag\('consent', 'default', (\{.*"region".*\})\);/);
+    expect(regional).not.toBeNull();
+    const defaults = JSON.parse(regional![1]);
+    expect(defaults.ad_storage).toBe('denied');
+    expect(defaults.ad_user_data).toBe('denied');
+    expect(defaults.ad_personalization).toBe('denied');
+    expect(defaults.analytics_storage).toBe('denied');
+    expect(defaults.region).toEqual(CONSENT_REQUIRED_REGIONS);
+    expect(defaults.region).toEqual(expect.arrayContaining(['DE', 'FR', 'NO', 'GB', 'CH']));
+    expect(defaults.region).not.toContain('MY');
+  });
+
+  it('sets consent before the GA4 config and loads gtag.js lazily', () => {
+    const script = buildGoogleTagBootstrap('G-ABC123XYZ9');
+    expect(script.indexOf("gtag('consent'")).toBeLessThan(script.indexOf("gtag('config'"));
+    expect(script).toContain('https://www.googletagmanager.com/gtag/js?id=G-ABC123XYZ9');
+    expect(script).toContain('requestIdleCallback');
+    expect(script).toContain('"allow_google_signals":false');
+  });
+
+  it('loads no analytics script without a measurement ID', () => {
+    const script = buildGoogleTagBootstrap(null);
+    expect(script).not.toContain('googletagmanager.com');
+    expect(script).not.toContain("gtag('config'");
+  });
+});
