@@ -411,23 +411,22 @@ export function buildImageReport(
   };
 }
 
-export async function inspectDocumentFile(file: File): Promise<LeakCheckReport> {
-  const bytes = new Uint8Array(await file.arrayBuffer());
-  const kind = sniffMagicBytes(bytes);
-  if (!kind) {
-    throw new Error(`"${file.name}" is not a supported PDF, JPG, PNG, WebP, or HEIC file.`);
-  }
+export type PdfJsModule = typeof import('pdfjs-dist');
 
-  if (kind !== 'pdf') {
-    return buildImageReport(file, kind, bytes);
-  }
-
-  const pdfjs = await import('pdfjs-dist');
+/**
+ * Inspects serialized PDF bytes in memory using pdfjs-dist without mutating or detaching caller buffers.
+ */
+export async function inspectPdfBytes(
+  bytes: Uint8Array,
+  pdfjsLoader?: () => Promise<PdfJsModule>
+): Promise<PdfLeakAnalysis> {
+  const pdfjs = pdfjsLoader ? await pdfjsLoader() : await import('pdfjs-dist');
   if (typeof window !== 'undefined') {
     pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
   }
 
-  const loadingTask = pdfjs.getDocument({ data: bytes });
+  // Copy bytes because pdfjs worker transfers underlying buffer ownership.
+  const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
   let pdfDoc: Awaited<typeof loadingTask.promise> | null = null;
   try {
     pdfDoc = await loadingTask.promise;
@@ -460,10 +459,24 @@ export async function inspectDocumentFile(file: File): Promise<LeakCheckReport> 
       // Some PDFs omit metadata streams.
     }
 
-    const analysis = analyzePdfInspectionData(pages, info, hasXmpMetadata);
-    return buildPdfReport(file, analysis);
+    return analyzePdfInspectionData(pages, info, hasXmpMetadata);
   } finally {
     await pdfDoc?.cleanup();
     await loadingTask.destroy();
   }
+}
+
+export async function inspectDocumentFile(file: File): Promise<LeakCheckReport> {
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const kind = sniffMagicBytes(bytes);
+  if (!kind) {
+    throw new Error(`"${file.name}" is not a supported PDF, JPG, PNG, WebP, or HEIC file.`);
+  }
+
+  if (kind !== 'pdf') {
+    return buildImageReport(file, kind, bytes);
+  }
+
+  const analysis = await inspectPdfBytes(bytes);
+  return buildPdfReport(file, analysis);
 }
