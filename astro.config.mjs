@@ -6,6 +6,7 @@ import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
 export default defineConfig({
   output: 'static',
   site: 'https://readydoc.dev',
+  trailingSlash: 'always',
   integrations: [
     react(),
     AstroPWA({
@@ -29,6 +30,7 @@ export default defineConfig({
         ],
       },
       generateSW: {
+        navigateFallback: undefined,
         globPatterns: ['**/*.{html,js,css,svg,mjs,webmanifest}'],
         globIgnores: ['**/heic-to*'],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
