@@ -4,6 +4,10 @@ dist/
 .wrangler/
 .agent_tmp/
 .agent_reports/
+.agents/
+.claude/
+docs/
+.tidy-skill.json
 .env
 .env.*
 !.env.example

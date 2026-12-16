@@ -1,15 +1,34 @@
 import { readdirSync, readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 
+const DEFAULT_POLICY = {
+  protected_docs: ['README.md', 'SECURITY.md'],
+  forbidden_root_globs: [
+    'plan.md',
+    'todo.md',
+    'notes.md',
+    'summary.md',
+    'report.md',
+    'final_report.md',
+    'implementation_plan.md',
+    'migration_plan.md',
+    'audit_report.md',
+    'cleanup_report.md',
+    'task_list.md',
+    'progress.md',
+    'work_summary.md',
+    'changes_summary.md',
+    '*_summary.md',
+    '*_report.md',
+    '*_plan.md',
+  ],
+};
+
 const root = process.cwd();
 const policyPath = join(root, '.tidy-skill.json');
-
-if (!existsSync(policyPath)) {
-  console.error('Missing .tidy-skill.json policy file.');
-  process.exit(2);
-}
-
-const policy = JSON.parse(readFileSync(policyPath, 'utf8'));
+const policy = existsSync(policyPath)
+  ? JSON.parse(readFileSync(policyPath, 'utf8'))
+  : DEFAULT_POLICY;
 const rootEntries = readdirSync(root, { withFileTypes: true });
 const rootFiles = rootEntries.filter((entry) => entry.isFile()).map((entry) => entry.name);
 

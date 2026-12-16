@@ -8,13 +8,27 @@ export type GuideVisualKind =
   | 'exif-strip'
   | 'front-back'
   | 'image-pdf'
-  | 'rotate-crop';
+  | 'rotate-crop'
+  | 'local-vs-cloud';
+
+export interface GuideTable {
+  caption?: string;
+  headers: string[];
+  rows: string[][];
+}
+
+export interface GuideLink {
+  label: string;
+  href: string;
+}
 
 export interface GuideSection {
   heading: string;
   summary: string;
   bullets?: string[];
+  table?: GuideTable;
   copyTemplate?: string;
+  links?: GuideLink[];
 }
 
 export interface GuideFaq {
@@ -445,35 +459,56 @@ export const GUIDES: GuideEntry[] = [
     title: 'Common Portal File Size Limits & Target Compression Settings',
     seoTitle: 'Portal PDF File Size Caps (100 KB–2 MB) — ReadyDoc',
     description:
-      'Practical target file sizes for visa, government, HR, university, and banking upload forms—plus how to hit 100 KB, 200 KB, 500 KB, or 1 MB cleanly.',
+      'Reference table for visa, government, HR, university, and banking upload limits—plus exact KB margins to pass 100 KB, 200 KB, 500 KB, and 1 MB forms cleanly.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
     readMinutes: 4,
     ctaLabel: 'Compress Under Portal Limit',
     sections: [
       {
-        heading: '1. Common Portal Ceilings by Document Type',
+        heading: 'What PDF file size limits do visa, banking, and HR portals require?',
         summary:
-          'Upload forms usually fail for one of two reasons: a 5 MB smartphone photo hits a 500 KB–2 MB byte cap, or an exported PDF still has uncompressed bitmaps.',
-        bullets: [
-          '100 KB – 200 KB: Strict scholarship, government, and single-page ID photo boxes (target 1 page, cropped tight).',
-          '500 KB: Visa applications, embassy forms, and HR onboarding packets with 1–2 pages.',
-          '1 MB – 2 MB: Banking KYC, property rental agreements, and multi-page supporting statements.',
+          'Most official web portals enforce per-file caps between 100 KB and 2 MB. Single-page ID slots typically cap at 100 KB–200 KB, visa and HR packets at 500 KB–1 MB, and multi-page bank statements at 1 MB–2 MB.',
+        table: {
+          caption: 'Common Portal File Cap Brackets & Recommended ReadyDoc Presets',
+          headers: ['Portal Cap', 'Typical Form Type', 'Recommended Scope', 'Target Preset'],
+          rows: [
+            ['100 KB', 'Strict scholarship, government e-form & ID photo boxes', '1 tightly cropped page', '100 KB (/compress-pdf-to-100kb/)'],
+            ['200 KB', 'Driver license or national ID upload slots', '1–2 cropped card pages', '200 KB (/compress-pdf-to-200kb/)'],
+            ['500 KB', 'Visa applications, embassy uploads & HR onboarding', '1–3 ID or letter pages', '500 KB (/compress-pdf-under-500kb/)'],
+            ['1 MB', 'Tenant rental portals, payroll & general KYC forms', '2–6 cropped pages', '1 MB (/compress-pdf-under-1mb/)'],
+            ['2 MB', 'Bank statement packets & multi-page signed agreements', '4–10 standard pages', 'Custom 1,800 KB (/reduce-pdf-file-size/)'],
+          ],
+        },
+        links: [
+          { label: 'Compress Under 100 KB', href: '/compress-pdf-to-100kb/' },
+          { label: 'Compress Under 500 KB', href: '/compress-pdf-under-500kb/' },
+          { label: 'Compress Under 1 MB', href: '/compress-pdf-under-1mb/' },
         ],
       },
       {
-        heading: '2. Leave a 5%–10% Safety Margin Below the Cap',
+        heading: 'Why does a 980 KB PDF still fail a 1 MB upload form?',
         summary:
-          'Some portals measure MiB (1,048,576 bytes) while others enforce strict 1,000,000-byte or even 950 KB checks after base64 overhead. ReadyDoc targets strictly under decimal KB/MB limits (e.g., < 500,000 B or < 1,000,000 B) so uploads pass reliably.',
+          'Upload validators interpret "1 MB" inconsistently: some check strict decimal bytes (1,000,000 B) instead of binary MiB (1,048,576 B), and base64 or multipart request wrappers add overhead. Targeting 5%–10% below the stated ceiling prevents silent rejections.',
+        table: {
+          caption: 'Safe Export Targets Accounting for Decimal Byte Checks & Form Overhead',
+          headers: ['Stated Portal Limit', 'Strict Decimal Limit', 'Safe ReadyDoc Target', 'Why Leave Headroom'],
+          rows: [
+            ['100 KB', '100,000 B', '90–95 KB', 'Avoids KiB vs KB rounding rejection'],
+            ['200 KB', '200,000 B', '180–190 KB', 'Preserves buffer for multipart headers'],
+            ['500 KB', '500,000 B', '450–475 KB', 'ReadyDoc 500 KB targets strictly < 500,000 B'],
+            ['1 MB', '1,000,000 B', '900–950 KB', 'Prevents 980 KB MiB-to-decimal mismatch'],
+          ],
+        },
       },
       {
-        heading: '3. Order of Operations for Sharp Text at Small Sizes',
+        heading: 'How do you compress a multi-page ID under 500 KB without unreadable text?',
         summary:
-          'Always crop blank table edges and combine only necessary pages before applying compression.',
+          'Crop away empty desk background before reducing JPEG quality or render scale. Removing unneeded surrounding margins shifts every byte of budget onto printed characters, barcodes, and facial details so small digits stay legible at 200 KB or 500 KB.',
         bullets: [
-          '100 KB target: Keep 1 page, crop empty desk borders first, check readability preview.',
-          '200 KB target: Ideal for front + back ID combined on 1–2 cropped pages.',
-          '500 KB – 1 MB target: Cleanly holds multi-page IDs, contracts, or bank statements.',
+          'Step 1: Crop each phone photo tightly around the card or document edges.',
+          'Step 2: Rotate sideways pages upright before packing.',
+          'Step 3: Pick 200 KB, 500 KB, or 1 MB in Export and inspect the zoomable preview before downloading.',
         ],
       },
     ],
@@ -481,12 +516,127 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Why did a 980 KB file fail a "1 MB max" upload form?',
         answer:
-          'Some web forms wrap uploads in multipart encoding or enforce strict 1,000,000-byte / 500,000-byte caps including HTTP boundaries. Dropping your target slightly (for example 450 KB or 900 KB in Custom KB) leaves safe headroom.',
+          'Some web forms enforce strict 1,000,000-byte decimal checks or count multipart/base64 request framing. Choosing a 900 KB custom cap in ReadyDoc leaves reliable margin.',
       },
       {
         question: 'Are portal compression presets processed offline?',
         answer:
-          'Yes. ReadyDoc runs an iterative browser quality and resolution solver in local RAM with zero server uploads.',
+          'Yes. ReadyDoc runs an iterative resolution and quality solver inside browser RAM with zero server uploads.',
+      },
+    ],
+  },
+  {
+    slug: 'readydoc-vs-cloud-pdf-tools',
+    ctaHref: '/',
+    category: 'Privacy & Architecture',
+    visual: 'local-vs-cloud',
+    title: 'ReadyDoc vs. Cloud PDF Tools: Local Browser Memory vs. File Uploads',
+    seoTitle: 'ReadyDoc vs Cloud PDF Tools (Smallpdf, iLovePDF, Adobe) — ReadyDoc',
+    description:
+      'Compare ReadyDoc browser-local PDF editing with server-upload PDF websites across data exposure, permanent redaction, EXIF removal, account gates, and offline support.',
+    publishedAt: '2026-12-16',
+    updatedAt: '2026-12-16',
+    readMinutes: 4,
+    ctaLabel: 'Open Zero-Upload Studio',
+    sections: [
+      {
+        heading: 'How does ReadyDoc differ from cloud PDF tools like Smallpdf or iLovePDF?',
+        summary:
+          'Cloud PDF editors upload your file to remote servers to convert, merge, or compress pages. ReadyDoc runs PDF rendering, watermarking, pixel-flattened cover boxes, EXIF stripping, and byte-budget compression locally in browser RAM with zero uploads and no login.',
+        table: {
+          caption: 'Browser-Local Architecture vs. Server-Upload PDF Editors',
+          headers: ['Capability / Safeguard', 'ReadyDoc (Client-Side Browser RAM)', 'Typical Cloud PDF Tools (Server-Side)'],
+          rows: [
+            ['Where files are processed', '100% locally in your browser via HTML Canvas, PDF.js & pdf-lib', 'Uploaded over HTTPS to vendor cloud servers for processing'],
+            ['Network bytes uploaded', '0 bytes uploaded during editing or export', 'Full PDF or photo transferred to external server storage'],
+            ['Redaction safety', 'Pixel-flattened cover boxes overwrite raster pixels; 0 text layer left', 'Drawing shapes or highlights often keeps hidden text selectable unless paid redaction flattens it'],
+            ['Camera EXIF / GPS stripping', 'Automatic on every export via Canvas bitmap re-encoding', 'Varies by tool; compressed downloads can retain metadata unless explicitly stripped'],
+            ['Task caps & account walls', 'Unlimited free tasks, no account or email required', 'Commonly enforces daily free task caps, queues, or sign-up gates'],
+            ['Offline capability', 'Works with Wi-Fi / airplane mode on after initial load (PWA cache)', 'Requires active internet connection for upload and download'],
+          ],
+        },
+        links: [
+          { label: 'Run the 10-Second Offline Proof Test', href: '/about/#offline-proof-test' },
+          { label: 'Inspect a PDF for Leaks', href: '/check-pdf-redaction/' },
+        ],
+      },
+      {
+        heading: 'When should you avoid uploading a document to an online PDF site?',
+        summary:
+          'Avoid remote upload tools whenever a file proves identity or financial standing—national IDs, passports, bank statements, payslips, tax filings, and medical forms. Using a local browser tool eliminates server retention windows and third-party storage breach exposure completely.',
+        bullets: [
+          'Identity cards & passports: prevent raw scans from entering third-party logs or CDNs.',
+          'Bank statements & payslips: eliminate account-number and IBAN exposure in transit.',
+          'Verification check: open browser DevTools (Network tab) before exporting—no document payload leaves the tab.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Can you verify ReadyDoc never uploads PDFs to a server?',
+        answer:
+          'Yes. Open DevTools -> Network tab or disconnect your Wi-Fi / enable airplane mode before dropping a file. Watermarking, redaction, EXIF removal, and PDF export still finish cleanly.',
+      },
+      {
+        question: 'Is ReadyDoc free without daily file limits?',
+        answer:
+          'Yes. All core tools—watermarking, permanent cover boxes, cropping, HEIC conversion, leak inspection, and KB-target compression—run free in your browser without accounts or daily quotas.',
+      },
+    ],
+  },
+  {
+    slug: 'permanent-redaction-vs-pdf-blur-or-overlays',
+    ctaHref: '/black-out-pdf-permanently/',
+    category: 'Permanent Redaction',
+    visual: 'flatten-redact',
+    title: 'Permanent PDF Redaction vs. Blur, Black Shapes, and Annotation Overlays',
+    seoTitle: 'Permanent PDF Redaction vs Blur & Black Overlays — ReadyDoc',
+    description:
+      'Learn why black annotation rectangles and Gaussian blur can still expose IDs or account numbers—and how raster pixel flattening removes hidden PDF text layers completely.',
+    publishedAt: '2026-12-16',
+    updatedAt: '2026-12-16',
+    readMinutes: 4,
+    ctaLabel: 'Open Permanent Redaction Tool',
+    sections: [
+      {
+        heading: 'Does drawing a black box or blur over a PDF permanently hide text?',
+        summary:
+          'No. Placing a standard black rectangle in a viewer or annotator only adds a top visual shape while leaving underlying characters intact in the PDF content stream. Anyone can press Ctrl+F, select text behind the box, or delete the rectangle.',
+        table: {
+          caption: 'Visual Hiding Methods Compared Against Recoverability Risks',
+          headers: ['Redaction Method', 'Ctrl+F Searchable?', 'Copy-Paste Text?', 'Reversible / Attackable?'],
+          rows: [
+            ['PDF rectangle / marker annotation', 'Yes — full text remains indexed', 'Yes — drag-select extracts hidden digits', 'Yes — deleting or moving the shape reveals the original text'],
+            ['Gaussian / low-radius blur on raw text', 'Depends on layer', 'Depends on layer', 'Can be partially inferred when blurred shapes keep character cadence'],
+            ['Solid Color Cover Box + Pixel Flattening (ReadyDoc)', 'No — 0 text stream remains', 'No — bitmap pixels only', 'No — underlying pixel buffer is overwritten directly on Canvas'],
+          ],
+        },
+        links: [
+          { label: 'Check Any PDF for Hidden Text Leaks', href: '/check-pdf-redaction/' },
+          { label: 'Black Out a PDF Permanently', href: '/black-out-pdf-permanently/' },
+        ],
+      },
+      {
+        heading: 'How does ReadyDoc verify that a redacted PDF has no leaks?',
+        summary:
+          'ReadyDoc overwrites covered coordinates onto a fresh HTML Canvas before encoding exported PDFs without Author or Creator metadata. Before saving, ReadyDoc also runs a post-export check inspecting text streams, annotations, and EXIF tags and blocks download if any leak appears.',
+        bullets: [
+          '1. Automatic PII scan highlights emails, phone numbers, Luhn card digits, IBANs, and ID numbers locally for one-click covering.',
+          '2. Export flattens every page to raster pixels—removing selectable text and camera GPS coordinates.',
+          '3. Post-export self-verification confirms 0 text characters, 0 annotations, and 0 GPS/EXIF headers.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Should I use Color cover boxes or Blur on bank account numbers?',
+        answer:
+          'Always use Solid Color cover boxes (Black, White, Slate, or Navy) for account numbers, IDs, and signatures. Reserve block-pixel Blur for non-sensitive background areas.',
+      },
+      {
+        question: 'How can I test a PDF I already redacted in another program?',
+        answer:
+          'Drop the exported PDF into ReadyDoc’s browser-local Leak Checker (/check-pdf-redaction/). It reports remaining searchable text characters, annotation layers, and identifying EXIF or PDF metadata immediately.',
       },
     ],
   },

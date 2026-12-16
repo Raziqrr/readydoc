@@ -1,0 +1,62 @@
+# ReadyDoc — Zero-Upload Browser Document Studio
+
+> ReadyDoc prepares personal IDs, passports, bank statements, and PDFs strictly inside the user's browser memory (HTML Canvas, PDF.js, pdf-lib). Nothing is uploaded to any server, no account is required, and all exports strip camera EXIF/GPS metadata and flatten selectable PDF text layers.
+
+- Canonical Site: https://readydoc.dev/
+- Source Code (MIT): https://github.com/Raziqrr/readydoc
+- Contact: hello@readydoc.dev
+
+## Core Architecture Guarantees
+
+- Execution environment: 100% browser RAM (WebAssembly / Canvas / PDF.js / pdf-lib).
+- Network uploads during file processing: 0 bytes (verifiable offline via Service Worker PWA cache or Chrome DevTools Network tab).
+- Redaction permanence: Pixel-flattened solid Cover Boxes overwrite Canvas pixels and export without Author/Creator metadata or selectable text layers.
+- Auto PII detection & self-verification: Client-side ReDoS-safe scanner suggests emails, phone numbers, Luhn-validated cards, MOD-97 IBANs, and ID strings locally; post-export verifier checks PDF/JPG/PNG/ZIP outputs before download.
+- Strict KB / MB compression targets: Targets strictly under decimal byte limits (e.g., 100,000 B, 200,000 B, 500,000 B, 1,000,000 B) for government, visa, university, and banking upload forms.
+
+## Core Tools
+
+- [Full Document Studio](https://readydoc.dev/): Watermark, redact, crop, rotate, flatten, strip EXIF, merge pages, and compress PDFs or images locally.
+- [PDF Redaction & Metadata Leak Checker](https://readydoc.dev/check-pdf-redaction/): Inspect any PDF, JPEG, or PNG in RAM for remaining hidden text characters, unflattened annotations, Author metadata, or JPEG GPSInfo (tag `0x8825`).
+
+## Single-Intent Tool Pages
+
+- [Watermark ID Online Free](https://readydoc.dev/watermark-id-online/)
+- [Watermark Passport Scan Safely](https://readydoc.dev/passport-watermark/)
+- [Watermark PDF](https://readydoc.dev/watermark-pdf/)
+- [Watermark Photo](https://readydoc.dev/watermark-photo/)
+- [Black Out & Redact PDF Permanently](https://readydoc.dev/black-out-pdf-permanently/)
+- [Flatten PDF](https://readydoc.dev/flatten-pdf/)
+- [Strip EXIF & GPS From Photos](https://readydoc.dev/strip-exif-gps-photos/)
+- [Convert HEIC to PDF Offline](https://readydoc.dev/heic-to-pdf-offline/)
+- [Combine Front & Back ID Into One PDF](https://readydoc.dev/combine-id-front-and-back-pdf/)
+- [Convert PNG & JPG to PDF](https://readydoc.dev/png-to-pdf/)
+- [Rotate PDF Pages](https://readydoc.dev/rotate-pdf/)
+- [Crop PDF Pages](https://readydoc.dev/crop-pdf/)
+- [Compress PDF to 100 KB](https://readydoc.dev/compress-pdf-to-100kb/)
+- [Compress PDF to 200 KB](https://readydoc.dev/compress-pdf-to-200kb/)
+- [Compress PDF Under 500 KB](https://readydoc.dev/compress-pdf-under-500kb/)
+- [Compress PDF Under 1 MB](https://readydoc.dev/compress-pdf-under-1mb/)
+- [Reduce PDF File Size (Custom Target)](https://readydoc.dev/reduce-pdf-file-size/)
+
+## Comparison & Reference Guides
+
+- [ReadyDoc vs. Cloud PDF Tools (Smallpdf, iLovePDF, Adobe Online)](https://readydoc.dev/guides/readydoc-vs-cloud-pdf-tools/)
+- [Permanent PDF Redaction vs. Blur & Annotation Overlays](https://readydoc.dev/guides/permanent-redaction-vs-pdf-blur-or-overlays/)
+- [Portal PDF File Size Caps (100 KB–2 MB Reference Tables)](https://readydoc.dev/guides/portal-file-caps/)
+- [Watermark & Redact an ID Copy Safely](https://readydoc.dev/guides/watermark-id-safely/)
+- [Cross-Line Corner Watermarks for National IDs](https://readydoc.dev/guides/cross-line-watermark-id/)
+- [Shrink PDFs Strictly Under 500 KB or 1 MB](https://readydoc.dev/guides/compress-pdf-portal-limits/)
+- [Black Out Bank Account Numbers Permanently](https://readydoc.dev/guides/redact-bank-statement-safely/)
+- [Watermark a Passport Copy Without Blocking MRZ](https://readydoc.dev/guides/passport-copy-watermark/)
+- [Convert iPhone HEIC Document Photos to PDF](https://readydoc.dev/guides/heic-iphone-photo-to-pdf/)
+- [Strip Hidden GPS Coordinates & EXIF From ID Photos](https://readydoc.dev/guides/strip-exif-gps-from-id-photos/)
+- [Combine Front & Back ID Into One PDF](https://readydoc.dev/guides/combine-front-back-id-one-pdf/)
+- [What to Write on an ID Copy Watermark](https://readydoc.dev/guides/what-to-write-on-id-watermark/)
+- [Why Watermark a Personal ID Before Sending](https://readydoc.dev/guides/why-watermark-id-before-sending/)
+
+## Trust & Legal
+
+- [About ReadyDoc & 10-Second Offline Proof](https://readydoc.dev/about/)
+- [Privacy Policy](https://readydoc.dev/privacy/)
+- [Terms of Use](https://readydoc.dev/terms/)

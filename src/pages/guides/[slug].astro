@@ -143,6 +143,55 @@ const jsonLd = [
               ))}
             </ul>
           )}
+          {section.table && (
+            <div class="mt-3.5 overflow-x-auto rounded-xl border border-[#cfe2fb] bg-white">
+              <table class="w-full min-w-[32rem] border-collapse text-left text-xs text-slate-700 sm:text-[13px]">
+                {section.table.caption && (
+                  <caption class="border-b border-[#e4efff] bg-[#f5f9ff] px-3.5 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-[#155ec2]">
+                    {section.table.caption}
+                  </caption>
+                )}
+                <thead>
+                  <tr class="border-b border-[#dcebfa] bg-[#eff6ff] text-slate-950">
+                    {section.table.headers.map((header) => (
+                      <th scope="col" class="px-3.5 py-2.5 font-display text-xs font-bold">
+                        {header}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-[#eef5fd]">
+                  {section.table.rows.map((row) => (
+                    <tr class="odd:bg-white even:bg-[#fafcff]">
+                      {row.map((cell, cellIdx) => (
+                        <td
+                          class={
+                            cellIdx === 0
+                              ? 'px-3.5 py-2.5 font-bold text-slate-900 align-top'
+                              : 'px-3.5 py-2.5 leading-relaxed text-slate-700 align-top'
+                          }
+                        >
+                          {cell}
+                        </td>
+                      ))}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+          {section.links && section.links.length > 0 && (
+            <div class="mt-3 flex flex-wrap gap-2">
+              {section.links.map((link) => (
+                <a
+                  href={link.href}
+                  class="inline-flex items-center rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1.5 text-xs font-bold text-[#155ec2] transition-colors hover:bg-[#e4efff]"
+                >
+                  {link.label} →
+                </a>
+              ))}
+            </div>
+          )}
         </section>
       ))}
     </div>
