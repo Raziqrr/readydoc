@@ -43,7 +43,7 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
     ctx.fillText('DOCUMENT NO. (TRY REDACTING LAST 4 DIGITS)', 386, 224);
     ctx.fillStyle = '#0f172a';
     ctx.font = '700 40px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText('990101-10-5543', 386, 272);
+    ctx.fillText('SAMPLE-0000-XXXX', 386, 272);
 
     ctx.fillStyle = '#475569';
     ctx.font = '600 20px ui-sans-serif, system-ui, sans-serif';
@@ -58,7 +58,7 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
     ctx.fillStyle = '#0f172a';
     ctx.font = '500 26px ui-sans-serif, system-ui, sans-serif';
     ctx.fillText('123 SAMPLE STREET, METRO DISTRICT', 386, 496);
-    ctx.fillText('40150 DEMO CITY · NON-SENSITIVE TEST CARD', 386, 534);
+    ctx.fillText('00000 SAMPLE CITY · NON-SENSITIVE TEST CARD', 386, 534);
 
     // Signature strip
     ctx.fillStyle = '#e2e8f0';
@@ -96,4 +96,70 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
   } finally {
     purgeCanvas(canvas);
   }
+}
+
+/**
+ * Generates an in-memory synthetic PDF containing an unflattened black rectangle
+ * drawn on top of selectable demo text so visitors can test the leak checker safely.
+ */
+export async function createLeakySamplePdfFile(): Promise<File> {
+  const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
+  const pdf = await PDFDocument.create();
+  pdf.setTitle('Sample Statement (Mock Leak Fixture)');
+  pdf.setAuthor('Alex Morgan (Synthetic Sample)');
+  pdf.setCreator('ReadyDoc Synthetic Demo');
+
+  const page = pdf.addPage([595, 420]);
+  const fontBold = await pdf.embedFont(StandardFonts.HelveticaBold);
+  const fontRegular = await pdf.embedFont(StandardFonts.Helvetica);
+
+  page.drawText('SAMPLE STATEMENT (SYNTHETIC DEMO)', {
+    x: 42,
+    y: 360,
+    size: 16,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+  page.drawText('Holder: Alex Morgan · Ref: SAMPLE-0000-XXXX', {
+    x: 42,
+    y: 325,
+    size: 12,
+    font: fontRegular,
+    color: rgb(0.2, 0.25, 0.33),
+  });
+  page.drawText('Hidden underneath box:', {
+    x: 42,
+    y: 270,
+    size: 12,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+
+  // Draw fake sensitive string, then paint an unflattened black rectangle directly on top.
+  page.drawText('DEMO-UNFLATTENED-PIN-0000', {
+    x: 42,
+    y: 242,
+    size: 14,
+    font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+  page.drawRectangle({
+    x: 38,
+    y: 234,
+    width: 240,
+    height: 26,
+    color: rgb(0, 0, 0),
+  });
+  page.drawText('Zero real PII · Synthetic redaction test fixture', {
+    x: 42,
+    y: 185,
+    size: 10,
+    font: fontRegular,
+    color: rgb(0.4, 0.45, 0.52),
+  });
+
+  const pdfBytes = await pdf.save();
+  return new File([new Uint8Array(pdfBytes)], 'sample-leaky-redaction.pdf', {
+    type: 'application/pdf',
+  });
 }

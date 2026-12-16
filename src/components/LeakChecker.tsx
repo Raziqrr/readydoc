@@ -38,6 +38,26 @@ export function LeakChecker() {
     }
   }
 
+  async function handleRunLeakySample() {
+    setChecking(true);
+    setError(null);
+    setFixInStudio(false);
+    try {
+      const [{ createLeakySamplePdfFile }, { inspectDocumentFile }] = await Promise.all([
+        import('../lib/sample'),
+        import('../lib/leakCheck'),
+      ]);
+      const sampleFile = await createLeakySamplePdfFile();
+      const nextReport = await inspectDocumentFile(sampleFile);
+      setReport(nextReport);
+    } catch (err) {
+      setReport(null);
+      setError(err instanceof Error ? err.message : 'Could not inspect sample PDF.');
+    } finally {
+      setChecking(false);
+    }
+  }
+
   if (fixInStudio && report) {
     return (
       <div className="space-y-4">
@@ -153,17 +173,30 @@ export function LeakChecker() {
           <p className="mt-1 text-xs font-medium text-slate-600">
             Supports PDF, JPG, PNG, WebP, and HEIC. Never leaves this device.
           </p>
-          <button
-            type="button"
-            disabled={checking}
-            onClick={(e) => {
-              e.stopPropagation();
-              fileInputRef.current?.click();
-            }}
-            className="pop-pill-btn mt-4 inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
-          >
-            {checking ? 'Checking…' : 'Choose file'}
-          </button>
+          <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
+            <button
+              type="button"
+              disabled={checking}
+              onClick={(e) => {
+                e.stopPropagation();
+                fileInputRef.current?.click();
+              }}
+              className="pop-pill-btn inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+            >
+              {checking ? 'Checking…' : 'Choose file'}
+            </button>
+            <button
+              type="button"
+              disabled={checking}
+              onClick={(e) => {
+                e.stopPropagation();
+                void handleRunLeakySample();
+              }}
+              className="inline-flex cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:bg-[#eef5ff] disabled:opacity-60"
+            >
+              Test with leaky sample PDF
+            </button>
+          </div>
         </div>
 
         {error && (

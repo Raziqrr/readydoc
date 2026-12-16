@@ -1,3 +1,4 @@
+import { createLeakySamplePdfFile } from '../src/lib/sample';
 import { describe, expect, it } from 'vitest';
 import {
   analyzePdfInspectionData,
@@ -95,5 +96,15 @@ describe('Client-side PDF & metadata leak inspection', () => {
     const summary = inspectPngMetadataChunks(pngBytes);
     expect(summary.textKeys).toEqual(['Software']);
     expect(summary.hasExifChunk).toBe(false);
+  });
+
+  it('builds a synthetic leaky sample PDF with valid %PDF- bytes', async () => {
+    const samplePdf = await createLeakySamplePdfFile();
+    expect(samplePdf.name).toBe('sample-leaky-redaction.pdf');
+    expect(samplePdf.type).toBe('application/pdf');
+    const bytes = new Uint8Array(await samplePdf.arrayBuffer());
+    const header = new TextDecoder('latin1').decode(bytes.subarray(0, 5));
+    expect(header).toBe('%PDF-');
+    expect(bytes.length).toBeGreaterThan(500);
   });
 });
