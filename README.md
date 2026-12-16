@@ -4,7 +4,7 @@
 
 ## Capabilities
 
-- **Modular Diagonal Watermarks:** Stack **Palang (`//`)**, **Tiled Grid**, **Single Diagonal**, and **Metadata Stamp** layers with custom text, recipient, date, color, opacity, angle, spacing, and thickness.
+- **Modular Diagonal Watermarks:** Stack **Cross-line Corner (`//`)**, **Tiled Grid**, **Single Diagonal**, and **Metadata Stamp** layers with custom text, recipient, date, color, opacity, angle, spacing, and thickness.
 - **Flattened Redaction:** Draw, move, and resize `Solid Black`, `Solid White`, or `Pixelate` boxes per page. Export burns redactions into flat pixels so viewers cannot copy hidden text.
 - **PDF Redaction & EXIF Leak Checker ([`/check-pdf-redaction/`](https://readydoc.dev/check-pdf-redaction/)):** Inspect PDFs and camera photos in volatile browser memory for selectable text left behind under redactions, annotations, PDF metadata, and GPS EXIF tags—then flatten and strip them in one click.
 - **Photo Prep:** Auto-orient photos, rotate in `90°` steps, and crop edges before export.
@@ -30,6 +30,6 @@ npm run build
 
 ## Deploy to Cloudflare Workers Static Assets
 
-1. Add `PUBLIC_AD_PROVIDER` and `PUBLIC_ADSENSE_CLIENT_ID` in `.env` or repository variables when ready.
+1. Add `PUBLIC_AD_PROVIDER`, `PUBLIC_ADSENSE_CLIENT_ID`, `PUBLIC_AD_SLOT_*`, and `PUBLIC_GA4_MEASUREMENT_ID` in `.env` or repository variables when ready.
 2. Build static output into `./dist` with `npm run build`.
 3. Deploy with `npx wrangler deploy` (or `cf` CLI if preferred).
