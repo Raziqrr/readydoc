@@ -6,7 +6,9 @@ export type GuideVisualKind =
   | 'passport-mrz'
   | 'heic-pdf'
   | 'exif-strip'
-  | 'front-back';
+  | 'front-back'
+  | 'image-pdf'
+  | 'rotate-crop';
 
 export interface GuideSection {
   heading: string;

@@ -152,4 +152,25 @@ const heightClass = compact ? 'min-h-34 p-2.5' : 'min-h-48 sm:min-h-52 p-3';
       </div>
     </div>
   )}
+
+  {kind === 'image-pdf' && (
+    <div class="flex flex-wrap items-center justify-center gap-2 rounded-lg border border-[#cfe2fb] bg-white px-4 py-3">
+      <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">.PNG</span>
+      <span class="rounded-lg bg-slate-100 px-2.5 py-1 text-xs font-bold text-slate-700">.JPG</span>
+      <span class="text-xs font-bold text-[#1d76e8]">→ In your browser →</span>
+      <span class="rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950">1 .PDF</span>
+    </div>
+  )}
+
+  {kind === 'rotate-crop' && (
+    <div class="flex flex-wrap items-center justify-center gap-2">
+      <div class="flex h-14 w-18 items-center justify-center rounded-lg border border-[#cfe2fb] bg-white text-[10px] font-bold text-slate-500">
+        Sideways
+      </div>
+      <span class="text-xs font-bold text-[#1d76e8]">→ +90° · Crop →</span>
+      <div class="flex h-18 w-14 items-center justify-center rounded-lg border-2 border-dashed border-[#1d76e8] bg-white p-1.5">
+        <div class="flex h-full w-full items-center justify-center rounded border border-slate-900 bg-[#55abff] text-[10px] font-bold text-slate-950">Page</div>
+      </div>
+    </div>
+  )}
 </div>

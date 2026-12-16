@@ -293,4 +293,310 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     relatedGuideSlug: 'strip-exif-gps-from-id-photos',
     relatedGuideTitle: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
   },
+  {
+    slug: 'png-to-pdf',
+    title: 'PNG to PDF: Convert PNG & JPG to PDF Free — ReadyDoc',
+    description:
+      'Convert PNG, JPG, and WebP images to one PDF for free in your browser. Reorder pages, crop, rotate, and shrink the file. No uploads, no sign-up.',
+    badge: 'PNG to PDF',
+    headline: 'Convert PNG and JPG images to one PDF.',
+    initialTab: 'export',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'palang',
+    initialWatermarkEnabled: false,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: null,
+    visual: 'image-pdf',
+    highlights: [
+      { label: 'PNG, JPG, WebP & HEIC', detail: 'Drop one image or a whole batch; each image becomes its own PDF page.' },
+      { label: 'Reorder & tidy pages', detail: 'Drag pages into order, rotate sideways shots, and crop away desk edges.' },
+      { label: 'Optional size cap', detail: 'Turn on File Size to fit the PDF under 1 MB, 500 KB, or any KB limit.' },
+    ],
+    faqs: [
+      {
+        question: 'Is this PNG to PDF converter free and private?',
+        answer:
+          'Yes. It is free with no sign-up, and images are converted inside your browser, so they are never uploaded to a server.',
+      },
+      {
+        question: 'Can I combine several PNG and JPG files into one PDF?',
+        answer:
+          'Yes. Add all the images together, put the pages in the order you want, then export a single PDF.',
+      },
+    ],
+    relatedGuideSlug: 'combine-front-back-id-one-pdf',
+    relatedGuideTitle: 'Combine Front and Back ID Photos Into One Clean PDF',
+  },
+  {
+    slug: 'rotate-pdf',
+    title: 'Rotate PDF Pages Free in Your Browser — ReadyDoc',
+    description:
+      'Rotate PDF pages 90 degrees left or right, one page at a time, then save a fixed PDF. Free, private, and nothing is uploaded.',
+    badge: 'Rotate PDF',
+    headline: 'Rotate sideways PDF pages and save them upright.',
+    initialTab: 'redact',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'palang',
+    initialWatermarkEnabled: false,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: null,
+    visual: 'rotate-crop',
+    highlights: [
+      { label: 'Per-page rotation', detail: 'Pick a page in the strip and turn it -90° or +90° under Rotate & Crop.' },
+      { label: 'Mix files', detail: 'Rotate pages from PDFs and phone photos together, then save one PDF.' },
+      { label: 'Stays on your device', detail: 'Pages are rendered and rotated in browser memory, never on a server.' },
+    ],
+    faqs: [
+      {
+        question: 'How do I rotate just one page of a PDF?',
+        answer:
+          'Open the PDF, select the page in the page strip, press -90° or +90° under Rotate & Crop, then export. Other pages stay as they were.',
+      },
+      {
+        question: 'Will the text in my rotated PDF still be selectable?',
+        answer:
+          'No. ReadyDoc rebuilds each page as an image, so the PDF looks the same but its text can no longer be selected or searched. Keep your original if you need that.',
+      },
+    ],
+    relatedGuideSlug: 'heic-iphone-photo-to-pdf',
+    relatedGuideTitle: 'Turn iPhone HEIC Document Photos Into Standard Portal PDFs',
+  },
+  {
+    slug: 'crop-pdf',
+    title: 'Crop PDF Pages Free in Your Browser — ReadyDoc',
+    description:
+      'Crop PDF pages and scanned documents to remove margins, desk edges, and clutter. Free, private, in-browser, and nothing is uploaded.',
+    badge: 'Crop PDF',
+    headline: 'Crop PDF pages and scans without uploading them.',
+    initialTab: 'redact',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'palang',
+    initialWatermarkEnabled: false,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: null,
+    visual: 'rotate-crop',
+    highlights: [
+      { label: 'Drag the crop box', detail: 'Press Crop under Rotate & Crop, then drag the handles around the part you keep.' },
+      { label: 'Page by page', detail: 'Each page keeps its own crop, so front and back scans can be trimmed separately.' },
+      { label: 'Smaller files too', detail: 'Cutting away empty margins leaves more of the file size for sharp text.' },
+    ],
+    faqs: [
+      {
+        question: 'Does cropping a PDF here actually remove the hidden edges?',
+        answer:
+          'Yes. The exported page is redrawn from only the area inside your crop box, so the trimmed edges are gone rather than just hidden.',
+      },
+      {
+        question: 'Will the text in my cropped PDF still be selectable?',
+        answer:
+          'No. ReadyDoc rebuilds each page as an image, so the text can no longer be selected or searched. Keep your original if you need that.',
+      },
+    ],
+    relatedGuideSlug: 'compress-pdf-portal-limits',
+    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+  },
+  {
+    slug: 'reduce-pdf-file-size',
+    title: 'Reduce PDF File Size Free, No Uploads — ReadyDoc',
+    description:
+      'Reduce PDF file size to the exact KB or MB limit you need, right in your browser. Resize heavy PDFs and scans for email and upload forms.',
+    badge: 'Reduce PDF Size',
+    headline: 'Reduce PDF file size to the limit you need.',
+    initialTab: 'export',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'palang',
+    initialWatermarkEnabled: false,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: 1_000_000,
+    visual: 'size-budget',
+    highlights: [
+      { label: 'Pick a target', detail: 'Choose 500 KB, 1 MB, 2 MB, or type any size from 50 KB upward.' },
+      { label: 'Sharpness first', detail: 'Lowers image quality step by step and only cuts resolution when it must.' },
+      { label: 'Readability warning', detail: 'Warns you when pages get small enough that fine print may blur.' },
+    ],
+    faqs: [
+      {
+        question: 'Does resizing a PDF here change the paper size?',
+        answer:
+          'No. It shrinks the file size in KB or MB. To change what is on the page, use Crop under Rotate & Crop before you export.',
+      },
+      {
+        question: 'Will the text in my smaller PDF still be selectable?',
+        answer:
+          'No. ReadyDoc rebuilds each page as a compressed image, which is how it hits an exact size. The text looks the same but can no longer be selected or searched.',
+      },
+    ],
+    relatedGuideSlug: 'compress-pdf-portal-limits',
+    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+  },
+  {
+    slug: 'flatten-pdf',
+    title: 'Flatten PDF Free, No Uploads — ReadyDoc',
+    description:
+      'Flatten a PDF so filled form fields, comments, stamps, and signatures become part of the page and can no longer be edited. Free and private.',
+    badge: 'Flatten PDF',
+    headline: 'Flatten PDF forms and comments into the page.',
+    initialTab: 'export',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'palang',
+    initialWatermarkEnabled: false,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: null,
+    visual: 'flatten-redact',
+    highlights: [
+      { label: 'Every page flattened', detail: 'Each exported page is a single image, so nothing on it can be edited later.' },
+      { label: 'Forms & comments kept', detail: 'Filled form values, notes, and stamps are drawn into the page as they look now.' },
+      { label: 'No upload needed', detail: 'The PDF is opened and rebuilt in your browser, never on a server.' },
+    ],
+    faqs: [
+      {
+        question: 'What does flattening a PDF do?',
+        answer:
+          'It merges form fields, comments, and other layers into the page itself, so the PDF looks the same everywhere and nobody can change the filled values.',
+      },
+      {
+        question: 'Can I still select or search the text after flattening?',
+        answer:
+          'No. ReadyDoc flattens fully, turning each page into an image. That is safest for sharing, but keep your original if you need editable text.',
+      },
+    ],
+    relatedGuideSlug: 'redact-bank-statement-safely',
+    relatedGuideTitle: 'Black Out Bank Account Numbers Permanently',
+  },
+  {
+    slug: 'watermark-pdf',
+    title: 'Watermark PDF: Add a Watermark to PDF Free — ReadyDoc',
+    description:
+      'Add a text watermark to every page of a PDF, or only some pages. Choose diagonal, tiled, or corner styles. Free, in your browser, no uploads.',
+    badge: 'Watermark PDF',
+    headline: 'Add a text watermark to any PDF.',
+    initialTab: 'watermark',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'diagonal',
+    initialWatermarkEnabled: true,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: null,
+    visual: 'layers',
+    highlights: [
+      { label: 'Four styles', detail: 'Diagonal banner, tiled grid, corner seal, or cross-line, with your own text.' },
+      { label: 'Choose pages', detail: 'Watermark every page, or set a range like 1-3 and skip the rest.' },
+      { label: 'Tune it', detail: 'Change opacity, angle, size, and color, and drag the mark into place.' },
+    ],
+    faqs: [
+      {
+        question: 'How do I add a watermark to a PDF for free?',
+        answer:
+          'Drop your PDF here, type your watermark text, pick a style, and export. There is no sign-up and no ReadyDoc mark added to your file.',
+      },
+      {
+        question: 'Can someone remove the watermark afterwards?',
+        answer:
+          'Not easily. The watermark is drawn into each page image, so it cannot be deleted as a separate layer. The page text is no longer selectable either.',
+      },
+    ],
+    relatedGuideSlug: 'watermark-id-safely',
+    relatedGuideTitle: 'Watermark & Redact an ID Copy Without Hiding Key Fields',
+  },
+  {
+    slug: 'compress-pdf-to-200kb',
+    title: 'Compress PDF to 200KB Free in Your Browser — ReadyDoc',
+    description:
+      'Compress a PDF or scan to under 200 KB for upload forms with strict limits. Free, in-browser, and nothing is uploaded.',
+    badge: 'Compress to 200 KB',
+    headline: 'Compress a PDF to under 200 KB.',
+    initialTab: 'export',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'palang',
+    initialWatermarkEnabled: false,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: 200_000,
+    visual: 'size-budget',
+    highlights: [
+      { label: '200 KB preset', detail: 'Opens with a 200 KB target already set in the Export tab.' },
+      { label: 'Crop first', detail: 'Trim empty margins so the small budget goes to the text you need.' },
+      { label: 'Readability warning', detail: 'Warns you when pages shrink enough that fine print may blur.' },
+    ],
+    faqs: [
+      {
+        question: 'Can a multi-page PDF fit under 200 KB?',
+        answer:
+          'Short documents usually can. Every page shares the 200 KB budget, so a long PDF gets lower resolution per page. Crop margins and remove pages you do not need first.',
+      },
+      {
+        question: 'Will the text still be selectable after compressing?',
+        answer:
+          'No. ReadyDoc rebuilds each page as a compressed image to hit the size exactly. The text looks the same but can no longer be selected.',
+      },
+    ],
+    relatedGuideSlug: 'compress-pdf-portal-limits',
+    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+  },
+  {
+    slug: 'compress-pdf-to-100kb',
+    title: 'Compress PDF to 100KB Free in Your Browser — ReadyDoc',
+    description:
+      'Compress a PDF or document scan to under 100 KB for strict upload limits. Free, in-browser, and nothing is uploaded.',
+    badge: 'Compress to 100 KB',
+    headline: 'Compress a PDF to under 100 KB.',
+    initialTab: 'export',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'palang',
+    initialWatermarkEnabled: false,
+    initialExportFormat: 'pdf',
+    initialTargetBytes: 100_000,
+    visual: 'size-budget',
+    highlights: [
+      { label: '100 KB preset', detail: 'Opens with a 100 KB target already set in the Export tab.' },
+      { label: 'Best for 1 to 2 pages', detail: 'A single ID, certificate, or form page fits this budget best.' },
+      { label: 'Readability warning', detail: 'Warns you when pages shrink enough that fine print may blur.' },
+    ],
+    faqs: [
+      {
+        question: 'Can every PDF be compressed to 100 KB?',
+        answer:
+          'One or two pages usually can. Longer PDFs get very low resolution per page at 100 KB, so split them or remove pages first if the text starts to blur.',
+      },
+      {
+        question: 'What if the text looks blurry at 100 KB?',
+        answer:
+          'Crop away empty margins and remove pages you do not need, then export again. Each change leaves more of the 100 KB for the text that matters.',
+      },
+    ],
+    relatedGuideSlug: 'compress-pdf-portal-limits',
+    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+  },
+  {
+    slug: 'watermark-photo',
+    title: 'Watermark Photo Online: Free Watermark Maker — ReadyDoc',
+    description:
+      'Add a text watermark to photos for free in your browser. Tiled, diagonal, or corner marks, then save as JPG or PNG. No uploads, no sign-up.',
+    badge: 'Watermark Photo',
+    headline: 'Add a text watermark to your photos.',
+    initialTab: 'watermark',
+    initialToolMode: 'preview',
+    initialWatermarkStyle: 'tiled',
+    initialWatermarkEnabled: true,
+    initialExportFormat: 'jpg',
+    initialTargetBytes: null,
+    visual: 'layers',
+    highlights: [
+      { label: 'Text watermarks', detail: 'Type your name, handle, or purpose, then pick tiled, diagonal, or corner style.' },
+      { label: 'Batch photos', detail: 'Drop several photos and export each one, or download them together as a ZIP.' },
+      { label: 'GPS removed', detail: 'Saved photos are redrawn fresh, so camera EXIF and location tags are left out.' },
+    ],
+    faqs: [
+      {
+        question: 'Can I add a logo or image as the watermark?',
+        answer:
+          'Not yet. ReadyDoc adds text watermarks only. You can set the text, font size, color, opacity, and angle.',
+      },
+      {
+        question: 'Does the watermark maker add its own branding?',
+        answer:
+          'No. Only your watermark is added, and the photos never leave your browser.',
+      },
+    ],
+    relatedGuideSlug: 'strip-exif-gps-from-id-photos',
+    relatedGuideTitle: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
+  },
 ];
