@@ -1,6 +1,7 @@
 ---
 import '../styles/global.css';
 import { AD_PROVIDER_ADAPTERS, resolveAdProvider } from '../lib/ads/adapter';
+import { TOOL_LANDINGS } from '../lib/toolPages';
 
 interface Props {
   title: string;
@@ -95,11 +96,12 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
         </a>
 
         <nav aria-label="Primary" class="flex shrink-0 items-center gap-5 text-xs font-semibold text-slate-600 sm:text-sm">
-          <a href="/guides/" class="transition-colors hover:text-[#1d76e8]">
+          <a href="/guides/" class="transition-colors hover:text-[#155ec2]">
             Guides
           </a>
-          <a href="/privacy/" class="transition-colors hover:text-[#1d76e8]">Privacy</a>
-          <a href="/about/" class="transition-colors hover:text-[#1d76e8]">About</a>
+          <a href="/check-pdf-redaction/" class="transition-colors hover:text-[#155ec2]">Leak Check</a>
+          <a href="/privacy/" class="transition-colors hover:text-[#155ec2]">Privacy</a>
+          <a href="/about/" class="transition-colors hover:text-[#155ec2]">About</a>
         </nav>
       </div>
     </header>
@@ -108,22 +110,49 @@ const headScriptUrl = AD_PROVIDER_ADAPTERS[providerName].getHeadScriptUrl(client
       <slot />
     </main>
 
-    <footer class="mt-12 border-t border-[#cfe2fb] bg-white py-6 text-xs text-slate-600">
-      <div class="mx-auto flex max-w-7xl flex-col items-start justify-between gap-4 px-4 sm:flex-row sm:items-center sm:px-6">
-        <p class="font-semibold text-slate-900" translate="no">ReadyDoc</p>
-        <div class="flex flex-wrap gap-x-5 gap-y-2 font-medium">
-          <a href="/watermark-id-online/" class="hover:text-[#1d76e8]">Watermark ID</a>
-          <a href="/passport-watermark/" class="hover:text-[#1d76e8]">Passport Watermark</a>
-          <a href="/compress-pdf-under-1mb/" class="hover:text-[#1d76e8]">Compress &lt; 1 MB</a>
-          <a href="/compress-pdf-under-500kb/" class="hover:text-[#1d76e8]">Compress &lt; 500 KB</a>
-          <a href="/black-out-pdf-permanently/" class="hover:text-[#1d76e8]">Redact PDF</a>
-          <a href="/heic-to-pdf-offline/" class="hover:text-[#1d76e8]">HEIC to PDF</a>
-          <a href="/combine-id-front-and-back-pdf/" class="hover:text-[#1d76e8]">Combine ID PDF</a>
-          <a href="/strip-exif-gps-photos/" class="hover:text-[#1d76e8]">Strip EXIF/GPS</a>
-          <a href="/guides/" class="hover:text-[#1d76e8]">Guides</a>
-          <a href="/privacy/" class="hover:text-[#1d76e8]">Privacy Policy</a>
-          <a href="/terms/" class="hover:text-[#1d76e8]">Terms of Use</a>
-          <a href="/about/" class="hover:text-[#1d76e8]">About</a>
+    <footer class="mt-12 border-t border-[#cfe2fb] bg-white py-8 text-xs text-slate-600">
+      <div class="mx-auto grid max-w-7xl gap-6 px-4 sm:grid-cols-2 sm:px-6 lg:grid-cols-4">
+        <div class="space-y-2">
+          <p class="font-display text-sm font-bold text-slate-950" translate="no">ReadyDoc</p>
+          <p class="leading-relaxed text-slate-600">
+            Browser-local watermarking, flattened redaction, EXIF stripping, and portal PDF compression with zero uploads.
+          </p>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-display font-bold text-slate-900">Protect &amp; Redact</p>
+          <ul class="space-y-1.5 font-medium">
+            {TOOL_LANDINGS.filter((t) => t.initialTab !== 'export' && t.initialToolMode !== 'crop').map((t) => (
+              <li>
+                <a href={`/${t.slug}/`} class="hover:text-[#155ec2]">{t.badge}</a>
+              </li>
+            ))}
+            <li>
+              <a href="/check-pdf-redaction/" class="hover:text-[#155ec2]">Check PDF Redaction</a>
+            </li>
+          </ul>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-display font-bold text-slate-900">Convert &amp; Compress</p>
+          <ul class="space-y-1.5 font-medium">
+            {TOOL_LANDINGS.filter((t) => t.initialTab === 'export' || t.initialToolMode === 'crop').map((t) => (
+              <li>
+                <a href={`/${t.slug}/`} class="hover:text-[#155ec2]">{t.badge}</a>
+              </li>
+            ))}
+          </ul>
+        </div>
+
+        <div class="space-y-2">
+          <p class="font-display font-bold text-slate-900">Resources</p>
+          <ul class="space-y-1.5 font-medium">
+            <li><a href="/guides/" class="hover:text-[#155ec2]">Document Guides</a></li>
+            <li><a href="/guides/portal-file-caps/" class="hover:text-[#155ec2]">Portal File Caps</a></li>
+            <li><a href="/privacy/" class="hover:text-[#155ec2]">Privacy Policy</a></li>
+            <li><a href="/terms/" class="hover:text-[#155ec2]">Terms of Use</a></li>
+            <li><a href="/about/" class="hover:text-[#155ec2]">About</a></li>
+          </ul>
         </div>
       </div>
     </footer>

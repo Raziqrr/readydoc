@@ -39,11 +39,14 @@ const jsonLd = [
     image: 'https://readydoc.dev/og-card.png',
     author: {
       '@type': 'Organization',
+      '@id': 'https://readydoc.dev/#organization',
       name: 'ReadyDoc',
       url: 'https://readydoc.dev/',
+      sameAs: ['https://github.com/Raziqrr/readydoc'],
     },
     publisher: {
       '@type': 'Organization',
+      '@id': 'https://readydoc.dev/#organization',
       name: 'ReadyDoc',
       logo: {
         '@type': 'ImageObject',
@@ -83,15 +86,15 @@ const jsonLd = [
 >
   <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-5 sm:p-8">
     <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
-      <a href="/" class="hover:text-[#1d76e8]">Home</a>
+      <a href="/" class="hover:text-[#155ec2]">Home</a>
       <span aria-hidden="true">/</span>
-      <a href="/guides/" class="hover:text-[#1d76e8]">Guides</a>
+      <a href="/guides/" class="hover:text-[#155ec2]">Guides</a>
       <span aria-hidden="true">/</span>
       <span class="truncate text-slate-900">{guide.category}</span>
     </nav>
 
     <header class="space-y-2 border-b border-[#dcebfa] pb-5">
-      <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
+      <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#155ec2]">
         <span class="rounded-lg bg-[#e4efff] px-2.5 py-0.5">{guide.category}</span>
         <span class="tabular-nums text-slate-500">{guide.readMinutes} min read</span>
       </div>
@@ -127,7 +130,7 @@ const jsonLd = [
               <button
                 type="button"
                 data-copy-template={section.copyTemplate}
-                class="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-bold text-[#1d76e8] transition-colors hover:bg-[#55abff] hover:text-slate-950"
+                class="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2] transition-colors hover:bg-[#55abff] hover:text-slate-950"
               >
                 Copy
               </button>
@@ -162,12 +165,12 @@ const jsonLd = [
 
     <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#f5f9ff] p-4">
       <a
-        href="/"
+        href={guide.ctaHref}
         class="pop-pill-btn inline-flex items-center rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff]"
       >
         {guide.ctaLabel} →
       </a>
-      <a href="/guides/" class="text-xs font-bold text-[#1d76e8] hover:underline">
+      <a href="/guides/" class="text-xs font-bold text-[#155ec2] hover:underline">
         All {GUIDES.length} guides →
       </a>
     </div>
@@ -182,7 +185,7 @@ const jsonLd = [
             href={`/guides/${rel.slug}/`}
             class="rounded-xl bg-[#f5f9ff] p-3.5 transition-colors hover:bg-[#eaf2ff]"
           >
-            <div class="text-[10px] font-bold uppercase tracking-wider text-[#1d76e8]">
+            <div class="text-[10px] font-bold uppercase tracking-wider text-[#155ec2]">
               {rel.category}
             </div>
             <div class="mt-1 text-xs font-bold leading-snug text-slate-900">{rel.title}</div>

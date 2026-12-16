@@ -13,6 +13,7 @@ export const GET: APIRoute = () => {
       priority: '0.95',
       lastmod: '2026-12-16',
     })),
+    { loc: `${origin}/check-pdf-redaction/`, priority: '0.9', lastmod: '2026-12-16' },
     { loc: `${origin}/guides/`, priority: '0.9', lastmod: '2026-12-16' },
     ...GUIDES.map((g) => ({
       loc: `${origin}/guides/${g.slug}/`,

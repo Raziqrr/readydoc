@@ -23,7 +23,7 @@ export interface ToolLandingConfig {
 export const TOOL_LANDINGS: ToolLandingConfig[] = [
   {
     slug: 'watermark-id-online',
-    title: 'Watermark ID & Documents Online Privately (Zero Uploads) — ReadyDoc',
+    title: 'Watermark ID Online Free (No Uploads) — ReadyDoc',
     description:
       'Add diagonal cross-line watermarks, full-page tiled grids, or corner seals to passports, driver licenses, and IDs directly in your browser.',
     badge: 'Watermark ID',
@@ -57,7 +57,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'compress-pdf-under-1mb',
-    title: 'Compress PDF & Scans Under 1 MB Offline in Browser — ReadyDoc',
+    title: 'Compress PDF Under 1 MB Free Offline — ReadyDoc',
     description:
       'Shrink multi-page PDFs and high-res document photos under 500 KB, 1 MB, or 2 MB upload portal caps locally without blur.',
     badge: 'Compress < 1 MB',
@@ -91,7 +91,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'compress-pdf-under-500kb',
-    title: 'Compress PDF & Scans Strictly Under 500 KB in Browser — ReadyDoc',
+    title: 'Compress PDF Under 500 KB Free — ReadyDoc',
     description:
       'Shrink heavy document photos and PDF pages strictly under a 500 KB portal cap locally while preserving crisp printed text.',
     badge: 'Compress < 500 KB',
@@ -125,7 +125,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'black-out-pdf-permanently',
-    title: 'Black Out PDF & Statement Digits Permanently (Flattened) — ReadyDoc',
+    title: 'Black Out & Redact PDF Permanently — ReadyDoc',
     description:
       'Cover account numbers, salaries, or personal IDs with irreversible flattened solid cover boxes locally. Zero recoverable PDF text.',
     badge: 'Permanent Redact',
@@ -159,7 +159,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'heic-to-pdf-offline',
-    title: 'Convert iPhone HEIC Photos to PDF Offline (No Uploads) — ReadyDoc',
+    title: 'Convert HEIC to PDF Offline Free — ReadyDoc',
     description:
       'Turn Apple HEIC and HEIF document snapshots into cropped, upright, watermarked PDFs or JPGs directly inside your browser.',
     badge: 'HEIC to PDF',
@@ -193,7 +193,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'passport-watermark',
-    title: 'Watermark a Passport Scan Without Blocking the MRZ Zone — ReadyDoc',
+    title: 'Watermark Passport Scan Safely Free — ReadyDoc',
     description:
       'Add purpose-and-date corner watermarks to passport copies for hotels, car rentals, and landlords while keeping the bottom MRZ strip scannable.',
     badge: 'Passport Watermark',
@@ -261,7 +261,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'strip-exif-gps-photos',
-    title: 'Strip EXIF & GPS Location From Document Photos Locally — ReadyDoc',
+    title: 'Strip EXIF & GPS From Photos Free — ReadyDoc',
     description:
       'Wipe hidden home GPS coordinates, camera serial numbers, and timestamps from phone document photos before sending scans online.',
     badge: 'Strip EXIF / GPS',

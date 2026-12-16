@@ -35,15 +35,17 @@ export interface GuideEntry {
   sections: GuideSection[];
   faqs: GuideFaq[];
   ctaLabel: string;
+  ctaHref: string;
 }
 
 export const GUIDES: GuideEntry[] = [
   {
     slug: 'watermark-id-safely',
+    ctaHref: '/watermark-id-online/',
     category: 'Identity & KYC',
     visual: 'layers',
     title: 'Watermark & Redact an ID Copy Without Hiding Key Fields',
-    seoTitle: 'How to Watermark an ID Safely Without Blocking Key Fields — ReadyDoc',
+    seoTitle: 'Watermark & Redact an ID Copy Safely — ReadyDoc',
     description:
       'Combine a corner cross-line band, a subtle tiled grid, and permanent black cover boxes before sharing IDs or leases.',
     publishedAt: '2026-12-15',
@@ -88,10 +90,11 @@ export const GUIDES: GuideEntry[] = [
   },
   {
     slug: 'cross-line-watermark-id',
+    ctaHref: '/watermark-id-online/',
     category: 'ID Formatting',
     visual: 'cross-line',
     title: 'Cross-Line Corner Watermarks for National IDs & Driver Licenses',
-    seoTitle: 'Add Diagonal Cross-Line Corner Watermarks to National IDs — ReadyDoc',
+    seoTitle: 'Cross-Line Watermarks for Personal IDs — ReadyDoc',
     description:
       'Place clean parallel diagonal lines across the corner of an ID photo with purpose and date while keeping biometric fields clear.',
     publishedAt: '2026-12-16',
@@ -130,10 +133,11 @@ export const GUIDES: GuideEntry[] = [
   },
   {
     slug: 'compress-pdf-portal-limits',
+    ctaHref: '/compress-pdf-under-1mb/',
     category: 'File Size Caps',
     visual: 'size-budget',
     title: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
-    seoTitle: 'Shrink PDFs and Document Scans Under 500 KB or 1 MB Locally — ReadyDoc',
+    seoTitle: 'Shrink PDFs Under 500 KB or 1 MB — ReadyDoc',
     description:
       'Fit strict government, rental, and portal upload limits while keeping small printed digits crisp and legible.',
     publishedAt: '2026-12-15',
@@ -166,10 +170,11 @@ export const GUIDES: GuideEntry[] = [
   },
   {
     slug: 'redact-bank-statement-safely',
+    ctaHref: '/black-out-pdf-permanently/',
     category: 'Permanent Redaction',
     visual: 'flatten-redact',
     title: 'Black Out Bank Account Numbers Permanently (No Recoverable Text)',
-    seoTitle: 'Black Out Bank Statements Permanently in Your Browser — ReadyDoc',
+    seoTitle: 'Black Out Bank Statements Permanently — ReadyDoc',
     description:
       'Replace reversible PDF rectangles with irreversible flattened pixel cover boxes before sending statements for address or income checks.',
     publishedAt: '2026-12-16',
@@ -202,10 +207,11 @@ export const GUIDES: GuideEntry[] = [
   },
   {
     slug: 'passport-copy-watermark',
+    ctaHref: '/passport-watermark/',
     category: 'Travel & Visas',
     visual: 'passport-mrz',
     title: 'Watermark a Passport Bio Page Without Blocking the MRZ Zone',
-    seoTitle: 'Watermark a Passport Scan Safely Without Breaking OCR — ReadyDoc',
+    seoTitle: 'Watermark a Passport Copy Without MRZ — ReadyDoc',
     description:
       'Protect passport scans for hotel bookings, car rentals, and leases while leaving the bottom two-line OCR strip readable.',
     publishedAt: '2026-12-16',
@@ -234,10 +240,11 @@ export const GUIDES: GuideEntry[] = [
   },
   {
     slug: 'heic-iphone-photo-to-pdf',
+    ctaHref: '/heic-to-pdf-offline/',
     category: 'Format Fix',
     visual: 'heic-pdf',
     title: 'Turn iPhone HEIC Document Photos Into Standard Portal PDFs',
-    seoTitle: 'Convert iPhone HEIC Document Photos to PDF Without Uploading — ReadyDoc',
+    seoTitle: 'Convert iPhone HEIC Photos to PDF — ReadyDoc',
     description:
       'Decode Apple HEIC images locally, fix orientation, trim desk margins, and download compact PDFs or JPGs accepted anywhere.',
     publishedAt: '2026-12-16',
@@ -266,10 +273,11 @@ export const GUIDES: GuideEntry[] = [
   },
   {
     slug: 'strip-exif-gps-from-id-photos',
+    ctaHref: '/strip-exif-gps-photos/',
     category: 'Metadata Privacy',
     visual: 'exif-strip',
     title: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
-    seoTitle: 'Strip EXIF & GPS Location From ID Photos in Your Browser — ReadyDoc',
+    seoTitle: 'Strip EXIF & GPS From ID Photos — ReadyDoc',
     description:
       'Smartphone document snapshots embed home GPS coordinates and hardware serials. Learn how local canvas export wipes every header.',
     publishedAt: '2026-12-16',
@@ -298,10 +306,11 @@ export const GUIDES: GuideEntry[] = [
   },
   {
     slug: 'combine-front-back-id-one-pdf',
+    ctaHref: '/combine-id-front-and-back-pdf/',
     category: 'Multi-Page Pack',
     visual: 'front-back',
     title: 'Combine Front and Back ID Photos Into One Clean PDF',
-    seoTitle: 'Combine Front and Back of an ID Card Into One PDF (< 1 MB) — ReadyDoc',
+    seoTitle: 'Combine Front & Back ID Into One PDF — ReadyDoc',
     description:
       'Merge front and back ID snapshots onto ordered pages, trim excess desk clutter, and export one size-capped PDF.',
     publishedAt: '2026-12-16',
@@ -325,6 +334,159 @@ export const GUIDES: GuideEntry[] = [
         question: 'Can I combine existing PDFs with phone JPG or HEIC photos?',
         answer:
           'Yes. Drop PDF pages alongside JPG, PNG, or HEIC images into the same strip and export one unified PDF.',
+      },
+    ],
+  },
+  {
+    slug: 'what-to-write-on-id-watermark',
+    ctaHref: '/watermark-id-online/',
+    category: 'Identity & KYC',
+    visual: 'layers',
+    title: 'What to Write on an ID Copy Watermark: Templates by Purpose',
+    seoTitle: 'What to Write on an ID Copy Watermark — ReadyDoc',
+    description:
+      'Ready-made watermark lines for rentals, bank accounts, job applications and online seller checks, each with the recipient and the date.',
+    publishedAt: '2026-12-16',
+    updatedAt: '2026-12-16',
+    readMinutes: 3,
+    ctaLabel: 'Watermark My ID',
+    sections: [
+      {
+        heading: '1. Use the Same Three Parts Every Time',
+        summary:
+          'A useful watermark says what the copy is for, who it is for, and when you sent it. A copy that names one purpose, one recipient and one date is much harder to reuse anywhere else.',
+        copyTemplate: 'FOR [PURPOSE] ONLY · TO: [RECIPIENT] · [DATE]',
+      },
+      {
+        heading: '2. Pick a Line for Your Purpose',
+        summary:
+          'Copy the line that fits, then swap in the real recipient and today\'s date before you export.',
+        bullets: [
+          'House rental: "TENANCY APPLICATION ONLY · TO: [LANDLORD OR AGENT] · [DATE]"',
+          'Bank account: "ACCOUNT OPENING ONLY · TO: [BANK] · [DATE]"',
+          'Job application: "EMPLOYMENT VERIFICATION ONLY · TO: [COMPANY] · [DATE]"',
+          'Online seller check: "SELLER VERIFICATION ONLY · TO: [PLATFORM] · [DATE]"',
+          'Phone line: "MOBILE LINE REGISTRATION ONLY · TO: [CARRIER] · [DATE]"',
+        ],
+      },
+      {
+        heading: '3. Keep It Readable and Off the Key Fields',
+        summary:
+          'Write the line in capitals, keep it short enough to read at a glance, and place it so your photo, full name and ID number stay clear. Repeat it as a faint tiled layer if you want cropping to be harder.',
+      },
+    ],
+    faqs: [
+      {
+        question: 'Should I write "CONFIDENTIAL" on my ID copy?',
+        answer:
+          'It helps less than a specific line. "CONFIDENTIAL" does not say who the copy was for, so it can still be passed on. Name the purpose, the recipient and the date instead.',
+      },
+      {
+        question: 'Do I need a new watermark for each recipient?',
+        answer:
+          'Yes. Export a fresh copy for every request, so each copy only matches the one place you sent it.',
+      },
+    ],
+  },
+  {
+    slug: 'why-watermark-id-before-sending',
+    ctaHref: '/watermark-id-online/',
+    category: 'Identity & KYC',
+    visual: 'cross-line',
+    title: 'Why Watermark a Personal ID Copy Before Sharing It Online',
+    seoTitle: 'Why Watermark a Personal ID Before Sending — ReadyDoc',
+    description:
+      'An unmarked photo of a personal ID can be saved and reused by anyone who receives it. A short purpose watermark limits what that copy can be used for.',
+    publishedAt: '2026-12-16',
+    updatedAt: '2026-12-16',
+    readMinutes: 3,
+    ctaLabel: 'Watermark My ID',
+    sections: [
+      {
+        heading: '1. An Unmarked Copy Works for Anyone Who Has It',
+        summary:
+          'Once a personal ID photo is sent in a chat or email, it can be forwarded, saved and shown somewhere else. Nothing on a plain copy says where it was meant to go.',
+      },
+      {
+        heading: '2. A Purpose Line Ties the Copy to One Request',
+        summary:
+          'Writing the purpose, the recipient and the date across the copy makes it obvious when the same image turns up somewhere it was never sent.',
+        copyTemplate: 'TENANCY APPLICATION ONLY · TO: [AGENT] · [DATE]',
+      },
+      {
+        heading: '3. Do It Without Uploading Your Personal ID Anywhere',
+        summary:
+          'Many watermark sites ask you to upload the photo first. ReadyDoc adds the watermark inside your browser, so the image never leaves your phone or laptop.',
+        bullets: [
+          'Open ReadyDoc and drop the personal ID photo or PDF.',
+          'Type the purpose, recipient and date.',
+          'Export and send the watermarked copy instead of the original.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Will a watermark stop my personal ID from being accepted?',
+        answer:
+          'Keep your photo, full name and ID number clear and most requests that only need a copy will accept it. If a recipient asks for an unmarked copy, ask them why before you send one.',
+      },
+      {
+        question: 'Does ReadyDoc keep a copy of my personal ID?',
+        answer:
+          'No. The file is processed in your browser memory and is not uploaded to any server.',
+      },
+    ],
+  },
+  {
+    slug: 'portal-file-caps',
+    ctaHref: '/compress-pdf-under-1mb/',
+    category: 'Upload Limits',
+    visual: 'size-budget',
+    title: 'Common Portal File Size Limits & Target Compression Settings',
+    seoTitle: 'Portal PDF File Size Caps (100 KB–2 MB) — ReadyDoc',
+    description:
+      'Practical target file sizes for visa, government, HR, university, and banking upload forms—plus how to hit 100 KB, 200 KB, 500 KB, or 1 MB cleanly.',
+    publishedAt: '2026-12-16',
+    updatedAt: '2026-12-16',
+    readMinutes: 4,
+    ctaLabel: 'Compress Under Portal Limit',
+    sections: [
+      {
+        heading: '1. Common Portal Ceilings by Document Type',
+        summary:
+          'Upload forms usually fail for one of two reasons: a 5 MB smartphone photo hits a 500 KB–2 MB byte cap, or an exported PDF still has uncompressed bitmaps.',
+        bullets: [
+          '100 KB – 200 KB: Strict scholarship, government, and single-page ID photo boxes (target 1 page, cropped tight).',
+          '500 KB: Visa applications, embassy forms, and HR onboarding packets with 1–2 pages.',
+          '1 MB – 2 MB: Banking KYC, property rental agreements, and multi-page supporting statements.',
+        ],
+      },
+      {
+        heading: '2. Leave a 5%–10% Safety Margin Below the Cap',
+        summary:
+          'Some portals measure MiB (1,048,576 bytes) while others enforce strict 1,000,000-byte or even 950 KB checks after base64 overhead. ReadyDoc targets strictly under decimal KB/MB limits (e.g., < 500,000 B or < 1,000,000 B) so uploads pass reliably.',
+      },
+      {
+        heading: '3. Order of Operations for Sharp Text at Small Sizes',
+        summary:
+          'Always crop blank table edges and combine only necessary pages before applying compression.',
+        bullets: [
+          '100 KB target: Keep 1 page, crop empty desk borders first, check readability preview.',
+          '200 KB target: Ideal for front + back ID combined on 1–2 cropped pages.',
+          '500 KB – 1 MB target: Cleanly holds multi-page IDs, contracts, or bank statements.',
+        ],
+      },
+    ],
+    faqs: [
+      {
+        question: 'Why did a 980 KB file fail a "1 MB max" upload form?',
+        answer:
+          'Some web forms wrap uploads in multipart encoding or enforce strict 1,000,000-byte / 500,000-byte caps including HTTP boundaries. Dropping your target slightly (for example 450 KB or 900 KB in Custom KB) leaves safe headroom.',
+      },
+      {
+        question: 'Are portal compression presets processed offline?',
+        answer:
+          'Yes. ReadyDoc runs an iterative browser quality and resolution solver in local RAM with zero server uploads.',
       },
     ],
   },

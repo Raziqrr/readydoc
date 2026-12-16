@@ -1,0 +1,207 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+import AdSlot from '../components/AdSlot.astro';
+import GuideVisual from '../components/GuideVisual.astro';
+import { LeakChecker } from '../components/LeakChecker';
+import { isAdSlotConfigured } from '../lib/ads/adapter';
+
+const provider = import.meta.env.PUBLIC_AD_PROVIDER;
+const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID;
+const headerSlot = import.meta.env.PUBLIC_AD_SLOT_HEADER ?? '';
+const railSlot = import.meta.env.PUBLIC_AD_SLOT_RAIL ?? '';
+const footerSlot = import.meta.env.PUBLIC_AD_SLOT_FOOTER ?? '';
+
+const hasHeaderAd = isAdSlotConfigured(provider, clientId, headerSlot);
+const hasRailAd = isAdSlotConfigured(provider, clientId, railSlot);
+const hasFooterAd = isAdSlotConfigured(provider, clientId, footerSlot);
+
+const faqs = [
+  {
+    question: 'Why do redacted PDFs often still leak hidden text?',
+    answer:
+      'Drawing a black rectangle in Preview or a basic PDF editor only places a visual layer on top of the characters. Anyone who presses Ctrl+F or copies the page still extracts the original digits.',
+  },
+  {
+    question: 'Does the ReadyDoc leak checker upload my PDF or photo?',
+    answer:
+      'No. Your browser inspects the PDF text layer, annotations, metadata fields, and JPEG EXIF segments locally inside volatile RAM. Nothing is sent over the network or written to cookies/localStorage.',
+  },
+  {
+    question: 'How do I fix a PDF that failed the check?',
+    answer:
+      'Click "Fix & Flatten Now in ReadyDoc" right below your results. ReadyDoc re-draws cover boxes cleanly into rasterized page pixels with zero recoverable text layers and zero GPS/Author metadata.',
+  },
+  {
+    question: 'Can it detect GPS coordinates inside smartphone photos?',
+    answer:
+      'Yes. It parses JPEG APP1 EXIF headers to check for the TIFF GPSInfo tag (0x8825) as well as XMP streams and PNG text/eXIf metadata chunks.',
+  },
+];
+
+const jsonLd = [
+  {
+    '@context': 'https://schema.org',
+    '@type': 'WebApplication',
+    name: 'ReadyDoc — PDF Redaction & Metadata Leak Checker',
+    url: 'https://readydoc.dev/check-pdf-redaction/',
+    applicationCategory: 'UtilitiesApplication',
+    operatingSystem: 'Any',
+    browserRequirements: 'Requires HTML5 Canvas and JavaScript enabled',
+    isAccessibleForFree: true,
+    description:
+      'Verify inside your browser whether a redacted PDF still contains selectable text, unflattened annotations, Author metadata, or JPEG EXIF GPS tags.',
+    offers: {
+      '@type': 'Offer',
+      price: '0',
+      priceCurrency: 'USD',
+    },
+    publisher: {
+      '@type': 'Organization',
+      '@id': 'https://readydoc.dev/#organization',
+      name: 'ReadyDoc',
+      url: 'https://readydoc.dev/',
+    },
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'FAQPage',
+    mainEntity: faqs.map((faq) => ({
+      '@type': 'Question',
+      name: faq.question,
+      acceptedAnswer: {
+        '@type': 'Answer',
+        text: faq.answer,
+      },
+    })),
+  },
+  {
+    '@context': 'https://schema.org',
+    '@type': 'BreadcrumbList',
+    itemListElement: [
+      { '@type': 'ListItem', position: 1, name: 'Home', item: 'https://readydoc.dev/' },
+      {
+        '@type': 'ListItem',
+        position: 2,
+        name: 'Check PDF Redaction',
+        item: 'https://readydoc.dev/check-pdf-redaction/',
+      },
+    ],
+  },
+];
+---
+
+<BaseLayout
+  title="Check PDF Redaction & Metadata Leaks Free — ReadyDoc"
+  description="Verify in your browser whether a redacted PDF still contains copyable hidden text, annotations, PDF metadata, or JPEG GPS EXIF tags. Zero uploads."
+  jsonLd={jsonLd}
+>
+  <LeakChecker client:load />
+
+  {hasHeaderAd && (
+    <div class="mt-8">
+      <AdSlot
+        placement="header"
+        slotId={headerSlot}
+        minHeightPx={90}
+        label="Horizontal ad slot"
+      />
+    </div>
+  )}
+
+  <section
+    aria-label="How redaction leak inspection works"
+    class={`mt-8 grid gap-6 ${hasRailAd ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : ''}`}
+  >
+    <div class="pop-card space-y-5 rounded-2xl p-5 sm:p-7">
+      <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
+        <a href="/" class="hover:text-[#155ec2]">Home</a>
+        <span aria-hidden="true">/</span>
+        <span class="text-slate-900">Check PDF Redaction</span>
+      </nav>
+
+      <div class="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)] md:items-center">
+        <GuideVisual kind="flatten-redact" compact />
+        <div class="divide-y divide-[#dcebfa]">
+          <div class="py-2.5 first:pt-0">
+            <div class="text-xs font-bold text-[#155ec2]">1. Hidden text layer scan</div>
+            <p class="mt-0.5 text-xs text-slate-700">
+              Extracts any remaining PDF text characters and overlay annotations behind black boxes.
+            </p>
+          </div>
+          <div class="py-2.5">
+            <div class="text-xs font-bold text-[#155ec2]">2. PDF &amp; camera EXIF audit</div>
+            <p class="mt-0.5 text-xs text-slate-700">
+              Checks PDF Author/Creator fields, XMP streams, PNG text chunks, and JPEG GPS tags.
+            </p>
+          </div>
+          <div class="py-2.5 last:pb-0">
+            <div class="text-xs font-bold text-[#155ec2]">3. One-click browser flatten</div>
+            <p class="mt-0.5 text-xs text-slate-700">
+              Handoff stays purely in React memory so you can flatten pixels without re-uploading.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div class="space-y-2 border-t border-[#dcebfa] pt-4">
+        <h2 class="font-display text-base font-bold text-slate-950">Quick Answers</h2>
+        <div class="grid gap-3 sm:grid-cols-2">
+          {faqs.map((faq) => (
+            <div class="rounded-xl bg-[#f5f9ff] p-3.5">
+              <h3 class="text-xs font-bold text-slate-900">{faq.question}</h3>
+              <p class="mt-1 text-xs leading-relaxed text-slate-600">{faq.answer}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#dcebfa] pt-4 text-xs">
+        <a href="/guides/redact-bank-statement-safely/" class="font-bold text-[#155ec2] hover:underline">
+          Read guide: Black Out Bank Account Numbers Permanently →
+        </a>
+        <div class="flex flex-wrap gap-2">
+          <a
+            href="/black-out-pdf-permanently/"
+            class="rounded-lg bg-[#f5f9ff] px-2.5 py-1 font-semibold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-[#155ec2]"
+          >
+            Permanent Redact
+          </a>
+          <a
+            href="/strip-exif-gps-photos/"
+            class="rounded-lg bg-[#f5f9ff] px-2.5 py-1 font-semibold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-[#155ec2]"
+          >
+            Strip EXIF / GPS
+          </a>
+          <a
+            href="/flatten-pdf/"
+            class="rounded-lg bg-[#f5f9ff] px-2.5 py-1 font-semibold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-[#155ec2]"
+          >
+            Flatten PDF
+          </a>
+        </div>
+      </div>
+    </div>
+
+    {hasRailAd && (
+      <div class="space-y-4">
+        <AdSlot
+          placement="rail"
+          slotId={railSlot}
+          minHeightPx={250}
+          label="Sidebar ad slot"
+        />
+      </div>
+    )}
+  </section>
+
+  {hasFooterAd && (
+    <div class="mt-8">
+      <AdSlot
+        placement="footer"
+        slotId={footerSlot}
+        minHeightPx={90}
+        label="Footer banner slot"
+      />
+    </div>
+  )}
+</BaseLayout>

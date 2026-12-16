@@ -13,9 +13,11 @@ const aboutJsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'Organization',
+    '@id': 'https://readydoc.dev/#organization',
     name: 'ReadyDoc',
     url: 'https://readydoc.dev/',
     logo: 'https://readydoc.dev/apple-touch-icon.png',
+    sameAs: ['https://github.com/Raziqrr/readydoc'],
   },
 ];
 ---
@@ -27,7 +29,7 @@ const aboutJsonLd = [
 >
   <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-6 sm:p-8">
     <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-      <a href="/" class="hover:text-[#1d76e8]">Home</a>
+      <a href="/" class="hover:text-[#155ec2]">Home</a>
       <span aria-hidden="true">/</span>
       <span class="text-slate-900">About</span>
     </nav>
@@ -78,7 +80,7 @@ const aboutJsonLd = [
       >
         Open ReadyDoc Studio →
       </a>
-      <a href="/guides/" class="text-xs font-bold text-[#1d76e8] hover:underline">
+      <a href="/guides/" class="text-xs font-bold text-[#155ec2] hover:underline">
         Read preparation guides →
       </a>
     </div>

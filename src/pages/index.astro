@@ -23,9 +23,11 @@ const appJsonLd = {
   '@graph': [
     {
       '@type': 'Organization',
+      '@id': 'https://readydoc.dev/#organization',
       name: 'ReadyDoc',
       url: 'https://readydoc.dev/',
       logo: 'https://readydoc.dev/apple-touch-icon.png',
+      sameAs: ['https://github.com/Raziqrr/readydoc'],
     },
     {
       '@type': 'WebSite',
@@ -85,9 +87,14 @@ const appJsonLd = {
         <h2 id="guides-section" class="font-display text-lg font-bold text-slate-950">
           Document Prep Guides
         </h2>
-        <a href="/guides/" class="text-xs font-bold text-[#1d76e8] hover:underline">
-          View all {GUIDES.length} guides →
-        </a>
+        <div class="flex flex-wrap items-center gap-4">
+          <a href="/check-pdf-redaction/" class="text-xs font-bold text-[#155ec2] hover:underline">
+            Check PDF for leaked text →
+          </a>
+          <a href="/guides/" class="text-xs font-bold text-[#155ec2] hover:underline">
+            View all {GUIDES.length} guides →
+          </a>
+        </div>
       </div>
       <div class="grid gap-3.5 sm:grid-cols-2">
         {featuredGuides.map((g) => (
@@ -97,10 +104,10 @@ const appJsonLd = {
           >
             <GuideVisual kind={g.visual} compact />
             <div>
-              <div class="text-[11px] font-bold uppercase tracking-wider text-[#1d76e8]">
+              <div class="text-[11px] font-bold uppercase tracking-wider text-[#155ec2]">
                 {g.category}
               </div>
-              <div class="font-display mt-0.5 text-sm font-bold leading-snug text-slate-950 group-hover:text-[#1d76e8]">
+              <div class="font-display mt-0.5 text-sm font-bold leading-snug text-slate-950 group-hover:text-[#155ec2]">
                 {g.title}
               </div>
             </div>
