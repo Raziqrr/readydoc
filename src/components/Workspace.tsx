@@ -1,4 +1,4 @@
-import { Suspense, lazy, useCallback, useEffect, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
   Crop,
@@ -13,13 +13,17 @@ import type {
   CanvasLike,
   DocumentPage,
   ExportFormat,
+  ExportVerificationReport,
   NormalizedRect,
+  RedactionBox,
   RedactionMode,
   WatermarkLayer,
   WatermarkStyle,
 } from '../lib/types';
 import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from '../lib/constants';
 import { getOrientedDimensions, rotateStep } from '../lib/geometry';
+import { projectPiiSuggestions, type ProjectedPiiSuggestion } from '../lib/pii/projection';
+import type { PiiPageScanResult } from '../lib/pii/types';
 import {
   buildLayerForStyle,
   formatDefaultDate,
@@ -143,7 +147,12 @@ export function Workspace({
     fileCount: number;
     totalBytes: number;
     lowRes: boolean;
+    verification?: ExportVerificationReport;
   } | null>(null);
+
+  const [piiScansByPage, setPiiScansByPage] = useState<Record<string, PiiPageScanResult>>({});
+  const [ignoredPiiIds, setIgnoredPiiIds] = useState<string[]>([]);
+  const [piiScanning, setPiiScanning] = useState<boolean>(false);
 
   const activeIndex = Math.max(
     0,
@@ -151,6 +160,13 @@ export function Workspace({
   );
   const activePage = pages[activeIndex] ?? null;
   const activeLayer = layers.find((l) => l.id === activeLayerId) ?? layers[0] ?? null;
+
+  const ignoredPiiSet = useMemo(() => new Set(ignoredPiiIds), [ignoredPiiIds]);
+  const activePiiScan = activePage ? piiScansByPage[activePage.id] ?? null : null;
+  const activePiiSuggestions = useMemo(
+    () => projectPiiSuggestions(activePiiScan?.matches, activePage, ignoredPiiSet),
+    [activePiiScan, activePage, ignoredPiiSet]
+  );
 
   const pagesRef = useRef<DocumentPage[]>(pages);
   pagesRef.current = pages;
@@ -328,6 +344,9 @@ export function Workspace({
     setCropDirty(false);
     setSelectedRedactionId(null);
     setLastExportSummary(null);
+    setPiiScansByPage({});
+    setIgnoredPiiIds([]);
+    setPiiScanning(false);
     setErrors([]);
     setFilenameTouched(false);
     setBaseFilename('document-readydoc');
@@ -393,6 +412,12 @@ export function Workspace({
   }, [initialFiles, handleFilesConfirmed]);
 
   function handleDeletePage(id: string) {
+    setPiiScansByPage((prev) => {
+      if (!(id in prev)) return prev;
+      const next = { ...prev };
+      delete next[id];
+      return next;
+    });
     applyStudioEdit((cur) => {
       const nextPages = cur.pages.filter((p) => p.id !== id);
       return {
@@ -500,6 +525,58 @@ export function Workspace({
     }));
   }
 
+  function buildRedactionBoxFromSuggestion(suggestion: ProjectedPiiSuggestion): RedactionBox {
+    return {
+      id: `box-${Math.random().toString(36).slice(2, 9)}`,
+      ...suggestion.stageRect,
+      mode:
+        activeRedactionMode === 'pixelate'
+          ? 'pixelate'
+          : activeRedactionColor.toLowerCase() === '#ffffff'
+            ? 'solid-white'
+            : 'solid-black',
+      color: activeRedactionMode === 'pixelate' ? undefined : activeRedactionColor,
+    };
+  }
+
+  async function handleScanActivePagePii() {
+    if (!activePage || activePage.sourceType !== 'pdf') return;
+    setPiiScanning(true);
+    setErrors([]);
+    try {
+      const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
+      const scanned = await scanDocumentPagesForPii([activePage]);
+      setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
+    } catch (err) {
+      setErrors([err instanceof Error ? err.message : 'Unable to scan this PDF page locally.']);
+    } finally {
+      setPiiScanning(false);
+    }
+  }
+
+  function handleApplyPiiSuggestion(suggestion: ProjectedPiiSuggestion) {
+    const newBox = buildRedactionBoxFromSuggestion(suggestion);
+    updateActivePage(
+      (p) => ({ ...p, redactions: [...p.redactions, newBox] }),
+      undefined,
+      true
+    );
+    setSelectedRedactionId(newBox.id);
+    setToolMode('redact');
+  }
+
+  function handleApplyAllPii() {
+    if (!activePage || activePiiSuggestions.length === 0) return;
+    const newBoxes = activePiiSuggestions.map(buildRedactionBoxFromSuggestion);
+    updateActivePage(
+      (p) => ({ ...p, redactions: [...p.redactions, ...newBoxes] }),
+      undefined,
+      true
+    );
+    setSelectedRedactionId(newBoxes[newBoxes.length - 1]?.id ?? null);
+    setToolMode('redact');
+  }
+
   async function handleExport() {
     if (pages.length === 0) return;
     setExporting(true);
@@ -526,6 +603,15 @@ export function Workspace({
         }
       );
 
+      if (artifact.verification && !artifact.verification.passed) {
+        setLastExportSummary(null);
+        setErrors([
+          artifact.verification.failureReason ??
+            'Safety check blocked download because readable text or location tags remained in the exported file.',
+        ]);
+        return;
+      }
+
       if (artifact.extraFiles && artifact.extraFiles.length > 0) {
         artifact.extraFiles.forEach((f, idx) => {
           setTimeout(() => triggerBlobDownload(f.blob, f.filename), idx * 180);
@@ -539,6 +625,7 @@ export function Workspace({
         fileCount: artifact.extraFiles?.length ?? 1,
         totalBytes: artifact.totalBytes,
         lowRes: artifact.lowResolutionWarning,
+        verification: artifact.verification,
       });
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Export failed.']);
@@ -971,6 +1058,8 @@ export function Workspace({
                       true
                     )
                   }
+                  piiSuggestions={activePiiSuggestions}
+                  onApplyPiiSuggestion={handleApplyPiiSuggestion}
                 />
               )}
             </div>
@@ -1060,6 +1149,15 @@ export function Workspace({
               exportProgress={exportProgress}
               lastExportSummary={lastExportSummary}
               onExport={() => void handleExport()}
+              piiScanResult={activePiiScan}
+              piiSuggestions={activePiiSuggestions}
+              piiScanning={piiScanning}
+              hasIgnoredPii={ignoredPiiIds.length > 0}
+              onScanPii={() => void handleScanActivePagePii()}
+              onApplyPiiSuggestion={handleApplyPiiSuggestion}
+              onApplyAllPii={handleApplyAllPii}
+              onIgnorePii={(id) => setIgnoredPiiIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
+              onResetIgnoredPii={() => setIgnoredPiiIds([])}
             />
           </div>
           </Suspense>

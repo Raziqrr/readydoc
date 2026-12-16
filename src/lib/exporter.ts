@@ -14,13 +14,16 @@ import { renderPageToCanvas } from './compositor';
 import { compressCanvasToBudget } from './compressor';
 import { sanitizeFilename } from './geometry';
 import { decodePageSourceToCanvas } from './ingest';
+import type { PdfJsModule } from './leakCheck';
+import { verifyExportArtifact } from './verifyExport';
 
 export const EXPORTERS: Record<ExportFormat, DocumentExporter> = {
   pdf: {
     format: 'pdf',
     async package(pages: EncodedPage[], baseFilename: string): Promise<ExportArtifact> {
       const { PDFDocument } = await import('pdf-lib');
-      const pdf = await PDFDocument.create();
+      // Omit Creator/Producer/timestamp metadata so exported PDFs contain zero identifying headers.
+      const pdf = await PDFDocument.create({ updateMetadata: false });
       for (const page of pages) {
         const embedded =
           page.mime === 'image/png' ? await pdf.embedPng(page.bytes) : await pdf.embedJpg(page.bytes);
@@ -32,7 +35,7 @@ export const EXPORTERS: Record<ExportFormat, DocumentExporter> = {
           height: embedded.height,
         });
       }
-      const pdfBytes = await pdf.save();
+      const pdfBytes = await pdf.save({ updateFieldAppearances: false });
       const blob = new Blob([new Uint8Array(pdfBytes)], { type: 'application/pdf' });
       const cleanName = sanitizeFilename(baseFilename);
       return {
@@ -152,7 +155,8 @@ export async function exportDocumentPack(
   layers: WatermarkLayer[],
   options: ExportOptions,
   onProgress?: (current: number, total: number, notice?: string) => void,
-  factory: CanvasFactory = browserCanvasFactory
+  factory: CanvasFactory = browserCanvasFactory,
+  pdfjsLoader?: () => Promise<PdfJsModule>
 ): Promise<ExportArtifact> {
   if (pages.length === 0) {
     throw new Error('Add at least one document page before exporting.');
@@ -219,10 +223,18 @@ export async function exportDocumentPack(
   }
 
   const exporter = EXPORTERS[options.format];
-  const artifact = await exporter.package(encodedPages, options.baseFilename);
+  const packaged = await exporter.package(encodedPages, options.baseFilename);
+  const artifact: ExportArtifact = {
+    ...packaged,
+    lowResolutionWarning: packaged.lowResolutionWarning || steppedDownAny,
+    usedMaxEdge: steppedDownAny ? lowestEdgeUsed : packaged.usedMaxEdge,
+  };
+
+  onProgress?.(pages.length, pages.length, 'Checking exported file…');
+  const verification = await verifyExportArtifact(artifact, pdfjsLoader);
+
   return {
     ...artifact,
-    lowResolutionWarning: artifact.lowResolutionWarning || steppedDownAny,
-    usedMaxEdge: steppedDownAny ? lowestEdgeUsed : artifact.usedMaxEdge,
+    verification,
   };
 }

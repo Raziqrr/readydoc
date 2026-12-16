@@ -1,0 +1,163 @@
+import { describe, expect, it } from 'vitest';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { buildPiiMatchesFromRuns, scanDocumentPagesForPii } from '../src/lib/pii/pdfTextScanner';
+import { projectPiiSuggestions } from '../src/lib/pii/projection';
+import { ibanMod97Check, luhnCheck } from '../src/lib/pii/rules';
+import type { DocumentPage } from '../src/lib/types';
+
+async function buildSamplePiiPdf(): Promise<Blob> {
+  const pdf = await PDFDocument.create();
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  const page = pdf.addPage([612, 792]);
+  page.drawText('Tenant: john.doe@acme-realty.com', { x: 72, y: 700, size: 12, font });
+  page.drawText('Mobile: +60 12-345 6789 | Invoice: 2026-12-16', { x: 72, y: 676, size: 12, font });
+  page.drawText('Passport No: A98765432 | National ID: 900101-14-5521', { x: 72, y: 652, size: 12, font });
+  page.drawText('Card: 4111 1111 1111 1111 | Ref: 1234 5678 9012 3456', { x: 72, y: 628, size: 12, font });
+  page.drawText('IBAN: DE89 3704 0044 0532 0130 00', { x: 72, y: 604, size: 12, font });
+  const bytes = await pdf.save();
+  return new Blob([new Uint8Array(bytes)], { type: 'application/pdf' });
+}
+
+describe('Client-side PII detector (#17)', () => {
+  it('validates Luhn payment cards and MOD-97 IBANs while rejecting random digits', () => {
+    expect(luhnCheck('4111 1111 1111 1111')).toBe(true);
+    expect(luhnCheck('1234 5678 9012 3456')).toBe(false);
+    expect(luhnCheck('4444 4444 4444 4444')).toBe(false);
+
+    expect(ibanMod97Check('DE89 3704 0044 0532 0130 00')).toBe(true);
+    expect(ibanMod97Check('DE00 3704 0044 0532 0130 00')).toBe(false);
+  });
+
+  it('reconstructs split text runs and slices sub-rect boxes without boxing surrounding labels', () => {
+    const matches = buildPiiMatchesFromRuns([
+      { text: 'Email:', rawRect: { x: 0.1, y: 0.2, width: 0.08, height: 0.02 } },
+      { text: 'alice@example.org', rawRect: { x: 0.19, y: 0.2, width: 0.22, height: 0.02 } },
+      { text: 'Date:', rawRect: { x: 0.1, y: 0.25, width: 0.06, height: 0.02 } },
+      { text: '2026-12-16', rawRect: { x: 0.17, y: 0.25, width: 0.12, height: 0.02 } },
+    ]);
+
+    expect(matches).toHaveLength(1);
+    expect(matches[0].category).toBe('email');
+    expect(matches[0].maskedPreview).toBe('a***@example.org');
+    // Should align tightly over alice@example.org (~0.19..0.41), NOT starting at Email: (0.10)
+    expect(matches[0].rawRect.x).toBeGreaterThan(0.18);
+    expect(matches[0].rawRect.x + matches[0].rawRect.width).toBeLessThan(0.43);
+  });
+
+  it('prevents ReDoS exponential backtracking on long repetitive inputs', () => {
+    const hostileLine = `${'9'.repeat(5000)}-${'a'.repeat(5000)}@${'b'.repeat(2000)}`;
+    const started = performance.now();
+    const matches = buildPiiMatchesFromRuns([
+      { text: hostileLine, rawRect: { x: 0.05, y: 0.1, width: 0.8, height: 0.02 } },
+    ]);
+    const elapsedMs = performance.now() - started;
+
+    expect(elapsedMs).toBeLessThan(50);
+    expect(Array.isArray(matches)).toBe(true);
+  });
+
+  it('scans a generated PDF end-to-end in RAM and finds email, phone, valid Luhn card, IBAN, and IDs', async () => {
+    const pdfBlob = await buildSamplePiiPdf();
+    const page: DocumentPage = {
+      id: 'pg-test-1',
+      sourceName: 'statement.pdf (p.1)',
+      sourceType: 'pdf',
+      sourceBlob: pdfBlob,
+      pdfPageNumber: 1,
+      width: 1224,
+      height: 1584,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: true,
+    };
+
+    const resultMap = await scanDocumentPagesForPii([page], () =>
+      import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as Promise<typeof import('pdfjs-dist')>
+    );
+    const scan = resultMap['pg-test-1'];
+    expect(scan.hasTextLayer).toBe(true);
+
+    const categories = new Set(scan.matches.map((m) => m.category));
+    expect(categories.has('email')).toBe(true);
+    expect(categories.has('phone')).toBe(true);
+    expect(categories.has('card')).toBe(true);
+    expect(categories.has('iban')).toBe(true);
+    expect(categories.has('national-id')).toBe(true);
+
+    // Non-Luhn 1234 5678 9012 3456 should NOT be matched as card; date 2026-12-16 should NOT be matched
+    expect(scan.matches.some((m) => m.maskedPreview.includes('3456'))).toBe(false);
+    expect(scan.matches.some((m) => m.maskedPreview.includes('12-16'))).toBe(false);
+  });
+
+  it('reports hasTextLayer=false cleanly for flat image pages', async () => {
+    const imagePage: DocumentPage = {
+      id: 'pg-img-1',
+      sourceName: 'photo.jpg',
+      sourceType: 'image',
+      sourceBlob: new Blob([new Uint8Array([0xff, 0xd8, 0xff, 0xd9])], { type: 'image/jpeg' }),
+      width: 800,
+      height: 600,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: true,
+    };
+
+    const resultMap = await scanDocumentPagesForPii([imagePage]);
+    expect(resultMap['pg-img-1']).toEqual({
+      hasTextLayer: false,
+      textItemCount: 0,
+      matches: [],
+    });
+  });
+
+  it('projects PII suggestions across rotation/crop and suppresses covered or ignored items', () => {
+    const matches = [
+      {
+        id: 'm-email',
+        category: 'email' as const,
+        label: 'Email',
+        maskedPreview: 'a***@b.com',
+        rawRect: { x: 0.2, y: 0.2, width: 0.2, height: 0.05 },
+      },
+      {
+        id: 'm-phone',
+        category: 'phone' as const,
+        label: 'Phone',
+        maskedPreview: '•••• 6789',
+        rawRect: { x: 0.2, y: 0.5, width: 0.2, height: 0.05 },
+      },
+    ];
+
+    const rotatedCropped = projectPiiSuggestions(
+      matches,
+      {
+        prep: { rotation: 90, crop: { x: 0.7, y: 0.15, width: 0.2, height: 0.3 } },
+        redactions: [],
+      },
+      new Set(['m-phone'])
+    );
+    expect(rotatedCropped).toHaveLength(1);
+    expect(rotatedCropped[0].id).toBe('m-email');
+
+    const covered = projectPiiSuggestions(
+      matches,
+      {
+        prep: { rotation: 0, crop: null },
+        redactions: [
+          {
+            id: 'box-1',
+            mode: 'solid-black',
+            x: 0.19,
+            y: 0.19,
+            width: 0.22,
+            height: 0.07,
+          },
+        ],
+      },
+      new Set()
+    );
+    expect(covered.map((s) => s.id)).toEqual(['m-phone']);
+  });
+});

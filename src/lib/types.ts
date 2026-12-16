@@ -150,6 +150,23 @@ export interface EncodedPage {
   height: number;
 }
 
+export interface ExportVerificationCheck {
+  label: string;
+  passed: boolean;
+}
+
+export interface ExportVerificationReport {
+  passed: boolean;
+  checkedFileCount: number;
+  selectableChars: number;
+  annotations: number;
+  metadataTags: number;
+  exifGpsFound: boolean;
+  summaryText: string;
+  failureReason?: string;
+  checks: ExportVerificationCheck[];
+}
+
 export interface ExportArtifact {
   filename: string;
   blob: Blob;
@@ -158,6 +175,7 @@ export interface ExportArtifact {
   lowResolutionWarning: boolean;
   usedMaxEdge: number;
   extraFiles?: Array<{ filename: string; blob: Blob }>;
+  verification?: ExportVerificationReport;
 }
 
 export interface DocumentExporter {

@@ -21,6 +21,8 @@ import {
   Plus,
   RotateCcw,
   RotateCw,
+  ScanSearch,
+  ShieldCheck,
   SlidersHorizontal,
   SquarePen,
   Trash2,
@@ -30,6 +32,7 @@ import { parsePageRange } from '../lib/compositor';
 import type {
   DocumentPage,
   ExportFormat,
+  ExportVerificationReport,
   NormalizedRect,
   RedactionMode,
   WatermarkAnchor,
@@ -37,6 +40,8 @@ import type {
   WatermarkStyle,
   WatermarkWeight,
 } from '../lib/types';
+import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
+import type { PiiPageScanResult } from '../lib/pii/types';
 import { WATERMARK_COLORS, WATERMARK_TYPES } from '../lib/presets';
 import type { StageToolMode } from './StageCanvas';
 
@@ -81,8 +86,18 @@ interface InspectorPanelProps {
     fileCount: number;
     totalBytes: number;
     lowRes: boolean;
+    verification?: ExportVerificationReport;
   } | null;
   onExport: () => void;
+  piiScanResult: PiiPageScanResult | null;
+  piiSuggestions: ProjectedPiiSuggestion[];
+  piiScanning: boolean;
+  hasIgnoredPii: boolean;
+  onScanPii: () => void;
+  onApplyPiiSuggestion: (suggestion: ProjectedPiiSuggestion) => void;
+  onApplyAllPii: () => void;
+  onIgnorePii: (id: string) => void;
+  onResetIgnoredPii: () => void;
 }
 
 const STYLE_LABELS: Record<WatermarkStyle, string> = {
@@ -216,6 +231,15 @@ export function InspectorPanel(props: InspectorPanelProps) {
     exportProgress,
     lastExportSummary,
     onExport,
+    piiScanResult,
+    piiSuggestions,
+    piiScanning,
+    hasIgnoredPii,
+    onScanPii,
+    onApplyPiiSuggestion,
+    onApplyAllPii,
+    onIgnorePii,
+    onResetIgnoredPii,
   } = props;
 
   const [openModules, setOpenModules] = useState<Record<string, boolean>>({
@@ -1045,8 +1069,121 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 </div>
               </div>
             ) : (
-              <div className="space-y-3 border-t border-[#e2edfc] pt-3">
-                <SectionHeading icon={Palette} title="Cover Box Style" />
+              <>
+                <div className="space-y-2.5 border-t border-[#e2edfc] pt-3">
+                  <SectionHeading icon={ScanSearch} title="Private Text Check" />
+
+                  <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3 text-xs">
+                    {activePage?.sourceType !== 'pdf' ? (
+                      <p className="leading-relaxed text-slate-600">
+                        Images have no readable text layer. Draw cover boxes directly on the page.
+                      </p>
+                    ) : (
+                      <>
+                        <div className="flex items-center justify-between gap-2">
+                          <button
+                            type="button"
+                            disabled={piiScanning}
+                            onClick={onScanPii}
+                            className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-white px-3 py-1.5 text-xs font-bold text-slate-900 transition-colors hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60"
+                          >
+                            <ScanSearch className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
+                            {piiScanning
+                              ? 'Scanning…'
+                              : piiScanResult
+                                ? 'Re-scan page'
+                                : 'Find private text'}
+                          </button>
+
+                          {piiSuggestions.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={onApplyAllPii}
+                              className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border border-slate-900 bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950 shadow-[0_1.5px_0_#0f172a] hover:bg-[#70b9ff]"
+                            >
+                              Hide all ({piiSuggestions.length})
+                            </button>
+                          )}
+                        </div>
+
+                        <div aria-live="polite" className="space-y-1.5">
+                          {!piiScanResult && !piiScanning && (
+                            <p className="text-[11px] leading-relaxed text-slate-600">
+                              Finds emails, phone numbers, card digits, IBANs, and IDs on this PDF page in your browser.
+                            </p>
+                          )}
+
+                          {piiScanResult && !piiScanResult.hasTextLayer && (
+                            <p className="text-[11px] leading-relaxed text-slate-600">
+                              Scanned PDF page — no text layer found. Draw cover boxes directly.
+                            </p>
+                          )}
+
+                          {piiScanResult &&
+                            piiScanResult.hasTextLayer &&
+                            piiSuggestions.length === 0 && (
+                              <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-800">
+                                <span className="font-semibold">
+                                  No uncovered emails, phones, cards, or IDs found.
+                                </span>
+                                {hasIgnoredPii && (
+                                  <button
+                                    type="button"
+                                    onClick={onResetIgnoredPii}
+                                    className="shrink-0 cursor-pointer font-bold text-[#155ec2] hover:underline"
+                                  >
+                                    Reset
+                                  </button>
+                                )}
+                              </div>
+                            )}
+
+                          {piiSuggestions.length > 0 && (
+                            <ul className="sky-scrollbar max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                              {piiSuggestions.map((s) => (
+                                <li
+                                  key={s.id}
+                                  className="flex items-center justify-between gap-2 rounded-lg border border-[#dcebfa] bg-white px-2.5 py-1.5"
+                                >
+                                  <div className="min-w-0">
+                                    <div className="text-[11px] font-bold text-[#155ec2]">
+                                      {s.label}
+                                    </div>
+                                    <div className="tabular-nums truncate text-xs font-semibold text-slate-800">
+                                      {s.maskedPreview}
+                                    </div>
+                                  </div>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() => onApplyPiiSuggestion(s)}
+                                      aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
+                                      className="cursor-pointer rounded-lg bg-[#55abff] px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-[#70b9ff]"
+                                    >
+                                      Hide
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() => onIgnorePii(s.id)}
+                                      aria-label={`Ignore ${s.label.toLowerCase()} ${s.maskedPreview}`}
+                                      title="Ignore suggestion"
+                                      className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800"
+                                    >
+                                      <X className="h-3.5 w-3.5" aria-hidden="true" />
+                                    </button>
+                                  </div>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                <div className="space-y-3 border-t border-[#e2edfc] pt-3">
+                  <SectionHeading icon={Palette} title="Cover Box Style" />
 
                 <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
                   <div className="flex items-center justify-between">
@@ -1145,6 +1282,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   </div>
                 )}
               </div>
+              </>
             )}
           </div>
         )}
@@ -1334,6 +1472,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   <div className="tabular-nums mt-0.5 text-[11px]">
                     {formatBytes(lastExportSummary.totalBytes)}
                   </div>
+                  {lastExportSummary.verification?.passed && (
+                    <div className="mt-1.5 flex items-start gap-1.5 border-t border-emerald-200/80 pt-1.5 text-[11px] font-semibold text-emerald-800">
+                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      <span className="tabular-nums">
+                        Verified clean · {lastExportSummary.verification.summaryText}
+                      </span>
+                    </div>
+                  )}
                 </div>
               )}
             </div>

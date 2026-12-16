@@ -18,6 +18,7 @@ import type {
   RedactionMode,
   WatermarkLayer,
 } from '../lib/types';
+import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
 import { browserCanvasFactory, purgeCanvas } from '../lib/canvasLifecycle';
 import { renderPageToCanvas } from '../lib/compositor';
 import { clamp01, getOrientedDimensions, normalizeRect } from '../lib/geometry';
@@ -49,6 +50,8 @@ interface StageCanvasProps {
   onExitCrop: () => void;
   onCancelCrop: () => void;
   onRotatePage: (delta: 90 | -90) => void;
+  piiSuggestions?: ProjectedPiiSuggestion[];
+  onApplyPiiSuggestion?: (suggestion: ProjectedPiiSuggestion) => void;
 }
 
 const PREVIEW_MAX_EDGE = 1100;
@@ -192,6 +195,8 @@ export function StageCanvas({
   onExitCrop,
   onCancelCrop,
   onRotatePage,
+  piiSuggestions = [],
+  onApplyPiiSuggestion,
 }: StageCanvasProps) {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCacheRef = useRef<{ pageId: string; canvas: CanvasLike } | null>(null);
@@ -766,6 +771,31 @@ export function StageCanvas({
                 Loading page…
               </div>
             )}
+
+            {/* Clickable PII Suggestion Ghost Outlines */}
+            {toolMode === 'redact' &&
+              onApplyPiiSuggestion &&
+              piiSuggestions.map((s) => (
+                <button
+                  key={s.id}
+                  type="button"
+                  onPointerDown={(e) => e.stopPropagation()}
+                  onClick={() => onApplyPiiSuggestion(s)}
+                  aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
+                  title={`Click to hide ${s.label.toLowerCase()} (${s.maskedPreview})`}
+                  style={{
+                    left: `${s.stageRect.x * 100}%`,
+                    top: `${s.stageRect.y * 100}%`,
+                    width: `${s.stageRect.width * 100}%`,
+                    height: `${s.stageRect.height * 100}%`,
+                  }}
+                  className="group absolute z-10 cursor-pointer rounded-[3px] border-2 border-dashed border-[#155ec2] bg-[#55abff]/15 transition-colors hover:bg-[#55abff]/35 focus-visible:outline-2 focus-visible:outline-[#155ec2]"
+                >
+                  <span className="pointer-events-none absolute -top-5 left-0 hidden whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white shadow group-hover:inline-block group-focus-visible:inline-block">
+                    Hide {s.label}
+                  </span>
+                </button>
+              ))}
 
             {/* 8-Handle Resizable Cover Boxes */}
             {toolMode === 'redact' &&
