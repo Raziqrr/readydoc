@@ -18,4 +18,7 @@ ReadyDoc processes every document strictly in volatile browser memory:
 
 ## Reporting a Vulnerability
 
-If you find a security issue, open a private security advisory on the repository or contact the maintainer before public disclosure. Do not submit real personal IDs in bug reports.
+If you find a security issue or accidental secret exposure:
+
+1. Use GitHub **Private Vulnerability Reporting** (**Security → Advisories → Report a vulnerability** on `Raziqrr/readydoc`), or email `hello@readydoc.dev` before public disclosure.
+2. Do not open a public GitHub issue for unpatched security bugs, and never attach real personal IDs or financial statements to bug reports.
