@@ -392,32 +392,6 @@ export function Workspace({
     void handleFilesConfirmed(initialFiles);
   }, [initialFiles, handleFilesConfirmed]);
 
-  async function handleLoadSampleCard() {
-    setIngesting(true);
-    setErrors([]);
-    setIngestMessage('Generating synthetic sample card…');
-    try {
-      const { createSampleMockIdPage } = await import('../lib/sample');
-      const samplePage = await createSampleMockIdPage();
-      if (samplePage.thumbnailUrl) {
-        createdThumbUrlsRef.current.add(samplePage.thumbnailUrl);
-      }
-      if (pagesRef.current.length === 0 && !filenameTouched) {
-        setBaseFilename('sample-id-readydoc');
-      }
-      updatePresent((cur) => ({
-        ...cur,
-        pages: [...cur.pages, samplePage],
-        activePageId: cur.activePageId ?? samplePage.id,
-      }));
-    } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'Unable to create sample card.']);
-    } finally {
-      setIngesting(false);
-      setIngestMessage(null);
-    }
-  }
-
   function handleDeletePage(id: string) {
     applyStudioEdit((cur) => {
       const nextPages = cur.pages.filter((p) => p.id !== id);
@@ -749,17 +723,6 @@ export function Workspace({
                 className="pop-pill-btn inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
                 {ingesting ? ingestMessage ?? 'Loading…' : 'Choose files'}
-              </button>
-              <button
-                type="button"
-                disabled={ingesting}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void handleLoadSampleCard();
-                }}
-                className="inline-flex cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:bg-[#eef5ff] disabled:opacity-60"
-              >
-                Try with sample ID card
               </button>
             </div>
           </div>
