@@ -1,5 +1,7 @@
 # ReadyDoc
 
+[![As seen on Open Source Alternatives](https://www.opensourcealternatives.to/badge-osa.svg)](https://www.opensourcealternatives.to)
+
 **[ReadyDoc](https://readydoc.dev/)** prepares sensitive documents (`JPG`, `PNG`, `WebP`, `HEIC`, and `PDF`) directly in your browser at **[readydoc.dev](https://readydoc.dev/)**. Zero files upload to any server.
 
 ## Capabilities
