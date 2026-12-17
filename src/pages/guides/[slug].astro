@@ -4,6 +4,7 @@ import AdSlot from '../../components/AdSlot.astro';
 import GuideVisual from '../../components/GuideVisual.astro';
 import { isAdSlotConfigured } from '../../lib/ads/adapter';
 import { GUIDES, type GuideEntry } from '../../lib/guides';
+import { buildOrganizationJsonLd } from '../../lib/seo';
 
 export function getStaticPaths() {
   return GUIDES.map((guide) => ({
@@ -37,22 +38,8 @@ const jsonLd = [
     dateModified: guide.updatedAt,
     mainEntityOfPage: canonicalArticleUrl,
     image: 'https://readydoc.dev/og-card.png',
-    author: {
-      '@type': 'Organization',
-      '@id': 'https://readydoc.dev/#organization',
-      name: 'ReadyDoc',
-      url: 'https://readydoc.dev/',
-      sameAs: ['https://github.com/Raziqrr/readydoc'],
-    },
-    publisher: {
-      '@type': 'Organization',
-      '@id': 'https://readydoc.dev/#organization',
-      name: 'ReadyDoc',
-      logo: {
-        '@type': 'ImageObject',
-        url: 'https://readydoc.dev/apple-touch-icon.png',
-      },
-    },
+    author: buildOrganizationJsonLd(false),
+    publisher: buildOrganizationJsonLd(false),
   },
   {
     '@context': 'https://schema.org',

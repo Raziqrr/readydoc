@@ -5,6 +5,7 @@ import GuideVisual from '../components/GuideVisual.astro';
 import OfflineProofTest from '../components/OfflineProofTest.astro';
 import { LeakChecker } from '../components/LeakChecker';
 import { isAdSlotConfigured } from '../lib/ads/adapter';
+import { buildWebApplicationJsonLd } from '../lib/seo';
 
 const provider = import.meta.env.PUBLIC_AD_PROVIDER;
 const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID;
@@ -40,29 +41,13 @@ const faqs = [
 ];
 
 const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebApplication',
+  buildWebApplicationJsonLd({
     name: 'ReadyDoc — PDF Redaction & Metadata Leak Checker',
     url: 'https://readydoc.dev/check-pdf-redaction/',
-    applicationCategory: 'UtilitiesApplication',
-    operatingSystem: 'Any',
-    browserRequirements: 'Requires HTML5 Canvas and JavaScript enabled',
-    isAccessibleForFree: true,
     description:
-      'Verify inside your browser whether a redacted PDF still contains selectable text, unflattened annotations, Author metadata, or JPEG EXIF GPS tags.',
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-    },
-    publisher: {
-      '@type': 'Organization',
-      '@id': 'https://readydoc.dev/#organization',
-      name: 'ReadyDoc',
-      url: 'https://readydoc.dev/',
-    },
-  },
+      'Verify inside your browser on readydoc.dev whether a redacted PDF still contains selectable text, unflattened annotations, Author metadata, or JPEG EXIF GPS tags.',
+    includePublisher: true,
+  }),
   {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',

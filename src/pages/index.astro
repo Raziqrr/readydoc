@@ -5,6 +5,12 @@ import GuideVisual from '../components/GuideVisual.astro';
 import { Workspace } from '../components/Workspace';
 import { isAdSlotConfigured } from '../lib/ads/adapter';
 import { GUIDES } from '../lib/guides';
+import {
+  buildOrganizationJsonLd,
+  buildWebApplicationJsonLd,
+  READYDOC_ALTERNATE_NAMES,
+  READYDOC_HOME_URL,
+} from '../lib/seo';
 
 const featuredGuides = GUIDES.slice(0, 4);
 
@@ -21,42 +27,28 @@ const hasFooterAd = isAdSlotConfigured(provider, clientId, footerSlot);
 const appJsonLd = {
   '@context': 'https://schema.org',
   '@graph': [
-    {
-      '@type': 'Organization',
-      '@id': 'https://readydoc.dev/#organization',
-      name: 'ReadyDoc',
-      url: 'https://readydoc.dev/',
-      logo: 'https://readydoc.dev/apple-touch-icon.png',
-      email: 'hello@readydoc.dev',
-      sameAs: ['https://github.com/Raziqrr/readydoc'],
-    },
+    buildOrganizationJsonLd(false),
     {
       '@type': 'WebSite',
       name: 'ReadyDoc',
-      url: 'https://readydoc.dev/',
+      alternateName: READYDOC_ALTERNATE_NAMES,
+      url: READYDOC_HOME_URL,
     },
-    {
-      '@type': 'WebApplication',
+    buildWebApplicationJsonLd({
+      withContext: false,
       name: 'ReadyDoc',
-      url: 'https://readydoc.dev/',
-      applicationCategory: 'UtilitiesApplication',
-      operatingSystem: 'Any',
-      browserRequirements: 'Requires HTML5 Canvas and JavaScript enabled',
-      isAccessibleForFree: true,
+      alternateName: READYDOC_ALTERNATE_NAMES,
+      url: READYDOC_HOME_URL,
       description:
-        'Watermark IDs and PDFs, flatten permanent cover boxes, crop pages, and shrink documents to target file sizes completely in your browser.',
+        'ReadyDoc (readydoc.dev) watermarks IDs and PDFs, flattens permanent cover boxes, strips EXIF/GPS tags, crops pages, and shrinks documents to target file sizes completely in your browser.',
       featureList: [
         'Diagonal cross-line, tiled grid, diagonal banner, and corner seal watermarks',
         'Permanent pixel-flattened solid cover boxes and block pixelation',
+        'Client-side PDF redaction and EXIF/GPS metadata leak checker',
         'Interactive crop, 90-degree rotation, and multi-page reordering',
         'Exact KB/MB PDF, JPG, and PNG compression in browser memory',
       ],
-      offers: {
-        '@type': 'Offer',
-        price: '0',
-        priceCurrency: 'USD',
-      },
-    },
+    }),
   ],
 };
 ---

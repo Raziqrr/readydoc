@@ -1,26 +1,18 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
 import OfflineProofTest from '../components/OfflineProofTest.astro';
+import { buildOrganizationJsonLd } from '../lib/seo';
 
 const aboutJsonLd = [
   {
     '@context': 'https://schema.org',
     '@type': 'AboutPage',
-    name: 'About ReadyDoc',
+    name: 'About ReadyDoc (readydoc.dev)',
     url: 'https://readydoc.dev/about/',
     description:
-      'Browser-local document preparation tool for watermarking, flattened cover-box redaction, cropping, and size-capped PDF compression.',
+      'Browser-local document preparation tool at readydoc.dev for watermarking, flattened cover-box redaction, cropping, and size-capped PDF compression.',
   },
-  {
-    '@context': 'https://schema.org',
-    '@type': 'Organization',
-    '@id': 'https://readydoc.dev/#organization',
-    name: 'ReadyDoc',
-    url: 'https://readydoc.dev/',
-    logo: 'https://readydoc.dev/apple-touch-icon.png',
-    email: 'hello@readydoc.dev',
-    sameAs: ['https://github.com/Raziqrr/readydoc'],
-  },
+  buildOrganizationJsonLd(true),
 ];
 ---
 
@@ -44,7 +36,7 @@ const aboutJsonLd = [
         Built so private scans stay on your device.
       </h1>
       <p class="mt-2 text-sm leading-relaxed text-slate-600">
-        People routinely send passports, national IDs, and bank statements to third-party servers just to add a corner watermark or shrink a file under 1 MB. ReadyDoc runs the entire pipeline inside your browser instead.
+        People routinely send passports, national IDs, and bank statements to third-party servers just to add a corner watermark or shrink a file under 1 MB. <strong>ReadyDoc (readydoc.dev)</strong> is a free, open-source browser utility that runs the entire pipeline on your device—not a cloud document-storage service.
       </p>
     </header>
 

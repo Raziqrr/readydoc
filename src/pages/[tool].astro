@@ -6,6 +6,7 @@ import OfflineProofTest from '../components/OfflineProofTest.astro';
 import { Workspace } from '../components/Workspace';
 import { isAdSlotConfigured } from '../lib/ads/adapter';
 import { shouldShowOfflineProofForSlug } from '../lib/offlineProof';
+import { buildWebApplicationJsonLd } from '../lib/seo';
 import {
   COMPRESS_PRESET_LINKS,
   FOOTER_CONVERT_LINKS,
@@ -54,22 +55,12 @@ const hasRailAd = isAdSlotConfigured(provider, clientId, railSlot);
 const hasFooterAd = isAdSlotConfigured(provider, clientId, footerSlot);
 
 const jsonLd = [
-  {
-    '@context': 'https://schema.org',
-    '@type': 'WebApplication',
+  buildWebApplicationJsonLd({
     name: `ReadyDoc — ${tool.badge}`,
     url: canonicalToolUrl,
-    applicationCategory: 'UtilitiesApplication',
-    operatingSystem: 'Any',
-    browserRequirements: 'Requires HTML5 Canvas and JavaScript enabled',
-    isAccessibleForFree: true,
     description: tool.description,
-    offers: {
-      '@type': 'Offer',
-      price: '0',
-      priceCurrency: 'USD',
-    },
-  },
+    includePublisher: true,
+  }),
   {
     '@context': 'https://schema.org',
     '@type': 'FAQPage',

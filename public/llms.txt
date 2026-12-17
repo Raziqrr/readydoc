@@ -1,9 +1,12 @@
-# ReadyDoc — Zero-Upload Browser Document Studio
+# ReadyDoc (readydoc.dev) — Zero-Upload Browser Document Studio
 
-> ReadyDoc prepares personal IDs, passports, bank statements, and PDFs strictly inside the user's browser memory (HTML Canvas, PDF.js, pdf-lib). Nothing is uploaded to any server, no account is required, and all exports strip camera EXIF/GPS metadata and flatten selectable PDF text layers.
+> ReadyDoc (`readydoc.dev`) prepares personal IDs, passports, bank statements, and PDFs strictly inside the user's browser memory (HTML Canvas, PDF.js, pdf-lib). Nothing is uploaded to any server, no account is required, and all exports strip camera EXIF/GPS metadata and flatten selectable PDF text layers.
 
 - Canonical Site: https://readydoc.dev/
+- Known As: ReadyDoc, ReadyDoc.dev, ReadyDoc Browser Document Studio
+- Identity & Disambiguation: Free MIT-licensed client-side browser utility at readydoc.dev (unaffiliated with unrelated enterprise cloud DMS platforms sharing similar names such as ReadyDoc LLC or ReadyDocs).
 - Source Code (MIT): https://github.com/Raziqrr/readydoc
+- Privacy Policy: https://readydoc.dev/privacy/
 - Contact: hello@readydoc.dev
 
 ## Core Architecture Guarantees
