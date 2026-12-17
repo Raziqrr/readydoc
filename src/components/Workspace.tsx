@@ -77,10 +77,29 @@ export interface WorkspaceProps {
   studioBadge?: string;
   studioHeadline?: string;
   initialFiles?: File[];
+  leakNotice?: string | null;
 }
 
 const MAX_HISTORY = 40;
 const DEFAULT_CROP_RECT: NormalizedRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
+const INTAKE_REDACT_STYLES: Array<{
+  id: string;
+  label: string;
+  hint: string;
+  mode: RedactionMode;
+  color: string;
+}> = [
+  { id: 'solid-black', label: 'Solid Black', hint: 'Irreversible black fill', mode: 'solid-black', color: '#000000' },
+  { id: 'solid-white', label: 'Solid White', hint: 'Blend into white paper', mode: 'solid-white', color: '#ffffff' },
+  { id: 'slate', label: 'Dark Slate', hint: 'High-contrast ink box', mode: 'solid-black', color: '#0f172a' },
+  { id: 'pixelate', label: 'Block Blur', hint: 'Pixelate visual details', mode: 'pixelate', color: '#000000' },
+];
+const INTAKE_SIZE_PRESETS: Array<{ label: string; hint: string; bytes: number }> = [
+  { label: 'Under 500 KB', hint: 'Strict scholarship / HR forms', bytes: 500_000 },
+  { label: 'Under 1 MB', hint: 'Tax, bank & govt portals', bytes: 1_000_000 },
+  { label: 'Under 2 MB', hint: 'Visa & university portals', bytes: 2_000_000 },
+  { label: 'Under 5 MB', hint: 'High-detail multi-page pack', bytes: 5_000_000 },
+];
 
 export function Workspace({
   initialTab = 'watermark',
@@ -92,6 +111,7 @@ export function Workspace({
   studioBadge = 'STUDIO',
   studioHeadline = 'Watermark, redact and compress IDs and PDFs for free.',
   initialFiles,
+  leakNotice = null,
 }: WorkspaceProps = {}) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
@@ -377,6 +397,14 @@ export function Workspace({
             pages: [...cur.pages, ...result.pages],
             activePageId: cur.activePageId ?? result.pages[0].id,
           }));
+          if (initialTab === 'redact' || leakNotice) {
+            const firstPdf = result.pages.find((p) => p.sourceType === 'pdf');
+            if (firstPdf) {
+              const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
+              const scanned = await scanDocumentPagesForPii([firstPdf]);
+              setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
+            }
+          }
         }
       } finally {
         setIngesting(false);
@@ -384,8 +412,49 @@ export function Workspace({
         setPendingLargeFiles(null);
       }
     },
-    [filenameTouched, updatePresent]
+    [filenameTouched, initialTab, leakNotice, updatePresent]
   );
+
+  async function handleTrySample() {
+    if (ingesting) return;
+    setErrors([]);
+    if (initialTab === 'redact') {
+      setIngesting(true);
+      setIngestMessage('Generating synthetic sample PDF…');
+      try {
+        const { createLeakySamplePdfFile } = await import('../lib/sample');
+        const sampleFile = await createLeakySamplePdfFile();
+        await handleFilesConfirmed([sampleFile]);
+      } catch (err) {
+        setErrors([err instanceof Error ? err.message : 'Unable to generate sample PDF.']);
+        setIngesting(false);
+        setIngestMessage(null);
+      }
+      return;
+    }
+
+    setIngesting(true);
+    setIngestMessage('Generating synthetic sample ID…');
+    try {
+      const { createSampleMockIdPage } = await import('../lib/sample');
+      const samplePage = await createSampleMockIdPage();
+      samplePage.applyWatermark = initialWatermarkEnabled;
+      if (samplePage.thumbnailUrl) createdThumbUrlsRef.current.add(samplePage.thumbnailUrl);
+      if (!filenameTouched) {
+        setBaseFilename('sample-mock-id-readydoc');
+      }
+      updatePresent((cur) => ({
+        ...cur,
+        pages: [...cur.pages, samplePage],
+        activePageId: cur.activePageId ?? samplePage.id,
+      }));
+    } catch (err) {
+      setErrors([err instanceof Error ? err.message : 'Unable to generate sample ID.']);
+    } finally {
+      setIngesting(false);
+      setIngestMessage(null);
+    }
+  }
 
   const handleIncomingFiles = useCallback(
     (fileList: FileList | File[]) => {
@@ -742,33 +811,83 @@ export function Workspace({
             )}
           </div>
 
-          <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-            {WATERMARK_TYPES.map((wt) => {
-              const selected = primaryType === wt.style && layers[0]?.enabled !== false;
-              return (
-                <button
-                  key={wt.style}
-                  type="button"
-                  onClick={() => {
-                    const next = buildLayerForStyle(wt.style, formatDefaultDate());
-                    updatePresent((cur) => ({
-                      ...cur,
-                      layers: [next],
-                      activeLayerId: next.id,
-                    }));
-                  }}
-                  className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
-                    selected
-                      ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                      : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
-                  }`}
-                >
-                  <div className="font-display text-sm font-bold">{wt.label}</div>
-                  <div className="mt-0.5 text-[11px] opacity-80">{wt.hint}</div>
-                </button>
-              );
-            })}
-          </div>
+          {initialTab === 'redact' ? (
+            <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {INTAKE_REDACT_STYLES.map((rs) => {
+                const selected =
+                  activeRedactionMode === rs.mode &&
+                  (rs.mode === 'pixelate' || activeRedactionColor.toLowerCase() === rs.color);
+                return (
+                  <button
+                    key={rs.id}
+                    type="button"
+                    onClick={() => {
+                      setActiveRedactionMode(rs.mode);
+                      setActiveRedactionColor(rs.color);
+                      setToolMode('redact');
+                    }}
+                    className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
+                      selected
+                        ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                        : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
+                    }`}
+                  >
+                    <div className="font-display text-sm font-bold">{rs.label}</div>
+                    <div className="mt-0.5 text-[11px] opacity-80">{rs.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : initialTab === 'export' ? (
+            <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {INTAKE_SIZE_PRESETS.map((sp) => {
+                const selected = targetBytes === sp.bytes;
+                return (
+                  <button
+                    key={sp.bytes}
+                    type="button"
+                    onClick={() => setTargetBytes(sp.bytes)}
+                    className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
+                      selected
+                        ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                        : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
+                    }`}
+                  >
+                    <div className="font-display text-sm font-bold">{sp.label}</div>
+                    <div className="mt-0.5 text-[11px] opacity-80">{sp.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+          ) : (
+            <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
+              {WATERMARK_TYPES.map((wt) => {
+                const selected = primaryType === wt.style && layers[0]?.enabled !== false;
+                return (
+                  <button
+                    key={wt.style}
+                    type="button"
+                    onClick={() => {
+                      const next = buildLayerForStyle(wt.style, formatDefaultDate());
+                      updatePresent((cur) => ({
+                        ...cur,
+                        layers: [next],
+                        activeLayerId: next.id,
+                      }));
+                    }}
+                    className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
+                      selected
+                        ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                        : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
+                    }`}
+                  >
+                    <div className="font-display text-sm font-bold">{wt.label}</div>
+                    <div className="mt-0.5 text-[11px] opacity-80">{wt.hint}</div>
+                  </button>
+                );
+              })}
+            </div>
+          )}
 
           <div
             role="button"
@@ -796,7 +915,16 @@ export function Workspace({
               Drop JPG, PNG, HEIC, or PDF
             </h2>
             <p className="mt-1 text-xs font-medium text-slate-600">
-              Files stay on this device. Nothing is uploaded.
+              Files stay on this device. Nothing is uploaded.{' '}
+              <a
+                href="https://github.com/Raziqrr/readydoc"
+                target="_blank"
+                rel="noopener"
+                onClick={(e) => e.stopPropagation()}
+                className="font-semibold text-[#155ec2] underline hover:text-slate-950"
+              >
+                MIT open source on GitHub ↗
+              </a>
             </p>
 
             <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
@@ -810,6 +938,17 @@ export function Workspace({
                 className="pop-pill-btn inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
                 {ingesting ? ingestMessage ?? 'Loading…' : 'Choose files'}
+              </button>
+              <button
+                type="button"
+                disabled={ingesting}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  void handleTrySample();
+                }}
+                className="inline-flex cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
+              >
+                {initialTab === 'redact' ? 'Try with sample statement' : 'Try with sample ID'}
               </button>
             </div>
           </div>
@@ -1158,6 +1297,7 @@ export function Workspace({
               onApplyAllPii={handleApplyAllPii}
               onIgnorePii={(id) => setIgnoredPiiIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
               onResetIgnoredPii={() => setIgnoredPiiIds([])}
+              leakNotice={leakNotice}
             />
           </div>
           </Suspense>

@@ -98,6 +98,7 @@ interface InspectorPanelProps {
   onApplyAllPii: () => void;
   onIgnorePii: (id: string) => void;
   onResetIgnoredPii: () => void;
+  leakNotice?: string | null;
 }
 
 const STYLE_LABELS: Record<WatermarkStyle, string> = {
@@ -240,6 +241,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onApplyAllPii,
     onIgnorePii,
     onResetIgnoredPii,
+    leakNotice = null,
   } = props;
 
   const [openModules, setOpenModules] = useState<Record<string, boolean>>({
@@ -1073,6 +1075,27 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <div className="space-y-2.5 border-t border-[#e2edfc] pt-3">
                   <SectionHeading icon={ScanSearch} title="Private Text Check" />
 
+                  {leakNotice && (
+                    <div
+                      role="status"
+                      className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-950"
+                    >
+                      <div className="font-bold">Leak Check flagged this file</div>
+                      <p className="mt-0.5">{leakNotice}</p>
+                      <p className="mt-1 text-amber-900">
+                        Cover anything you want hidden below, then click{' '}
+                        <button
+                          type="button"
+                          onClick={() => onTabChange('export')}
+                          className="cursor-pointer font-bold underline"
+                        >
+                          Export
+                        </button>{' '}
+                        to flatten every page into pixels and strip metadata.
+                      </p>
+                    </div>
+                  )}
+
                   <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3 text-xs">
                     {activePage?.sourceType !== 'pdf' ? (
                       <p className="leading-relaxed text-slate-600">
@@ -1122,9 +1145,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           {piiScanResult &&
                             piiScanResult.hasTextLayer &&
                             piiSuggestions.length === 0 && (
-                              <div className="flex items-center justify-between gap-2 text-[11px] text-emerald-800">
-                                <span className="font-semibold">
-                                  No uncovered emails, phones, cards, or IDs found.
+                              <div className="flex items-start justify-between gap-2 text-[11px] leading-relaxed text-slate-700">
+                                <span className="font-medium">
+                                  No email, phone, card, or ID number patterns matched auto-scan.
+                                  {leakNotice
+                                    ? ' Other hidden text spans still exist until you Export to flatten pixels.'
+                                    : ' Exporting still flattens any remaining selectable text into pixels.'}
                                 </span>
                                 {hasIgnoredPii && (
                                   <button

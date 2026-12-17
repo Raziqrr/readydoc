@@ -135,24 +135,32 @@ export async function createLeakySamplePdfFile(): Promise<File> {
     color: rgb(0.06, 0.09, 0.16),
   });
 
-  // Draw fake sensitive string, then paint an unflattened black rectangle directly on top.
+  // Draw fake sensitive strings (matching PII auto-scan rules + unflattened text marker),
+  // then paint an unflattened black rectangle directly on top.
   page.drawText('DEMO-UNFLATTENED-PIN-0000', {
     x: 42,
-    y: 242,
-    size: 14,
+    y: 244,
+    size: 13,
     font: fontBold,
+    color: rgb(0.06, 0.09, 0.16),
+  });
+  page.drawText('Contact: +1 555-010-9988 · alex@example.invalid', {
+    x: 42,
+    y: 222,
+    size: 11,
+    font: fontRegular,
     color: rgb(0.06, 0.09, 0.16),
   });
   page.drawRectangle({
     x: 38,
-    y: 234,
-    width: 240,
-    height: 26,
+    y: 214,
+    width: 310,
+    height: 46,
     color: rgb(0, 0, 0),
   });
   page.drawText('Zero real PII · Synthetic redaction test fixture', {
     x: 42,
-    y: 185,
+    y: 175,
     size: 10,
     font: fontRegular,
     color: rgb(0.4, 0.45, 0.52),

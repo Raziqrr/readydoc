@@ -98,7 +98,7 @@ describe('Client-side PDF & metadata leak inspection', () => {
     expect(summary.hasExifChunk).toBe(false);
   });
 
-  it('builds a synthetic leaky sample PDF with valid %PDF- bytes', async () => {
+  it('builds a synthetic leaky sample PDF with valid %PDF- bytes and auto-scannable PII text', async () => {
     const samplePdf = await createLeakySamplePdfFile();
     expect(samplePdf.name).toBe('sample-leaky-redaction.pdf');
     expect(samplePdf.type).toBe('application/pdf');
@@ -106,5 +106,28 @@ describe('Client-side PDF & metadata leak inspection', () => {
     const header = new TextDecoder('latin1').decode(bytes.subarray(0, 5));
     expect(header).toBe('%PDF-');
     expect(bytes.length).toBeGreaterThan(500);
+
+    const { scanDocumentPagesForPii } = await import('../src/lib/pii/pdfTextScanner');
+    const res = await scanDocumentPagesForPii(
+      [
+        {
+          id: 'sample-pg-1',
+          sourceName: samplePdf.name,
+          sourceType: 'pdf',
+          sourceBlob: samplePdf,
+          pdfPageNumber: 1,
+          width: 595,
+          height: 420,
+          thumbnailUrl: '',
+          prep: { rotation: 0, crop: null },
+          redactions: [],
+          applyWatermark: false,
+        },
+      ],
+      () => import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as Promise<typeof import('pdfjs-dist')>
+    );
+    const cats = new Set(res['sample-pg-1'].matches.map((m) => m.category));
+    expect(cats.has('email')).toBe(true);
+    expect(cats.has('phone')).toBe(true);
   });
 });

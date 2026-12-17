@@ -89,6 +89,14 @@ export function LeakChecker() {
             initialWatermarkEnabled={false}
             studioBadge="FIX LEAKS"
             studioHeadline="Flatten hidden text and strip metadata."
+            leakNotice={
+              report.verdict === 'clean'
+                ? null
+                : `${report.headline}: ${report.findings
+                    .filter((f) => f.severity !== 'ok')
+                    .map((f) => f.title)
+                    .join(' · ')}`
+            }
           />
         </Suspense>
       </div>

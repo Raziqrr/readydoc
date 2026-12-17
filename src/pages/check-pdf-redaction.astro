@@ -25,7 +25,7 @@ const faqs = [
   {
     question: 'Does the ReadyDoc leak checker upload my PDF or photo?',
     answer:
-      'No. Your browser inspects the PDF text layer, annotations, metadata fields, and JPEG EXIF segments locally inside volatile RAM. Nothing is sent over the network or written to cookies/localStorage.',
+      'No. Your PDF or photo bytes stay in volatile browser RAM and are never uploaded or written to cookies or localStorage. Standard Google Analytics and AdSense scripts still load on public pages per our Privacy Policy unless blocked or offline; turn off Wi-Fi or watch the Network tab during inspection to confirm zero file data is sent.',
   },
   {
     question: 'How do I fix a PDF that failed the check?',
