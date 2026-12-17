@@ -10,6 +10,7 @@ export default defineConfig({
   integrations: [
     react(),
     AstroPWA({
+      injectRegister: false,
       registerType: 'autoUpdate',
       manifest: {
         name: 'ReadyDoc — Private Local Document Prep',
@@ -32,11 +33,40 @@ export default defineConfig({
       generateSW: {
         navigateFallback: undefined,
         globPatterns: ['**/*.{html,js,css,svg,mjs,webmanifest}'],
-        globIgnores: ['**/heic-to*'],
+        globIgnores: [
+          '**/heic-to*',
+          'guides/**',
+          'combine-id-front-and-back-pdf/**',
+          'compress-pdf-to-*/**',
+          'compress-pdf-under-*/**',
+          'crop-pdf/**',
+          'flatten-pdf/**',
+          'heic-to-pdf-offline/**',
+          'passport-watermark/**',
+          'png-to-pdf/**',
+          'privacy/**',
+          'reduce-pdf-file-size/**',
+          'rotate-pdf/**',
+          'strip-exif-gps-photos/**',
+          'terms/**',
+          'watermark-id-online/**',
+          'watermark-pdf/**',
+          'watermark-photo/**',
+        ],
         maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,
+        runtimeCaching: [
+          {
+            urlPattern: ({ request, sameOrigin }) => sameOrigin && request.mode === 'navigate',
+            handler: 'StaleWhileRevalidate',
+            options: {
+              cacheName: 'readydoc-pages',
+              expiration: { maxEntries: 50, maxAgeSeconds: 604800 },
+            },
+          },
+        ],
       },
     }),
   ],

@@ -58,7 +58,19 @@ const googleTagBootstrap =
     <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.webmanifest" />
-    <script is:inline src="/registerSW.js" defer></script>
+    {measurementId && <link rel="preconnect" href="https://www.googletagmanager.com" crossorigin />}
+    {headScriptUrl && <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin />}
+    <script is:inline>
+      if ('serviceWorker' in navigator) {
+        window.addEventListener('load', function () {
+          var reg = function () {
+            navigator.serviceWorker.register('/sw.js', { scope: '/', updateViaCache: 'imports' }).catch(function () {});
+          };
+          if ('requestIdleCallback' in window) requestIdleCallback(reg, { timeout: 2500 });
+          else setTimeout(reg, 400);
+        });
+      }
+    </script>
 
     <meta property="og:site_name" content="ReadyDoc" />
     <meta property="og:locale" content="en_US" />

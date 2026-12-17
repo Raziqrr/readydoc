@@ -382,6 +382,10 @@ export function Workspace({
       setIngesting(true);
       setErrors([]);
       setIngestMessage('Opening files…');
+      // Warm Studio UI chunks in parallel so Studio mounts immediately without Suspense flicker.
+      void import('./StageCanvas');
+      void import('./InspectorPanel');
+      void import('./PageStrip');
       try {
         const { ingestFiles } = await import('../lib/ingest');
         const result = await ingestFiles(files, (msg) => setIngestMessage(msg));
@@ -438,6 +442,9 @@ export function Workspace({
 
     setIngesting(true);
     setIngestMessage('Generating synthetic sample ID…');
+    void import('./StageCanvas');
+    void import('./InspectorPanel');
+    void import('./PageStrip');
     try {
       const { createSampleMockIdPage } = await import('../lib/sample');
       const samplePage = await createSampleMockIdPage();
@@ -799,21 +806,13 @@ export function Workspace({
           }}
           className="pop-card rounded-2xl p-5 sm:p-8"
         >
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-4">
-            <div>
-              <span className="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
-                {studioBadge}
-              </span>
-              <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-                {studioHeadline}
-              </h1>
-            </div>
-
-            {ingesting && ingestMessage && (
-              <div className="rounded-xl border border-[#3898ff] bg-[#eef6ff] px-3 py-1.5 text-xs font-semibold text-[#155ec2]">
-                {ingestMessage}
-              </div>
-            )}
+          <div className="mb-5">
+            <span className="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
+              {studioBadge}
+            </span>
+            <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              {studioHeadline}
+            </h1>
           </div>
 
           {initialTab === 'redact' ? (
@@ -931,9 +930,9 @@ export function Workspace({
                   e.stopPropagation();
                   fileInputRef.current?.click();
                 }}
-                className="pop-pill-btn inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+                className="pop-pill-btn inline-flex min-w-[144px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
-                {ingesting ? ingestMessage ?? 'Loading…' : 'Choose files'}
+                Choose files
               </button>
               <button
                 type="button"
@@ -942,11 +941,17 @@ export function Workspace({
                   e.stopPropagation();
                   void handleTrySample();
                 }}
-                className="inline-flex cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
+                className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
               >
                 {initialTab === 'redact' ? 'Try with sample statement' : 'Try with sample ID'}
               </button>
             </div>
+            <p
+              aria-live="polite"
+              className="mt-2 min-h-[18px] text-[11px] font-semibold text-[#155ec2]"
+            >
+              {ingesting ? ingestMessage ?? 'Opening…' : ''}
+            </p>
           </div>
         </section>
       ) : (
@@ -1086,8 +1091,15 @@ export function Workspace({
 
           <Suspense
             fallback={
-              <div className="pop-card rounded-2xl p-6 text-xs font-semibold text-slate-600">
-                Loading studio workspace…
+              <div
+                aria-busy="true"
+                className="grid min-h-[580px] grid-cols-1 gap-3.5 lg:grid-cols-[156px_minmax(0,1fr)_336px] lg:items-start"
+              >
+                <div className="pop-card hidden h-[560px] rounded-2xl p-3 lg:block" />
+                <div className="pop-card flex h-[560px] items-center justify-center rounded-2xl p-6 text-xs font-semibold text-slate-600">
+                  Loading studio workspace…
+                </div>
+                <div className="pop-card h-[420px] rounded-2xl p-4 lg:h-[560px]" />
               </div>
             }
           >
