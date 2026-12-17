@@ -92,3 +92,33 @@ export function buildGoogleTagBootstrap(measurementId: string | null): string {
 
   return lines.join('\n');
 }
+
+export type ReadyDocToolEvent =
+  | 'sample_tried'
+  | 'file_added'
+  | 'leak_check_run'
+  | 'export_downloaded';
+
+export type ToolEventParams = Record<string, string | number | boolean>;
+
+const SAFE_PARAM_KEY = /^[a-z0-9_]{1,40}$/;
+
+/**
+ * Fires an anonymous, metadata-only GA4 tool usage event when gtag is loaded.
+ * Never pass file names, user-entered watermark text, or document data.
+ */
+export function trackToolEvent(eventName: ReadyDocToolEvent, params?: ToolEventParams): void {
+  if (typeof window === 'undefined') return;
+  const gtagFn = (window as Window & { gtag?: (...args: unknown[]) => void }).gtag;
+  if (typeof gtagFn !== 'function') return;
+
+  const clean: ToolEventParams = {};
+  if (params) {
+    for (const [k, v] of Object.entries(params)) {
+      if (SAFE_PARAM_KEY.test(k) && (typeof v === 'number' || typeof v === 'boolean' || typeof v === 'string')) {
+        clean[k] = typeof v === 'string' ? v.slice(0, 40) : v;
+      }
+    }
+  }
+  gtagFn('event', eventName, clean);
+}

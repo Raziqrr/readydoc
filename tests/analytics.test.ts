@@ -1,8 +1,9 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
   CONSENT_REQUIRED_REGIONS,
   buildGoogleTagBootstrap,
   resolveMeasurementId,
+  trackToolEvent,
 } from '../src/lib/analytics';
 
 describe('resolveMeasurementId', () => {
@@ -46,5 +47,30 @@ describe('buildGoogleTagBootstrap', () => {
     const script = buildGoogleTagBootstrap(null);
     expect(script).not.toContain('googletagmanager.com');
     expect(script).not.toContain("gtag('config'");
+  });
+});
+
+describe('trackToolEvent', () => {
+  it('is a safe no-op when window or gtag is unavailable', () => {
+    expect(() => trackToolEvent('sample_tried', { tool_tab: 'watermark' })).not.toThrow();
+  });
+
+  it('forwards only sanitized metadata parameters to window.gtag', () => {
+    const gtagMock = vi.fn();
+    vi.stubGlobal('window', { gtag: gtagMock });
+    try {
+      trackToolEvent('export_downloaded', {
+        format: 'pdf',
+        page_count: 3,
+        'Unsafe-Key!': 'ignored',
+      });
+      expect(gtagMock).toHaveBeenCalledTimes(1);
+      expect(gtagMock).toHaveBeenCalledWith('event', 'export_downloaded', {
+        format: 'pdf',
+        page_count: 3,
+      });
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });

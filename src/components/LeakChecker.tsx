@@ -9,6 +9,7 @@ import {
   Sparkles,
 } from 'lucide-react';
 import type { LeakCheckReport } from '../lib/leakCheck';
+import { trackToolEvent } from '../lib/analytics';
 
 const Workspace = lazy(() => import('./Workspace').then((m) => ({ default: m.Workspace })));
 
@@ -30,6 +31,7 @@ export function LeakChecker() {
       const { inspectDocumentFile } = await import('../lib/leakCheck');
       const nextReport = await inspectDocumentFile(first);
       setReport(nextReport);
+      trackToolEvent('leak_check_run', { verdict: nextReport.verdict, is_sample: false });
     } catch (err) {
       setReport(null);
       setError(err instanceof Error ? err.message : 'Could not inspect this file.');
@@ -50,6 +52,8 @@ export function LeakChecker() {
       const sampleFile = await createLeakySamplePdfFile();
       const nextReport = await inspectDocumentFile(sampleFile);
       setReport(nextReport);
+      trackToolEvent('sample_tried', { tool_tab: 'leak_checker' });
+      trackToolEvent('leak_check_run', { verdict: nextReport.verdict, is_sample: true });
     } catch (err) {
       setReport(null);
       setError(err instanceof Error ? err.message : 'Could not inspect sample PDF.');
@@ -150,17 +154,8 @@ export function LeakChecker() {
         </div>
 
         <div
-          role="button"
-          tabIndex={0}
-          aria-label="Drop a PDF or image file to inspect locally"
           onClick={() => {
             if (!checking) fileInputRef.current?.click();
-          }}
-          onKeyDown={(e) => {
-            if ((e.key === 'Enter' || e.key === ' ') && !checking) {
-              e.preventDefault();
-              fileInputRef.current?.click();
-            }
           }}
           className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors ${
             dragOver

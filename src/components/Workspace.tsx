@@ -21,6 +21,7 @@ import type {
   WatermarkStyle,
 } from '../lib/types';
 import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from '../lib/constants';
+import { trackToolEvent } from '../lib/analytics';
 import { getOrientedDimensions, rotateStep } from '../lib/geometry';
 import { projectPiiSuggestions, type ProjectedPiiSuggestion } from '../lib/pii/projection';
 import type { PiiPageScanResult } from '../lib/pii/types';
@@ -397,6 +398,7 @@ export function Workspace({
             pages: [...cur.pages, ...result.pages],
             activePageId: cur.activePageId ?? result.pages[0].id,
           }));
+          trackToolEvent('file_added', { page_count: result.pages.length, tool_tab: initialTab });
           if (initialTab === 'redact' || leakNotice) {
             const firstPdf = result.pages.find((p) => p.sourceType === 'pdf');
             if (firstPdf) {
@@ -419,6 +421,7 @@ export function Workspace({
     if (ingesting) return;
     setErrors([]);
     if (initialTab === 'redact') {
+      trackToolEvent('sample_tried', { tool_tab: 'redact' });
       setIngesting(true);
       setIngestMessage('Generating synthetic sample PDF…');
       try {
@@ -448,6 +451,7 @@ export function Workspace({
         pages: [...cur.pages, samplePage],
         activePageId: cur.activePageId ?? samplePage.id,
       }));
+      trackToolEvent('sample_tried', { tool_tab: initialTab });
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Unable to generate sample ID.']);
     } finally {
@@ -696,6 +700,7 @@ export function Workspace({
         lowRes: artifact.lowResolutionWarning,
         verification: artifact.verification,
       });
+      trackToolEvent('export_downloaded', { format: resolvedFormat, page_count: pages.length });
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Export failed.']);
     } finally {
@@ -890,17 +895,8 @@ export function Workspace({
           )}
 
           <div
-            role="button"
-            tabIndex={0}
-            aria-label="Drop JPG, PNG, HEIC, or PDF files or click to choose"
             onClick={() => {
               if (!ingesting) fileInputRef.current?.click();
-            }}
-            onKeyDown={(e) => {
-              if ((e.key === 'Enter' || e.key === ' ') && !ingesting) {
-                e.preventDefault();
-                fileInputRef.current?.click();
-              }
             }}
             className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
               dragOver
