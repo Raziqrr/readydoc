@@ -28,6 +28,12 @@ import { browserCanvasFactory, purgeCanvas } from '../lib/canvasLifecycle';
 import { doesLayerApplyToPage, renderPageToCanvas } from '../lib/compositor';
 import { clamp01, getOrientedDimensions, normalizeRect, rectsIntersect } from '../lib/geometry';
 import { decodePageSourceToCanvas } from '../lib/ingest';
+import {
+  buildMaskStarsPatch,
+  isColorFillMode,
+  isSolidColorMode,
+  resolveColorSelectionPatch,
+} from '../lib/redact/fill';
 
 export type StageToolMode = 'preview' | 'redact' | 'crop' | 'inspect';
 
@@ -407,11 +413,56 @@ export function StageCanvas({
     }
 
     if (eyedropperActive && toolMode === 'redact') {
-      const canvas = displayCanvasRef.current;
-      const ctx = canvas?.getContext('2d');
-      if (canvas && ctx && canvas.width > 0 && canvas.height > 0) {
-        const px = Math.min(canvas.width - 1, Math.max(0, Math.floor(nx * canvas.width)));
-        const py = Math.min(canvas.height - 1, Math.max(0, Math.floor(ny * canvas.height)));
+      if (decoding) {
+        showCanvasHint('Page still loading — click once ready.');
+        return;
+      }
+      const target = displayCanvasRef.current;
+      const srcEntry = sourceCacheRef.current;
+      const effectivePage: DocumentPage = { ...page };
+      const hasWatermarks = layers.some((l) =>
+        doesLayerApplyToPage(l, effectivePage, pageIndex, totalPages)
+      );
+      if (
+        hasWatermarks &&
+        srcEntry &&
+        srcEntry.pageId === page.id &&
+        target &&
+        target.width > 0 &&
+        target.height > 0
+      ) {
+        const cleanCanvas = renderPageToCanvas(
+          srcEntry.canvas,
+          effectivePage,
+          [],
+          Math.max(target.width, target.height),
+          browserCanvasFactory,
+          pageIndex,
+          totalPages
+        );
+        try {
+          const cleanCtx = cleanCanvas.getContext('2d');
+          if (
+            cleanCtx &&
+            typeof cleanCtx.getImageData === 'function' &&
+            cleanCanvas.width > 0 &&
+            cleanCanvas.height > 0
+          ) {
+            const px = Math.min(cleanCanvas.width - 1, Math.max(0, Math.floor(nx * cleanCanvas.width)));
+            const py = Math.min(cleanCanvas.height - 1, Math.max(0, Math.floor(ny * cleanCanvas.height)));
+            const data = cleanCtx.getImageData(px, py, 1, 1).data;
+            const toHex = (n: number) => n.toString(16).padStart(2, '0');
+            onSampleColor(`#${toHex(data[0])}${toHex(data[1])}${toHex(data[2])}`);
+            return;
+          }
+        } finally {
+          purgeCanvas(cleanCanvas);
+        }
+      }
+      const ctx = target?.getContext('2d');
+      if (target && ctx && target.width > 0 && target.height > 0) {
+        const px = Math.min(target.width - 1, Math.max(0, Math.floor(nx * target.width)));
+        const py = Math.min(target.height - 1, Math.max(0, Math.floor(ny * target.height)));
         const data = ctx.getImageData(px, py, 1, 1).data;
         const toHex = (n: number) => n.toString(16).padStart(2, '0');
         onSampleColor(`#${toHex(data[0])}${toHex(data[1])}${toHex(data[2])}`);
@@ -687,15 +738,11 @@ export function StageCanvas({
     if (drag.kind === 'draw' && draftBox) {
       if (draftBox.width >= MIN_BOX_SIZE && draftBox.height >= MIN_BOX_SIZE) {
         const id = `red-${Math.random().toString(36).slice(2, 9)}`;
-        const useColor =
-          activeRedactionMode === 'solid-black' ||
-          activeRedactionMode === 'solid-white' ||
-          activeRedactionMode === 'pattern';
         onAddRedaction({
           id,
           ...draftBox,
           mode: activeRedactionMode,
-          color: useColor ? activeRedactionColor : undefined,
+          color: isColorFillMode(activeRedactionMode) ? activeRedactionColor : undefined,
           blurBlockSize: activeRedactionMode === 'pixelate' ? activeBlurBlockSize : undefined,
           blurVariant: activeRedactionMode === 'pixelate' ? activeBlurVariant : undefined,
           patternVariant: activeRedactionMode === 'pattern' ? activePatternVariant : undefined,
@@ -875,7 +922,10 @@ export function StageCanvas({
               <button
                 type="button"
                 aria-pressed={redactPointerTool === 'draw'}
-                onClick={() => setRedactPointerTool('draw')}
+                onClick={() => {
+                  onEyedropperActiveChange(false);
+                  setRedactPointerTool('draw');
+                }}
                 title="Draw new cover box (hold Shift + drag to marquee select)"
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                   redactPointerTool === 'draw'
@@ -889,7 +939,10 @@ export function StageCanvas({
               <button
                 type="button"
                 aria-pressed={redactPointerTool === 'select'}
-                onClick={() => setRedactPointerTool('select')}
+                onClick={() => {
+                  onEyedropperActiveChange(false);
+                  setRedactPointerTool('select');
+                }}
                 title="Drag to multi-select boxes or drag selected group"
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                   redactPointerTool === 'select'
@@ -1145,22 +1198,26 @@ export function StageCanvas({
                   </span>
                 )}
                 {QUICK_COVER_COLORS.map((c) => {
-                  const selected = selectedBoxes.every(
-                    (b) =>
-                      b.mode !== 'pixelate' &&
-                      (b.color ?? (b.mode === 'solid-white' ? '#ffffff' : '#000000')).toLowerCase() === c.color
-                  );
+                  const selected =
+                    selectedBoxes.length > 0 &&
+                    selectedBoxes.every(
+                      (b) =>
+                        isSolidColorMode(b.mode) &&
+                        (b.color ?? (b.mode === 'solid-white' ? '#ffffff' : '#000000')).toLowerCase() ===
+                          c.color
+                    );
                   return (
                     <button
                       key={c.color}
                       type="button"
                       aria-label={`Box color ${c.label}`}
-                      onClick={() =>
-                        onUpdateRedactions(selectedRedactionIds, {
-                          mode: c.color === '#ffffff' ? 'solid-white' : 'solid-black',
-                          color: c.color,
-                        })
-                      }
+                      onClick={() => {
+                        const allPattern = selectedBoxes.every((b) => b.mode === 'pattern');
+                        onUpdateRedactions(
+                          selectedRedactionIds,
+                          resolveColorSelectionPatch(c.color, allPattern ? 'pattern' : 'solid-black')
+                        );
+                      }}
                       style={{ backgroundColor: c.color }}
                       className={`h-3.5 w-3.5 cursor-pointer rounded-full border ${
                         selected ? 'border-[#55abff] ring-1 ring-[#55abff]' : 'border-white/40'
@@ -1186,13 +1243,16 @@ export function StageCanvas({
                 </button>
                 <button
                   type="button"
-                  onClick={() =>
+                  onClick={() => {
                     onUpdateRedactions(selectedRedactionIds, {
                       mode: 'pixelate',
                       blurBlockSize: primarySelectedBox?.blurBlockSize ?? activeBlurBlockSize,
                       blurVariant: primarySelectedBox?.blurVariant ?? activeBlurVariant,
-                    })
-                  }
+                    });
+                    showCanvasHint(
+                      'Blur obscures visuals cleanly; use Color, Erase, or Pattern for ID numbers.'
+                    );
+                  }}
                   className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
                     selectedBoxes.every((b) => b.mode === 'pixelate')
                       ? 'bg-[#55abff] text-slate-950'
@@ -1205,11 +1265,10 @@ export function StageCanvas({
                   type="button"
                   aria-label="Mask selected boxes with asterisks"
                   onClick={() =>
-                    onUpdateRedactions(selectedRedactionIds, {
-                      mode: 'mask-stars',
-                      color: undefined,
-                      maskChar: primarySelectedBox?.maskChar ?? activeMaskChar,
-                    })
+                    onUpdateRedactions(
+                      selectedRedactionIds,
+                      buildMaskStarsPatch(primarySelectedBox?.maskChar ?? activeMaskChar)
+                    )
                   }
                   className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
                     selectedBoxes.every((b) => b.mode === 'mask-stars')

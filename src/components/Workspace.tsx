@@ -31,6 +31,11 @@ import type {
 import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from '../lib/constants';
 import { trackToolEvent } from '../lib/analytics';
 import { getOrientedDimensions, rotateStep } from '../lib/geometry';
+import {
+  isColorFillMode,
+  resolveColorSelectionPatch,
+  resolveSolidColorMode,
+} from '../lib/redact/fill';
 import { projectPiiSuggestions, type ProjectedPiiSuggestion } from '../lib/pii/projection';
 import type { PiiPageScanResult } from '../lib/pii/types';
 import {
@@ -431,6 +436,28 @@ export function Workspace({
     return () => window.removeEventListener('keydown', onWindowKeyDown);
   }, [handleUndo, handleRedo]);
 
+  useEffect(() => {
+    if (!eyedropperActive) return;
+    function onEscCancel(e: KeyboardEvent) {
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        setEyedropperActive(false);
+      }
+    }
+    window.addEventListener('keydown', onEscCancel);
+    return () => window.removeEventListener('keydown', onEscCancel);
+  }, [eyedropperActive]);
+
+  useEffect(() => {
+    if (activeTab !== 'redact' || toolMode !== 'redact') {
+      setEyedropperActive(false);
+    }
+  }, [activeTab, toolMode]);
+
+  useEffect(() => {
+    setEyedropperActive(false);
+  }, [activePageId]);
+
   function handleResetToHome() {
     for (const url of createdThumbUrlsRef.current) URL.revokeObjectURL(url);
     createdThumbUrlsRef.current.clear();
@@ -730,11 +757,8 @@ export function Workspace({
       activeRedactionMode === 'pattern' ||
       activeRedactionMode === 'mask-stars'
         ? activeRedactionMode
-        : activeRedactionColor.toLowerCase() === '#ffffff'
-          ? 'solid-white'
-          : 'solid-black';
-    const includeColor =
-      mode === 'solid-black' || mode === 'solid-white' || mode === 'pattern';
+        : resolveSolidColorMode(activeRedactionColor);
+    const includeColor = isColorFillMode(mode);
     return {
       id: `box-${Math.random().toString(36).slice(2, 9)}`,
       ...suggestion.stageRect,
@@ -749,23 +773,26 @@ export function Workspace({
   }
 
   function handleSampleColorFromDocument(hex: string) {
-    const normalized = hex.toLowerCase();
+    const normalized = hex.trim().toLowerCase();
     setActiveRedactionColor(normalized);
-    const usesColorFill =
-      activeRedactionMode === 'solid-black' ||
-      activeRedactionMode === 'solid-white' ||
-      activeRedactionMode === 'pattern';
-    const nextMode: RedactionMode =
-      activeRedactionMode === 'pattern'
-        ? 'pattern'
-        : normalized === '#ffffff'
-          ? 'solid-white'
-          : 'solid-black';
-    if (!usesColorFill) {
-      setActiveRedactionMode(nextMode);
-    }
-    if (activeSelectedRedactionIds.length > 0) {
-      handleUpdateRedactions(activeSelectedRedactionIds, { mode: nextMode, color: normalized });
+    if (activeSelectedRedactionIds.length > 0 && activePage) {
+      const selSet = new Set(activeSelectedRedactionIds);
+      const allPattern = activePage.redactions
+        .filter((b) => selSet.has(b.id))
+        .every((b) => b.mode === 'pattern');
+      setActiveRedactionMode(allPattern ? 'pattern' : resolveSolidColorMode(normalized));
+      updateActivePage(
+        (p) => ({
+          ...p,
+          redactions: p.redactions.map((b) =>
+            selSet.has(b.id) ? { ...b, ...resolveColorSelectionPatch(normalized, b.mode) } : b
+          ),
+        }),
+        `redaction-sample-${activeSelectedRedactionIds.length}`,
+        true
+      );
+    } else if (activeRedactionMode !== 'pattern') {
+      setActiveRedactionMode(resolveSolidColorMode(normalized));
     }
     setEyedropperActive(false);
     showStatusToast(`Sampled ${normalized.toUpperCase()} from page`);

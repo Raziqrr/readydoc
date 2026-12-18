@@ -1,6 +1,6 @@
 import type { CanvasFactory, CanvasLike, DocumentPage, WatermarkLayer } from './types';
 import { getOrientedDimensions, normalizeRect, scaleDimensionsToMaxEdge } from './geometry';
-import { REDACTION_RENDERERS } from './redact/registry';
+import { REDACTION_RENDERERS, sampleBoxPerimeterBackground } from './redact/registry';
 import { WATERMARK_RENDERERS } from './watermark/registry';
 
 /**
@@ -112,10 +112,23 @@ export function renderPageToCanvas(
 
   const bounds = { width: scaled.width, height: scaled.height };
 
+  // Pre-sample perimeter paper/card colors before earlier boxes mutate outCanvas.
+  const preSampledHexByIndex = new Map<number, string>();
+  for (let i = 0; i < page.redactions.length; i += 1) {
+    const box = page.redactions[i];
+    if (box.mode === 'auto-bg' || (box.mode === 'mask-stars' && !box.color)) {
+      const sampled = sampleBoxPerimeterBackground(ctx, outCanvas, box, bounds, '#ffffff');
+      preSampledHexByIndex.set(i, sampled.hex);
+    }
+  }
+
   // 2. Burn irreversible redactions into pixels BEFORE watermarks.
-  for (const box of page.redactions) {
-    const renderer = REDACTION_RENDERERS[box.mode];
-    renderer.draw(ctx, outCanvas, box, bounds);
+  for (let i = 0; i < page.redactions.length; i += 1) {
+    const box = page.redactions[i];
+    const renderer = REDACTION_RENDERERS[box.mode] ?? REDACTION_RENDERERS['solid-black'];
+    const preHex = preSampledHexByIndex.get(i);
+    const effectiveBox = preHex ? { ...box, color: preHex } : box;
+    renderer.draw(ctx, outCanvas, effectiveBox, bounds);
   }
 
   // 3. Draw modular watermark layers in order for matching page scope.

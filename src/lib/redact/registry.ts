@@ -19,15 +19,35 @@ function toPixelRect(box: NormalizedRect, bounds: RenderBounds) {
   };
 }
 
-function parseHexRgb(hex: string | undefined): [number, number, number] {
-  const clean = (hex ?? '').trim().replace('#', '');
-  if (clean.length === 6) {
-    const r = Number.parseInt(clean.slice(0, 2), 16);
-    const g = Number.parseInt(clean.slice(2, 4), 16);
-    const b = Number.parseInt(clean.slice(4, 6), 16);
-    if (Number.isFinite(r) && Number.isFinite(g) && Number.isFinite(b)) {
-      return [r, g, b];
-    }
+function clampByte(n: number): number {
+  return Math.min(255, Math.max(0, Math.round(n)));
+}
+
+export function rgbToHex([r, g, b]: [number, number, number]): string {
+  const toHex = (v: number) => clampByte(v).toString(16).padStart(2, '0');
+  return `#${toHex(r)}${toHex(g)}${toHex(b)}`;
+}
+
+/**
+ * Parses #rrggbb hex or rgb/rgba(...) CSS strings, defaulting to dark slate on unknown input.
+ */
+export function parseRgbColor(value: string | undefined): [number, number, number] {
+  const raw = (value ?? '').trim();
+  const hex = raw.replace('#', '');
+  if (/^[0-9a-f]{6}$/i.test(hex)) {
+    return [
+      Number.parseInt(hex.slice(0, 2), 16),
+      Number.parseInt(hex.slice(2, 4), 16),
+      Number.parseInt(hex.slice(4, 6), 16),
+    ];
+  }
+  const rgbMatch = /^rgba?\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)/i.exec(raw);
+  if (rgbMatch) {
+    return [
+      clampByte(Number(rgbMatch[1])),
+      clampByte(Number(rgbMatch[2])),
+      clampByte(Number(rgbMatch[3])),
+    ];
   }
   return [15, 23, 42];
 }
@@ -36,15 +56,28 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-function samplePerimeterBackground(
+function clipRectPath(ctx: Canvas2DLike, r: { x: number; y: number; w: number; h: number }): void {
+  ctx.beginPath();
+  ctx.moveTo(r.x, r.y);
+  ctx.lineTo(r.x + r.w, r.y);
+  ctx.lineTo(r.x + r.w, r.y + r.h);
+  ctx.lineTo(r.x, r.y + r.h);
+  ctx.clip?.();
+}
+
+export function samplePerimeterBackground(
   ctx: Canvas2DLike,
   sourceCanvas: CanvasLike,
   r: { x: number; y: number; w: number; h: number },
   fallbackHex?: string
-): { css: string; rgb: [number, number, number] } {
+): { css: string; hex: string; rgb: [number, number, number] } {
+  const fallbackResult = () => {
+    const rgb = parseRgbColor(fallbackHex ?? '#ffffff');
+    return { css: `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`, hex: rgbToHex(rgb), rgb };
+  };
+
   if (typeof ctx.getImageData !== 'function') {
-    const rgb = parseHexRgb(fallbackHex ?? '#ffffff');
-    return { css: `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`, rgb };
+    return fallbackResult();
   }
 
   const pad = 3;
@@ -52,8 +85,11 @@ function samplePerimeterBackground(
   const sy = Math.max(0, r.y - pad);
   const ex = Math.min(sourceCanvas.width, r.x + r.w + pad);
   const ey = Math.min(sourceCanvas.height, r.y + r.h + pad);
-  const sw = Math.max(1, ex - sx);
-  const sh = Math.max(1, ey - sy);
+  const sw = ex - sx;
+  const sh = ey - sy;
+  if (sw <= 0 || sh <= 0) {
+    return fallbackResult();
+  }
 
   const img = ctx.getImageData(sx, sy, sw, sh);
   const data = img.data;
@@ -75,29 +111,46 @@ function samplePerimeterBackground(
   }
 
   if (samples.length === 0) {
-    const rgb = parseHexRgb(fallbackHex ?? '#ffffff');
-    return { css: `rgb(${rgb[0]}, ${rgb[1]}, ${rgb[2]})`, rgb };
+    return fallbackResult();
   }
 
-  // Prefer the brighter half (paper surface rather than ink letters crossing the edge).
+  // Average inliers near median luminance so bright paper OR dark cards dominate without bucket cliffs.
   samples.sort((a, b) => a.lum - b.lum);
-  const start = Math.floor(samples.length * 0.5);
-  const end = Math.max(start + 1, Math.floor(samples.length * 0.9));
+  const medianLum = samples[Math.floor(samples.length / 2)].lum;
   let sumR = 0;
   let sumG = 0;
   let sumB = 0;
-  const count = end - start;
-  for (let i = start; i < end; i += 1) {
-    sumR += samples[i].r;
-    sumG += samples[i].g;
-    sumB += samples[i].b;
+  let count = 0;
+  for (let i = 0; i < samples.length; i += 1) {
+    if (Math.abs(samples[i].lum - medianLum) <= 24) {
+      sumR += samples[i].r;
+      sumG += samples[i].g;
+      sumB += samples[i].b;
+      count += 1;
+    }
   }
-  const avg: [number, number, number] = [
-    Math.round(sumR / count),
-    Math.round(sumG / count),
-    Math.round(sumB / count),
-  ];
-  return { css: `rgb(${avg[0]}, ${avg[1]}, ${avg[2]})`, rgb: avg };
+  const avg: [number, number, number] =
+    count > 0
+      ? [clampByte(sumR / count), clampByte(sumG / count), clampByte(sumB / count)]
+      : [
+          samples[Math.floor(samples.length / 2)].r,
+          samples[Math.floor(samples.length / 2)].g,
+          samples[Math.floor(samples.length / 2)].b,
+        ];
+  return { css: `rgb(${avg[0]}, ${avg[1]}, ${avg[2]})`, hex: rgbToHex(avg), rgb: avg };
+}
+
+/**
+ * Resolves a box's perimeter background from bounds/normalized coordinates (used pre-draw by compositor).
+ */
+export function sampleBoxPerimeterBackground(
+  ctx: Canvas2DLike,
+  sourceCanvas: CanvasLike,
+  box: NormalizedRect,
+  bounds: RenderBounds,
+  fallbackHex = '#ffffff'
+): { css: string; hex: string; rgb: [number, number, number] } {
+  return samplePerimeterBackground(ctx, sourceCanvas, toPixelRect(box, bounds), fallbackHex);
 }
 
 function drawSolidBox(
@@ -166,50 +219,92 @@ function applyMosaicBlock(
   }
 }
 
+/**
+ * O(W * H) 3-pass separable sliding-window box blur approximating smooth Gaussian diffusion.
+ */
 function applySmoothBoxBlur(
   data: Uint8ClampedArray,
   safeW: number,
   safeH: number,
   radius: number
 ): void {
+  if (safeW <= 0 || safeH <= 0 || radius <= 0) return;
+  const r = Math.max(1, Math.min(radius, Math.max(safeW, safeH)));
   const tmp = new Uint8ClampedArray(data.length);
-  for (let pass = 0; pass < 2; pass += 1) {
+
+  for (let pass = 0; pass < 3; pass += 1) {
     for (let y = 0; y < safeH; y += 1) {
+      const rowBase = y * safeW;
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      const initEnd = Math.min(safeW - 1, r);
+      for (let kx = 0; kx <= initEnd; kx += 1) {
+        const idx = (rowBase + kx) * 4;
+        sumR += data[idx];
+        sumG += data[idx + 1];
+        sumB += data[idx + 2];
+      }
+      let count = initEnd + 1;
+
       for (let x = 0; x < safeW; x += 1) {
-        let sumR = 0;
-        let sumG = 0;
-        let sumB = 0;
-        let count = 0;
-        const x0 = Math.max(0, x - radius);
-        const x1 = Math.min(safeW - 1, x + radius);
-        for (let kx = x0; kx <= x1; kx += 1) {
-          const idx = (y * safeW + kx) * 4;
-          sumR += data[idx];
-          sumG += data[idx + 1];
-          sumB += data[idx + 2];
-          count += 1;
+        if (x > 0) {
+          const addX = x + r;
+          if (addX < safeW) {
+            const idx = (rowBase + addX) * 4;
+            sumR += data[idx];
+            sumG += data[idx + 1];
+            sumB += data[idx + 2];
+            count += 1;
+          }
+          const remX = x - r - 1;
+          if (remX >= 0) {
+            const idx = (rowBase + remX) * 4;
+            sumR -= data[idx];
+            sumG -= data[idx + 1];
+            sumB -= data[idx + 2];
+            count -= 1;
+          }
         }
-        const outIdx = (y * safeW + x) * 4;
+        const outIdx = (rowBase + x) * 4;
         tmp[outIdx] = Math.round(sumR / count);
         tmp[outIdx + 1] = Math.round(sumG / count);
         tmp[outIdx + 2] = Math.round(sumB / count);
         tmp[outIdx + 3] = 255;
       }
     }
-    for (let y = 0; y < safeH; y += 1) {
-      for (let x = 0; x < safeW; x += 1) {
-        let sumR = 0;
-        let sumG = 0;
-        let sumB = 0;
-        let count = 0;
-        const y0 = Math.max(0, y - radius);
-        const y1 = Math.min(safeH - 1, y + radius);
-        for (let ky = y0; ky <= y1; ky += 1) {
-          const idx = (ky * safeW + x) * 4;
-          sumR += tmp[idx];
-          sumG += tmp[idx + 1];
-          sumB += tmp[idx + 2];
-          count += 1;
+
+    for (let x = 0; x < safeW; x += 1) {
+      let sumR = 0;
+      let sumG = 0;
+      let sumB = 0;
+      const initEnd = Math.min(safeH - 1, r);
+      for (let ky = 0; ky <= initEnd; ky += 1) {
+        const idx = (ky * safeW + x) * 4;
+        sumR += tmp[idx];
+        sumG += tmp[idx + 1];
+        sumB += tmp[idx + 2];
+      }
+      let count = initEnd + 1;
+
+      for (let y = 0; y < safeH; y += 1) {
+        if (y > 0) {
+          const addY = y + r;
+          if (addY < safeH) {
+            const idx = (addY * safeW + x) * 4;
+            sumR += tmp[idx];
+            sumG += tmp[idx + 1];
+            sumB += tmp[idx + 2];
+            count += 1;
+          }
+          const remY = y - r - 1;
+          if (remY >= 0) {
+            const idx = (remY * safeW + x) * 4;
+            sumR -= tmp[idx];
+            sumG -= tmp[idx + 1];
+            sumB -= tmp[idx + 2];
+            count -= 1;
+          }
         }
         const outIdx = (y * safeW + x) * 4;
         data[outIdx] = Math.round(sumR / count);
@@ -245,9 +340,9 @@ function applyScanBarsBlur(
     }
     const bandIndex = Math.floor(by / step);
     const shift = bandIndex % 2 === 0 ? 8 : -8;
-    const avgR = Math.min(255, Math.max(0, Math.round(sumR / count) + shift));
-    const avgG = Math.min(255, Math.max(0, Math.round(sumG / count) + shift));
-    const avgB = Math.min(255, Math.max(0, Math.round(sumB / count) + shift));
+    const avgR = clampByte(Math.round(sumR / count) + shift);
+    const avgG = clampByte(Math.round(sumG / count) + shift);
+    const avgB = clampByte(Math.round(sumB / count) + shift);
     for (let py = by; py < maxY; py += 1) {
       for (let px = 0; px < safeW; px += 1) {
         const idx = (py * safeW + px) * 4;
@@ -278,21 +373,24 @@ const pixelateRenderer: RedactionRenderer = {
       return;
     }
 
-    const safeW = Math.min(r.w, Math.max(1, sourceCanvas.width - r.x));
-    const safeH = Math.min(r.h, Math.max(1, sourceCanvas.height - r.y));
+    const sx = Math.max(0, r.x);
+    const sy = Math.max(0, r.y);
+    if (sx >= sourceCanvas.width || sy >= sourceCanvas.height) return;
+    const safeW = Math.min(r.w - (sx - r.x), sourceCanvas.width - sx);
+    const safeH = Math.min(r.h - (sy - r.y), sourceCanvas.height - sy);
     if (safeW <= 0 || safeH <= 0) return;
 
-    const img = ctx.getImageData(r.x, r.y, safeW, safeH);
+    const img = ctx.getImageData(sx, sy, safeW, safeH);
     const variant = box.blurVariant ?? 'mosaic';
     if (variant === 'smooth') {
-      const radius = Math.min(24, Math.max(3, Math.round(blockSize * 0.55)));
+      const radius = Math.min(26, Math.max(6, Math.round(blockSize * 0.6)));
       applySmoothBoxBlur(img.data, safeW, safeH, radius);
     } else if (variant === 'bars') {
       applyScanBarsBlur(img.data, safeW, safeH, blockSize);
     } else {
       applyMosaicBlock(img.data, safeW, safeH, blockSize);
     }
-    ctx.putImageData(img, r.x, r.y);
+    ctx.putImageData(img, sx, sy);
   },
 };
 
@@ -300,9 +398,12 @@ const autoBgRenderer: RedactionRenderer = {
   mode: 'auto-bg',
   draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: RedactionBox, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
-    const bg = samplePerimeterBackground(ctx, sourceCanvas, r, box.color ?? '#ffffff');
+    // Transient box.color may be injected pre-draw by compositor to prevent adjacent box bleed.
+    const bgCss = box.color
+      ? box.color
+      : samplePerimeterBackground(ctx, sourceCanvas, r, '#ffffff').css;
     ctx.save();
-    ctx.fillStyle = bg.css;
+    ctx.fillStyle = bgCss;
     ctx.fillRect(r.x, r.y, r.w, r.h);
     ctx.restore();
   },
@@ -313,7 +414,7 @@ const patternRenderer: RedactionRenderer = {
   draw(ctx: Canvas2DLike, _sourceCanvas: CanvasLike, box: RedactionBox, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
     const baseHex = box.color || '#0f172a';
-    const baseRgb = parseHexRgb(baseHex);
+    const baseRgb = parseRgbColor(baseHex);
     const isDark = luminance(baseRgb) < 140;
     const stroke = isDark ? 'rgba(255,255,255,0.28)' : 'rgba(15,23,42,0.24)';
     const altFill = isDark ? 'rgba(255,255,255,0.14)' : 'rgba(15,23,42,0.14)';
@@ -323,22 +424,19 @@ const patternRenderer: RedactionRenderer = {
     ctx.fillStyle = baseHex;
     ctx.fillRect(r.x, r.y, r.w, r.h);
 
-    ctx.beginPath();
-    ctx.moveTo(r.x, r.y);
-    ctx.lineTo(r.x + r.w, r.y);
-    ctx.lineTo(r.x + r.w, r.y + r.h);
-    ctx.lineTo(r.x, r.y + r.h);
-    ctx.clip?.();
+    clipRectPath(ctx, r);
 
     if (variant === 'noise') {
       const cell = Math.max(3, Math.round(Math.min(bounds.width, bounds.height) * 0.005));
       ctx.fillStyle = altFill;
       let seed = (r.x * 73856093) ^ (r.y * 19349663) ^ 1337;
       for (let py = r.y; py < r.y + r.h; py += cell) {
+        const tileH = Math.min(cell, r.y + r.h - py);
         for (let px = r.x; px < r.x + r.w; px += cell) {
           seed = (seed * 1664525 + 1013904223) >>> 0;
           if ((seed & 1) === 0) {
-            ctx.fillRect(px, py, cell, cell);
+            const tileW = Math.min(cell, r.x + r.w - px);
+            ctx.fillRect(px, py, tileW, tileH);
           }
         }
       }
@@ -367,9 +465,8 @@ const maskStarsRenderer: RedactionRenderer = {
   mode: 'mask-stars',
   draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: RedactionBox, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
-    // Erase underlying digits cleanly using box color or sampled perimeter background.
     const bg = box.color
-      ? { css: box.color, rgb: parseHexRgb(box.color) }
+      ? { css: box.color, rgb: parseRgbColor(box.color) }
       : samplePerimeterBackground(ctx, sourceCanvas, r, '#ffffff');
     const isLightBg = luminance(bg.rgb) >= 128;
     const ch = box.maskChar ?? '*';
@@ -377,17 +474,18 @@ const maskStarsRenderer: RedactionRenderer = {
     ctx.save();
     ctx.fillStyle = bg.css;
     ctx.fillRect(r.x, r.y, r.w, r.h);
+    clipRectPath(ctx, r);
 
-    const fontPx = Math.max(9, Math.min(36, Math.round(r.h * 0.62)));
+    const fontPx = Math.max(7, Math.min(36, Math.round(r.h * 0.64)));
     ctx.fillStyle = isLightBg ? '#0f172a' : '#ffffff';
     ctx.font = `700 ${fontPx}px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace`;
     ctx.textBaseline = 'middle';
     ctx.textAlign = 'center';
 
     const sampleWidth = Math.max(fontPx * 0.62, ctx.measureText(ch).width);
-    const repeatCount = Math.max(3, Math.floor((r.w - 4) / sampleWidth));
+    const repeatCount = Math.max(1, Math.floor((r.w - 4) / sampleWidth));
     const maskString = ch.repeat(Math.min(48, repeatCount));
-    ctx.fillText(maskString, r.x + r.w / 2, r.y + r.h / 2 + fontPx * 0.06, Math.max(8, r.w - 4));
+    ctx.fillText(maskString, r.x + r.w / 2, r.y + r.h / 2 + fontPx * 0.06, Math.max(6, r.w - 4));
     ctx.restore();
   },
 };

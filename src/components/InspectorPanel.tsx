@@ -35,6 +35,15 @@ import {
   X,
 } from 'lucide-react';
 import { parsePageRange } from '../lib/compositor';
+import {
+  buildMaskStarsPatch,
+  getBoxListVisual,
+  getUniformSelectionAttr,
+  getUniformSelectionMode,
+  isSolidColorMode,
+  resolveColorSelectionPatch,
+  resolveSolidColorMode,
+} from '../lib/redact/fill';
 import type {
   BlurVariant,
   DocumentPage,
@@ -1411,25 +1420,23 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     const selSet = new Set(selectedRedactionIds);
                     const selectedOnPage = pageBoxes.filter((b) => selSet.has(b.id));
                     const activeSelIds = selectedOnPage.map((b) => b.id);
-                    const focusedBox = selectedOnPage.length === 1 ? selectedOnPage[0] : null;
-                    const displayMode = focusedBox ? focusedBox.mode : activeRedactionMode;
-                    const displayColor =
-                      focusedBox && focusedBox.color
-                        ? focusedBox.color
-                        : focusedBox?.mode === 'solid-white'
-                          ? '#ffffff'
-                          : activeRedactionColor;
-                    const displayBlur =
-                      focusedBox && focusedBox.mode === 'pixelate'
-                        ? (focusedBox.blurBlockSize ?? activeBlurBlockSize)
-                        : activeBlurBlockSize;
+                    const uniformMode = getUniformSelectionMode(selectedOnPage);
+                    const displayMode = uniformMode ?? activeRedactionMode;
+                    const uniformColor = getUniformSelectionAttr(selectedOnPage, (b) =>
+                      b.color ?? (b.mode === 'solid-white' ? '#ffffff' : undefined)
+                    );
+                    const displayColor = uniformColor ?? activeRedactionColor;
+                    const uniformBlur = getUniformSelectionAttr(selectedOnPage, (b) =>
+                      b.mode === 'pixelate' ? (b.blurBlockSize ?? activeBlurBlockSize) : undefined
+                    );
+                    const displayBlur = uniformBlur ?? activeBlurBlockSize;
                     const displayBlurVariant: BlurVariant =
-                      focusedBox?.blurVariant ?? activeBlurVariant;
+                      getUniformSelectionAttr(selectedOnPage, (b) => b.blurVariant) ?? activeBlurVariant;
                     const displayPatternVariant: PatternVariant =
-                      focusedBox?.patternVariant ?? activePatternVariant;
+                      getUniformSelectionAttr(selectedOnPage, (b) => b.patternVariant) ?? activePatternVariant;
                     const displayMaskChar: MaskChar =
-                      focusedBox?.maskChar ?? activeMaskChar;
-                    const isColorTab = displayMode === 'solid-black' || displayMode === 'solid-white';
+                      getUniformSelectionAttr(selectedOnPage, (b) => b.maskChar) ?? activeMaskChar;
+                    const isColorTab = isSolidColorMode(displayMode);
 
                     const applyBoxPatch = (patch: Partial<RedactionBox>) => {
                       if (activeSelIds.length > 0) {
@@ -1449,8 +1456,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         label: 'Color',
                         active: isColorTab,
                         onClick: () => {
-                          const mode: RedactionMode =
-                            displayColor.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black';
+                          const mode = resolveSolidColorMode(displayColor);
                           onEyedropperActiveChange(false);
                           onRedactionModeChange(mode);
                           applyBoxPatch({ mode, color: displayColor });
@@ -1501,11 +1507,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onClick: () => {
                           onEyedropperActiveChange(false);
                           onRedactionModeChange('mask-stars');
-                          applyBoxPatch({
-                            mode: 'mask-stars',
-                            maskChar: displayMaskChar,
-                            color: focusedBox?.color,
-                          });
+                          applyBoxPatch(buildMaskStarsPatch(displayMaskChar));
                         },
                       },
                     ];
@@ -1518,15 +1520,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             type="button"
                             aria-label={`Box color ${c.label}`}
                             onClick={() => {
-                              const resolvedMode: RedactionMode =
-                                targetMode === 'pattern'
-                                  ? 'pattern'
-                                  : c.value === '#ffffff'
-                                    ? 'solid-white'
-                                    : 'solid-black';
+                              const patch = resolveColorSelectionPatch(c.value, targetMode);
                               onRedactionColorChange(c.value);
-                              onRedactionModeChange(resolvedMode);
-                              applyBoxPatch({ mode: resolvedMode, color: c.value });
+                              onRedactionModeChange(patch.mode);
+                              applyBoxPatch(patch);
                             }}
                             style={{ backgroundColor: c.value }}
                             className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
@@ -1545,16 +1542,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           aria-label="Custom box color"
                           value={displayColor}
                           onChange={(e) => {
-                            const val = e.target.value;
-                            const resolvedMode: RedactionMode =
-                              targetMode === 'pattern'
-                                ? 'pattern'
-                                : val.toLowerCase() === '#ffffff'
-                                  ? 'solid-white'
-                                  : 'solid-black';
-                            onRedactionColorChange(val);
-                            onRedactionModeChange(resolvedMode);
-                            applyBoxPatch({ mode: resolvedMode, color: val });
+                            const patch = resolveColorSelectionPatch(e.target.value, targetMode);
+                            onRedactionColorChange(e.target.value);
+                            onRedactionModeChange(patch.mode);
+                            applyBoxPatch(patch);
                           }}
                           className="h-7 w-9 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white p-0.5"
                         />
@@ -1756,11 +1747,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   onClick={() => {
                                     onMaskCharChange(mc.ch);
                                     onRedactionModeChange('mask-stars');
-                                    applyBoxPatch({
-                                      mode: 'mask-stars',
-                                      maskChar: mc.ch,
-                                      color: focusedBox?.color,
-                                    });
+                                    applyBoxPatch(buildMaskStarsPatch(mc.ch));
                                   }}
                                   className={`cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
                                     displayMaskChar === mc.ch
@@ -1837,20 +1824,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <ul className="sky-scrollbar max-h-44 space-y-1 overflow-y-auto pr-0.5">
                               {boxes.map((box, idx) => {
                                 const checked = selSet.has(box.id);
-                                const isBlur = box.mode === 'pixelate';
-                                const fillColor =
-                                  box.color ?? (box.mode === 'solid-white' ? '#ffffff' : '#000000');
                                 const boxLabel = box.label ?? `Box ${idx + 1}`;
-                                const styleMeta =
-                                  box.mode === 'pixelate'
-                                    ? `Blur (${box.blurVariant ?? 'mosaic'}) · ${box.blurBlockSize ?? 18}px`
-                                    : box.mode === 'auto-bg'
-                                      ? 'Erase · Match paper'
-                                      : box.mode === 'pattern'
-                                        ? `Pattern (${box.patternVariant ?? 'hatch'}) · ${fillColor.toUpperCase()}`
-                                        : box.mode === 'mask-stars'
-                                          ? `Mask · ${(box.maskChar ?? '*').repeat(4)}`
-                                          : fillColor.toUpperCase();
+                                const visual = getBoxListVisual(box);
+                                const styleMeta = visual.metaLabel;
 
                                 return (
                                   <li
@@ -1888,15 +1864,36 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                         }}
                                         className="h-3.5 w-3.5 shrink-0 cursor-pointer rounded accent-[#155ec2]"
                                       />
-                                      <span
-                                        aria-hidden="true"
-                                        style={isBlur ? undefined : { backgroundColor: fillColor }}
-                                        className={`h-3.5 w-3.5 shrink-0 rounded border ${
-                                          isBlur
-                                            ? 'border-[#155ec2] bg-[conic-gradient(#cbd5e1_90deg,#f8fafc_90deg_180deg,#cbd5e1_180deg_270deg,#f8fafc_270deg)]'
-                                            : 'border-slate-300'
-                                        }`}
-                                      />
+                                      {visual.swatchKind === 'mask' ? (
+                                        <span
+                                          aria-hidden="true"
+                                          className="flex h-3.5 w-3.5 shrink-0 items-center justify-center rounded border border-[#cfe2fb] bg-white text-[9px] font-bold leading-none text-slate-800"
+                                        >
+                                          {visual.maskChar}
+                                        </span>
+                                      ) : (
+                                        <span
+                                          aria-hidden="true"
+                                          style={
+                                            visual.swatchKind === 'blur'
+                                              ? undefined
+                                              : visual.swatchKind === 'pattern'
+                                                ? {
+                                                    backgroundColor: visual.fillColor,
+                                                    backgroundImage:
+                                                      'repeating-linear-gradient(135deg, rgba(255,255,255,0.38) 0 1.5px, transparent 1.5px 4px)',
+                                                  }
+                                                : { backgroundColor: visual.fillColor }
+                                          }
+                                          className={`h-3.5 w-3.5 shrink-0 rounded ${
+                                            visual.swatchKind === 'blur'
+                                              ? 'border border-[#155ec2] bg-[conic-gradient(#cbd5e1_90deg,#f8fafc_90deg_180deg,#cbd5e1_180deg_270deg,#f8fafc_270deg)]'
+                                              : visual.swatchKind === 'erase'
+                                                ? 'border border-dashed border-slate-400 bg-white'
+                                                : 'border border-slate-300'
+                                          }`}
+                                        />
+                                      )}
                                       <button
                                         type="button"
                                         onClick={() => {
