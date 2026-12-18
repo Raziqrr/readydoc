@@ -1,0 +1,48 @@
+---
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+
+<BaseLayout
+  title="Page Not Found — ReadyDoc"
+  description="The requested ReadyDoc URL does not exist. Jump back to browser-local watermarking, PDF redaction, compression, or document guides."
+  noindex={true}
+>
+  <section class="pop-card mx-auto max-w-2xl space-y-6 rounded-2xl p-6 sm:p-8">
+    <div class="space-y-2 border-b border-[#dcebfa] pb-5">
+      <span class="inline-block rounded-lg border border-slate-900 bg-[#ffde59] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
+        404 NOT FOUND
+      </span>
+      <h1 class="font-display text-2xl font-bold text-slate-950 sm:text-3xl">Page not found</h1>
+      <p class="text-sm leading-relaxed text-slate-600">
+        That link is missing or moved. Every ReadyDoc tool runs locally in your browser with zero uploads — choose a tool or guide below.
+      </p>
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-2">
+      <a href="/" class="rounded-xl border border-[#cfe2fb] bg-[#f7fbff] p-4 transition-colors hover:border-[#155ec2] hover:bg-white">
+        <p class="font-display text-sm font-bold text-slate-950">All-in-One Workspace</p>
+        <p class="mt-0.5 text-xs text-slate-600">Watermark, black-out redact, strip EXIF, or compress in one tab.</p>
+      </a>
+      <a href="/watermark-id-online/" class="rounded-xl border border-[#cfe2fb] bg-[#f7fbff] p-4 transition-colors hover:border-[#155ec2] hover:bg-white">
+        <p class="font-display text-sm font-bold text-slate-950">Watermark ID Online</p>
+        <p class="mt-0.5 text-xs text-slate-600">Diagonal cross-line watermarks for NRIC, passport, and KYC uploads.</p>
+      </a>
+      <a href="/black-out-pdf-permanently/" class="rounded-xl border border-[#cfe2fb] bg-[#f7fbff] p-4 transition-colors hover:border-[#155ec2] hover:bg-white">
+        <p class="font-display text-sm font-bold text-slate-950">Black Out PDF Permanently</p>
+        <p class="mt-0.5 text-xs text-slate-600">Flatten sensitive pages so hidden text layers cannot be copied.</p>
+      </a>
+      <a href="/compress-pdf-under-1mb/" class="rounded-xl border border-[#cfe2fb] bg-[#f7fbff] p-4 transition-colors hover:border-[#155ec2] hover:bg-white">
+        <p class="font-display text-sm font-bold text-slate-950">Compress PDF Under 1 MB</p>
+        <p class="mt-0.5 text-xs text-slate-600">Target exact KB/MB portal upload caps without server queues.</p>
+      </a>
+    </div>
+
+    <div class="flex flex-wrap items-center gap-3 pt-1 text-xs font-semibold">
+      <a href="/check-pdf-redaction/" class="text-[#155ec2] hover:underline">PDF Leak Checker</a>
+      <span aria-hidden="true" class="text-slate-300">·</span>
+      <a href="/guides/" class="text-[#155ec2] hover:underline">Document Guides</a>
+      <span aria-hidden="true" class="text-slate-300">·</span>
+      <a href="/sitemap.xml" class="text-[#155ec2] hover:underline">Sitemap</a>
+    </div>
+  </section>
+</BaseLayout>
