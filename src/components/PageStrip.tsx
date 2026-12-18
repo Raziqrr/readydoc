@@ -197,7 +197,7 @@ export function PageStrip({
           <div
             ref={scrollContainerRef}
             onScroll={syncScrollState}
-            className="sky-scrollbar flex min-h-0 min-w-0 flex-1 gap-2 overflow-x-auto pb-1.5 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:pr-1 lg:pb-0"
+            className="sky-scrollbar flex min-h-0 min-w-0 flex-1 gap-2 overflow-x-auto p-0.5 pb-1.5 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:p-1"
           >
             {visiblePages.map((page, offsetIdx) => {
               const index = windowStart + offsetIdx;
@@ -222,8 +222,8 @@ export function PageStrip({
                   }}
                   className={`flex w-28 shrink-0 cursor-pointer flex-col rounded-xl p-1.5 text-left transition-colors lg:w-full ${
                     isActive
-                      ? 'bg-[#e4efff] ring-2 ring-[#155ec2]'
-                      : 'bg-[#f5f9ff] hover:bg-[#eaf2ff]'
+                      ? 'border-2 border-[#155ec2] bg-[#e4efff]'
+                      : 'border border-[#dcebfa] bg-[#f5f9ff] hover:border-[#93c5fd] hover:bg-[#eaf2ff]'
                   }`}
                 >
                   <div className="relative mb-1 block h-14 w-full overflow-hidden rounded-lg bg-white lg:h-20">

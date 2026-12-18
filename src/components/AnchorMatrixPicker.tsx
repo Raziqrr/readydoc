@@ -1,0 +1,126 @@
+import { useRef } from 'react';
+import type { WatermarkAnchor } from '../lib/types';
+
+interface AnchorPoint {
+  key: string;
+  label: string;
+  anchor?: WatermarkAnchor;
+  x: number;
+  y: number;
+}
+
+const GRID_ANCHORS: AnchorPoint[] = [
+  { key: 'tl', label: 'Top Left', anchor: 'tl', x: 0.32, y: 0.3 },
+  { key: 'tc', label: 'Top Center', x: 0.5, y: 0.22 },
+  { key: 'tr', label: 'Top Right', anchor: 'tr', x: 0.68, y: 0.3 },
+  { key: 'ml', label: 'Middle Left', x: 0.22, y: 0.5 },
+  { key: 'center', label: 'Center', anchor: 'center', x: 0.5, y: 0.5 },
+  { key: 'mr', label: 'Middle Right', x: 0.78, y: 0.5 },
+  { key: 'bl', label: 'Bottom Left', anchor: 'bl', x: 0.32, y: 0.7 },
+  { key: 'bc', label: 'Bottom Center', x: 0.5, y: 0.78 },
+  { key: 'br', label: 'Bottom Right', anchor: 'br', x: 0.68, y: 0.7 },
+];
+
+interface AnchorMatrixPickerProps {
+  activeCornerAnchor?: WatermarkAnchor;
+  defaultCornerAnchor: WatermarkAnchor;
+  posX: number;
+  posY: number;
+  hasCustomPos: boolean;
+  onSelectPresetAnchor: (anchor: WatermarkAnchor) => void;
+  onChangeCustomPos: (x: number, y: number) => void;
+}
+
+export function AnchorMatrixPicker({
+  activeCornerAnchor,
+  defaultCornerAnchor,
+  posX,
+  posY,
+  hasCustomPos,
+  onSelectPresetAnchor,
+  onChangeCustomPos,
+}: AnchorMatrixPickerProps) {
+  const frameRef = useRef<HTMLDivElement | null>(null);
+  const resolvedAnchor = activeCornerAnchor ?? defaultCornerAnchor;
+
+  function updateFromPointer(clientX: number, clientY: number) {
+    const el = frameRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) return;
+    const nx = Math.min(0.95, Math.max(0.05, (clientX - rect.left) / rect.width));
+    const ny = Math.min(0.95, Math.max(0.05, (clientY - rect.top) / rect.height));
+    onChangeCustomPos(Number(nx.toFixed(2)), Number(ny.toFixed(2)));
+  }
+
+  return (
+    <div
+      ref={frameRef}
+      role="group"
+      aria-label="Visual 3 by 3 placement grid and free drag pad"
+      onPointerDown={(e) => {
+        if ((e.target as HTMLElement).closest('button')) return;
+        e.currentTarget.setPointerCapture(e.pointerId);
+        updateFromPointer(e.clientX, e.clientY);
+      }}
+      onPointerMove={(e) => {
+        if (e.buttons !== 1) return;
+        if ((e.target as HTMLElement).closest('button')) return;
+        updateFromPointer(e.clientX, e.clientY);
+      }}
+      className="relative h-[78px] w-[96px] shrink-0 cursor-crosshair select-none rounded-xl border border-slate-300 bg-[#f5f9ff] p-2 shadow-inner"
+    >
+      {/* Blueprint alignment crosshairs */}
+      <div aria-hidden="true" className="pointer-events-none absolute inset-2">
+        <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#cfe2fb]" />
+        <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[#cfe2fb]" />
+        <div className="h-full w-full rounded border border-dashed border-[#bdd8fc]" />
+      </div>
+
+      {/* 3x3 Snap Nodes */}
+      <div className="relative z-10 grid h-full w-full grid-cols-3 grid-rows-3 place-items-center">
+        {GRID_ANCHORS.map((pt) => {
+          const isMatchedAnchor = !hasCustomPos && pt.anchor === resolvedAnchor;
+          const isMatchedCustom =
+            hasCustomPos && Math.abs(posX - pt.x) <= 0.03 && Math.abs(posY - pt.y) <= 0.03;
+          const active = isMatchedAnchor || isMatchedCustom;
+
+          return (
+            <button
+              key={pt.key}
+              type="button"
+              title={pt.label}
+              aria-label={`Snap to ${pt.label}`}
+              aria-pressed={active}
+              onClick={() => {
+                if (pt.anchor) {
+                  onSelectPresetAnchor(pt.anchor);
+                } else {
+                  onChangeCustomPos(pt.x, pt.y);
+                }
+              }}
+              className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-[#155ec2]"
+            >
+              <span
+                className={`block rounded-full transition-all ${
+                  active
+                    ? 'h-2.5 w-2.5 border border-slate-900 bg-[#55abff] shadow-[0_1px_0_#0f172a]'
+                    : 'h-1.5 w-1.5 bg-slate-400 hover:scale-125 hover:bg-[#155ec2]'
+                }`}
+              />
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Live XY Position Reticle when freely dragged away from snap points */}
+      {hasCustomPos && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute z-20 h-2.5 w-2.5 -translate-x-1/2 -translate-y-1/2 rounded-full border border-slate-900 bg-[#ffde59] shadow-xs"
+          style={{ left: `${posX * 100}%`, top: `${posY * 100}%` }}
+        />
+      )}
+    </div>
+  );
+}

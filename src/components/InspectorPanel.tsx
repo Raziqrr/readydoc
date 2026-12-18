@@ -48,6 +48,7 @@ import type {
 import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
 import type { PiiPageScanResult } from '../lib/pii/types';
 import { WATERMARK_COLORS, WATERMARK_TYPES } from '../lib/presets';
+import { AnchorMatrixPicker } from './AnchorMatrixPicker';
 import type { StageToolMode } from './StageCanvas';
 
 export type InspectorTab = 'watermark' | 'redact' | 'export';
@@ -797,40 +798,33 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   onToggle={() => toggleModule('placement')}
                 >
                   {activeLayer.style !== 'tiled' && (
-                    <>
-                      <div className="grid grid-cols-5 gap-1">
-                        {ANCHORS.map((anc) => {
-                          const fallbackAnchor = activeLayer.style === 'stamp' ? 'br' : 'tl';
-                          const isActive =
-                            activeLayer.posX === undefined &&
-                            (activeLayer.cornerAnchor ?? fallbackAnchor) === anc.id;
-                          return (
-                            <button
-                              key={anc.id}
-                              type="button"
-                              onClick={() =>
-                                onUpdateLayer(activeLayer.id, {
-                                  cornerAnchor: anc.id,
-                                  posX: undefined,
-                                  posY: undefined,
-                                  palangSpan: anc.id === 'center' ? 'full' : 'corner',
-                                })
-                              }
-                              className={`cursor-pointer rounded-lg border py-1 text-[10px] font-bold transition-colors ${
-                                isActive
-                                  ? 'border-slate-900 bg-[#55abff] text-slate-950'
-                                  : 'border-[#cfe2fb] bg-white text-slate-600 hover:bg-[#eef5ff]'
-                              }`}
-                            >
-                              {anc.label}
-                            </button>
-                          );
-                        })}
-                      </div>
+                    <div className="flex items-center gap-3">
+                      <AnchorMatrixPicker
+                        activeCornerAnchor={activeLayer.cornerAnchor}
+                        defaultCornerAnchor={activeLayer.style === 'stamp' ? 'br' : 'tl'}
+                        posX={activePosX}
+                        posY={activePosY}
+                        hasCustomPos={activeLayer.posX !== undefined || activeLayer.posY !== undefined}
+                        onSelectPresetAnchor={(anc) =>
+                          onUpdateLayer(activeLayer.id, {
+                            cornerAnchor: anc,
+                            posX: undefined,
+                            posY: undefined,
+                            palangSpan: anc === 'center' ? 'full' : 'corner',
+                          })
+                        }
+                        onChangeCustomPos={(x, y) =>
+                          onUpdateLayer(activeLayer.id, {
+                            posX: x,
+                            posY: y,
+                            palangSpan: 'corner',
+                          })
+                        }
+                      />
 
-                      <div className="grid grid-cols-2 gap-3 pt-1">
+                      <div className="min-w-0 flex-1 space-y-2">
                         <div>
-                          <div className="mb-1 flex justify-between text-[11px]">
+                          <div className="mb-0.5 flex justify-between text-[11px]">
                             <label htmlFor="wm-pos-x" className="inline-flex items-center gap-1 font-semibold text-slate-700">
                               <Move className="h-3 w-3 text-[#155ec2]" aria-hidden="true" />
                               X
@@ -856,7 +850,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         </div>
 
                         <div>
-                          <div className="mb-1 flex justify-between text-[11px]">
+                          <div className="mb-0.5 flex justify-between text-[11px]">
                             <label htmlFor="wm-pos-y" className="font-semibold text-slate-700">
                               Y
                             </label>
@@ -880,7 +874,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           />
                         </div>
                       </div>
-                    </>
+                    </div>
                   )}
 
                   {activeLayer.style === 'tiled' && (
