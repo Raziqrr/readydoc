@@ -1,0 +1,14 @@
+---
+import ErrorStatusPage from '../components/ErrorStatusPage.astro';
+---
+
+<ErrorStatusPage
+  pageTitle="Offline Mode — ReadyDoc"
+  pageDescription="You are currently offline. ReadyDoc pages already cached on this device continue processing documents locally with zero network requests."
+  badge="OFFLINE MODE"
+  badgeClass="bg-[#e0f2fe] text-slate-950"
+  heading="No internet connection"
+  summary="This page wasn't cached yet before you went offline. Previously opened ReadyDoc tool pages continue working 100% locally on your device."
+  hint="Note: Decoding iPhone HEIC photos needs one online visit to load the HEIC decoder; JPG, PNG, and PDF processing work offline once cached."
+  actionMode="retry-connection"
+/>

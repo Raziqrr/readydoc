@@ -402,8 +402,8 @@ export function Workspace({
             pages: [...cur.pages, ...result.pages],
             activePageId: cur.activePageId ?? result.pages[0].id,
           }));
-          trackToolEvent('file_added', { page_count: result.pages.length, tool_tab: initialTab });
-          if (initialTab === 'redact' || leakNotice) {
+          trackToolEvent('file_added', { page_count: result.pages.length, tool_tab: activeTab });
+          if (activeTab === 'redact' || leakNotice) {
             const firstPdf = result.pages.find((p) => p.sourceType === 'pdf');
             if (firstPdf) {
               const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
@@ -418,13 +418,13 @@ export function Workspace({
         setPendingLargeFiles(null);
       }
     },
-    [filenameTouched, initialTab, leakNotice, updatePresent]
+    [activeTab, filenameTouched, leakNotice, updatePresent]
   );
 
   async function handleTrySample() {
     if (ingesting) return;
     setErrors([]);
-    if (initialTab === 'redact') {
+    if (activeTab === 'redact') {
       trackToolEvent('sample_tried', { tool_tab: 'redact' });
       setIngesting(true);
       setIngestMessage('Generating synthetic sample PDF…');
@@ -448,7 +448,7 @@ export function Workspace({
     try {
       const { createSampleMockIdPage } = await import('../lib/sample');
       const samplePage = await createSampleMockIdPage();
-      samplePage.applyWatermark = initialWatermarkEnabled;
+      samplePage.applyWatermark = initialWatermarkEnabled || activeTab === 'watermark';
       if (samplePage.thumbnailUrl) createdThumbUrlsRef.current.add(samplePage.thumbnailUrl);
       if (!filenameTouched) {
         setBaseFilename('sample-mock-id-readydoc');
@@ -458,7 +458,7 @@ export function Workspace({
         pages: [...cur.pages, samplePage],
         activePageId: cur.activePageId ?? samplePage.id,
       }));
-      trackToolEvent('sample_tried', { tool_tab: initialTab });
+      trackToolEvent('sample_tried', { tool_tab: activeTab });
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Unable to generate sample ID.']);
     } finally {
@@ -806,16 +806,49 @@ export function Workspace({
           }}
           className="pop-card rounded-2xl p-5 sm:p-8"
         >
-          <div className="mb-5">
-            <span className="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
-              {studioBadge}
-            </span>
-            <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-              {studioHeadline}
-            </h1>
+          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+            <div>
+              <span className="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
+                {studioBadge}
+              </span>
+              <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+                {studioHeadline}
+              </h1>
+            </div>
+
+            <div role="tablist" aria-label="Choose starting tool" className="inline-flex rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1">
+              {(
+                [
+                  { id: 'watermark', label: 'Watermark', mode: 'preview' },
+                  { id: 'redact', label: 'Black-out Redact', mode: 'redact' },
+                  { id: 'export', label: 'Compress', mode: 'preview' },
+                ] as const
+              ).map((tab) => {
+                const active = activeTab === tab.id;
+                return (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={active}
+                    onClick={() => {
+                      setActiveTab(tab.id);
+                      setToolMode(tab.mode);
+                    }}
+                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                      active
+                        ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+                        : 'text-slate-600 hover:text-slate-950'
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          {initialTab === 'redact' ? (
+          {activeTab === 'redact' ? (
             <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {INTAKE_REDACT_STYLES.map((rs) => {
                 const selected =
@@ -842,7 +875,7 @@ export function Workspace({
                 );
               })}
             </div>
-          ) : initialTab === 'export' ? (
+          ) : activeTab === 'export' ? (
             <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
               {INTAKE_SIZE_PRESETS.map((sp) => {
                 const selected = targetBytes === sp.bytes;
@@ -943,9 +976,14 @@ export function Workspace({
                 }}
                 className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
               >
-                {initialTab === 'redact' ? 'Try with sample statement' : 'Try with sample ID'}
+                {activeTab === 'redact'
+                  ? 'Try sample PDF (no file needed)'
+                  : 'Try sample ID (no file needed)'}
               </button>
             </div>
+            <p className="mt-3 text-[11px] font-medium text-slate-500">
+              1. Pick task or drop file · 2. Watermark, mask &amp; shrink in RAM · 3. Download verified file
+            </p>
             <p
               aria-live="polite"
               className="mt-2 min-h-[18px] text-[11px] font-semibold text-[#155ec2]"

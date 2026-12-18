@@ -1,0 +1,13 @@
+---
+import ErrorStatusPage from '../components/ErrorStatusPage.astro';
+---
+
+<ErrorStatusPage
+  pageTitle="Something Went Wrong — ReadyDoc"
+  pageDescription="ReadyDoc encountered an unexpected error loading a resource. Refresh the app shell or jump back to local browser tools."
+  badge="500 ERROR"
+  badgeClass="bg-[#fde2e2] text-red-950"
+  heading="Something went wrong loading this page"
+  summary="A page asset or route failed to load cleanly (for example, an outdated cached script after an update). Refreshing the app shell resolves most load errors immediately."
+  actionMode="clean-reload"
+/>

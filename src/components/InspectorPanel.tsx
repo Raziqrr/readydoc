@@ -581,6 +581,26 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     </div>
                   )}
 
+                  <div className="flex flex-wrap gap-1">
+                    {['Bank KYC', 'Landlord / Tenant', 'HR Onboarding', 'Govt Portal'].map((preset) => (
+                      <button
+                        key={preset}
+                        type="button"
+                        onClick={() => {
+                          setShowRecipientField(true);
+                          onUpdateLayer(activeLayer.id, { recipient: preset });
+                        }}
+                        className={`cursor-pointer rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                          activeLayer.recipient === preset
+                            ? 'border-[#155ec2] bg-[#e2efff] text-[#155ec2]'
+                            : 'border-[#cfe2fb] bg-[#f7fbff] text-slate-600 hover:border-[#55abff] hover:text-slate-900'
+                        }`}
+                      >
+                        {preset}
+                      </button>
+                    ))}
+                  </div>
+
                   {activeLayer.includeDate && (
                     <div className="flex items-center gap-1.5">
                       <input
