@@ -175,7 +175,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     stepsHeading: 'How to black out text in a PDF permanently',
     steps: [
       'Tap Choose files and pick your PDF, statement or scan.',
-      'In the Hide & Crop tab, pick Solid Black (or Solid White or Dark Slate) and draw a box over each number or name you want gone.',
+      'In the Hide & Crop tab, keep Fill on Color (Black, White, Slate, or Navy) and draw a box over each number or name you want gone.',
       'Open the Export tab and press Download. Every page is rebuilt as a flat image, so the text under each box is removed, not just hidden.',
       'Note that the exported PDF has no selectable text at all. Run it through Check PDF Redaction on this site if you want to confirm nothing leaked.',
     ],
