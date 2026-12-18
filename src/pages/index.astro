@@ -14,6 +14,16 @@ import {
 
 const featuredGuides = GUIDES.slice(0, 4);
 
+const homeToolLinks = [
+  { href: '/watermark-id-online/', label: 'Watermark ID card' },
+  { href: '/passport-watermark/', label: 'Watermark passport copy' },
+  { href: '/black-out-pdf-permanently/', label: 'Redact PDF permanently' },
+  { href: '/check-pdf-redaction/', label: 'Check PDF redaction' },
+  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF under 1 MB' },
+  { href: '/compress-pdf-under-500kb/', label: 'Compress PDF under 500 KB' },
+  { href: '/heic-to-pdf-offline/', label: 'HEIC to PDF' },
+];
+
 const provider = import.meta.env.PUBLIC_AD_PROVIDER;
 const clientId = import.meta.env.PUBLIC_ADSENSE_CLIENT_ID;
 const headerSlot = import.meta.env.PUBLIC_AD_SLOT_HEADER ?? '';
@@ -59,6 +69,28 @@ const appJsonLd = {
   jsonLd={appJsonLd}
 >
   <Workspace client:load />
+
+  <section aria-labelledby="about-readydoc" class="pop-card mt-8 space-y-3 rounded-2xl p-5 sm:p-6">
+    <h2 id="about-readydoc" class="font-display text-lg font-bold text-slate-950">What is ReadyDoc?</h2>
+    <p class="text-sm leading-relaxed text-slate-700">
+      ReadyDoc (readydoc.dev) is a free, open-source document tool that runs entirely in your browser.
+      Watermark an ID card or passport copy with the recipient and date, black out account numbers
+      permanently, crop and rotate pages, and compress PDFs to an exact size such as 500 KB or 1 MB.
+      Your files are processed on your own device and are never uploaded.
+    </p>
+    <ul class="flex flex-wrap gap-2 text-xs">
+      {homeToolLinks.map((link) => (
+        <li>
+          <a
+            href={link.href}
+            class="inline-block rounded-lg bg-[#f5f9ff] px-2.5 py-1 font-semibold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-[#155ec2]"
+          >
+            {link.label}
+          </a>
+        </li>
+      ))}
+    </ul>
+  </section>
 
   {hasHeaderAd && (
     <div class="mt-8">

@@ -8,6 +8,7 @@ export const READYDOC_LOGO_URL = `${READYDOC_ORIGIN}/apple-touch-icon.png`;
 
 export const READYDOC_ALTERNATE_NAMES = [
   'ReadyDoc.dev',
+  'Ready Doc',
   'ReadyDoc Browser Document Studio',
   'ReadyDoc PDF Redaction Tool',
 ];

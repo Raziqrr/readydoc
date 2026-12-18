@@ -18,16 +18,31 @@ export interface ToolLandingConfig {
   faqs: Array<{ question: string; answer: string }>;
   relatedGuideSlug: string;
   relatedGuideTitle: string;
+  /** Optional heading for the numbered how-to steps (e.g. "How to watermark an ID card"). */
+  stepsHeading?: string;
+  /** Optional numbered how-to steps shown under the tool highlights. */
+  steps?: string[];
+  /** ISO date this landing's copy last changed; used as sitemap lastmod. */
+  updatedAt?: string;
 }
 
 export const TOOL_LANDINGS: ToolLandingConfig[] = [
   {
     slug: 'watermark-id-online',
-    title: 'Watermark ID Online Free (No Uploads) — ReadyDoc',
+    title: 'Watermark ID Card Online Free (No Uploads) — ReadyDoc',
     description:
-      'Add diagonal cross-line watermarks, full-page tiled grids, or corner seals to passports, driver licenses, and IDs directly in your browser.',
-    badge: 'Watermark ID',
-    headline: 'Watermark IDs and scans without uploading files.',
+      'Watermark an ID card copy free in your browser: add the recipient, purpose and date with a cross-line, tiled or corner mark. No uploads, no sign-up.',
+    badge: 'Watermark ID Card',
+    headline: 'Watermark an ID card copy without uploading it.',
+    updatedAt: '2026-12-18',
+    stepsHeading: 'How to watermark an ID card',
+    steps: [
+      'Tap Choose files and pick a photo or PDF of your ID card (JPG, PNG, HEIC or PDF). It opens in your browser and is never uploaded.',
+      'In the Watermark tab, pick a style: Cross-line, Tiled grid, Diagonal banner or Corner seal.',
+      'Type who the copy is for, why, and today\'s date, for example "TENANCY APPLICATION ONLY · ACME REALTY · 18 DEC 2026".',
+      'Drag the mark so it crosses the card but leaves your photo, name and ID number readable.',
+      'Open the Export tab, keep the 1 MB target or pick another size, and press Download.',
+    ],
     initialTab: 'watermark',
     initialToolMode: 'preview',
     initialWatermarkStyle: 'palang',
@@ -51,6 +66,16 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
         answer:
           'Yes. Switch between Cross-line, Tiled grid, Diagonal banner, and Corner seal, drag marks directly on the canvas, or type custom purpose text and dates.',
       },
+      {
+        question: 'What should I write on an ID card watermark?',
+        answer:
+          'Write who the copy is for, what it is for, and the date, such as "BANK ACCOUNT OPENING ONLY · METRO BANK · 18 DEC 2026". A named, dated mark is much harder to reuse than a generic word like CONFIDENTIAL.',
+      },
+      {
+        question: 'Can I watermark an ID card on my phone?',
+        answer:
+          'Yes. Open this page in your phone browser, tap Choose files and pick the photo of your card. The steps are the same as on a computer, and the photo stays on your phone.',
+      },
     ],
     relatedGuideSlug: 'cross-line-watermark-id',
     relatedGuideTitle: 'Cross-Line Corner Watermarks for National IDs',
@@ -62,6 +87,14 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       'Shrink multi-page PDFs and high-res document photos under 500 KB, 1 MB, or 2 MB upload portal caps locally without blur.',
     badge: 'Compress < 1 MB',
     headline: 'Compress PDFs and scans strictly under 1 MB.',
+    updatedAt: '2026-12-18',
+    stepsHeading: 'How to compress a PDF under 1 MB',
+    steps: [
+      'Tap Choose files and pick your PDF or document photos. Several files become one PDF.',
+      'Optional: in the Hide & Crop tab, crop away desk edges and empty margins so more of the size goes to the text.',
+      'Open the Export tab. Under 1 MB is already selected; pick 500 KB or 2 MB, or type your own KB target, if the portal asks for that.',
+      'Press Download. If ReadyDoc warns that a page got too small to read, crop tighter or allow a larger size.',
+    ],
     initialTab: 'export',
     initialToolMode: 'preview',
     initialWatermarkStyle: 'palang',
@@ -96,6 +129,14 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       'Shrink heavy document photos and PDF pages strictly under a 500 KB portal cap locally while preserving crisp printed text.',
     badge: 'Compress < 500 KB',
     headline: 'Fit strict 500 KB upload limits locally.',
+    updatedAt: '2026-12-18',
+    stepsHeading: 'How to compress a PDF under 500 KB',
+    steps: [
+      'Tap Choose files and pick your PDF or document photos.',
+      'In the Hide & Crop tab, crop away desk edges and empty margins first. At 500 KB every byte matters.',
+      'Open the Export tab. Under 500 KB is already selected; type a custom KB target (down to 50 KB) if the portal asks for less.',
+      'Press Download and check the size shown on the button before you upload.',
+    ],
     initialTab: 'export',
     initialToolMode: 'preview',
     initialWatermarkStyle: 'palang',
@@ -130,6 +171,14 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       'Cover account numbers, salaries, or personal IDs with irreversible flattened solid cover boxes locally. Zero recoverable PDF text.',
     badge: 'Permanent Redact',
     headline: 'Black out private digits with zero recoverable text.',
+    updatedAt: '2026-12-18',
+    stepsHeading: 'How to black out text in a PDF permanently',
+    steps: [
+      'Tap Choose files and pick your PDF, statement or scan.',
+      'In the Hide & Crop tab, keep Fill on Color (Black, White, Slate, or Navy) and draw a box over each number or name you want gone.',
+      'Open the Export tab and press Download. Every page is rebuilt as a flat image, so the text under each box is removed, not just hidden.',
+      'Note that the exported PDF has no selectable text at all. Run it through Check PDF Redaction on this site if you want to confirm nothing leaked.',
+    ],
     initialTab: 'redact',
     initialToolMode: 'redact',
     initialWatermarkStyle: 'palang',
@@ -198,6 +247,15 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       'Add purpose-and-date corner watermarks to passport copies for hotels, car rentals, and landlords while keeping the bottom MRZ strip scannable.',
     badge: 'Passport Watermark',
     headline: 'Watermark passport scans without breaking the MRZ strip.',
+    updatedAt: '2026-12-18',
+    stepsHeading: 'How to watermark a passport copy',
+    steps: [
+      'Tap Choose files and pick a photo, scan or PDF of your passport bio page.',
+      'In the Watermark tab, keep Cross-line or pick Corner seal, then type the recipient, purpose and date.',
+      'Drag the mark into the upper margin, clear of your face photo and the two lines of <<< text at the bottom (the MRZ).',
+      'If you attached visa pages too, mute the mark on pages that do not need it.',
+      'Open the Export tab and press Download. The copy is built on your device.',
+    ],
     initialTab: 'watermark',
     initialToolMode: 'preview',
     initialWatermarkStyle: 'palang',
@@ -622,7 +680,7 @@ export const WATERMARK_PRESET_LINKS: ToolPresetLink[] = [
 ];
 
 export const FOOTER_PROTECT_LINKS: Array<{ href: string; label: string }> = [
-  { href: '/watermark-id-online/', label: 'Watermark Docs' },
+  { href: '/watermark-id-online/', label: 'Watermark ID Card' },
   { href: '/black-out-pdf-permanently/', label: 'Redact PDF' },
   { href: '/check-pdf-redaction/', label: 'Check PDF Redaction' },
   { href: '/strip-exif-gps-photos/', label: 'Strip EXIF / GPS' },

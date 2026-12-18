@@ -58,25 +58,44 @@ export const GUIDES: GuideEntry[] = [
     ctaHref: '/watermark-id-online/',
     category: 'Identity & KYC',
     visual: 'layers',
-    title: 'Watermark & Redact an ID Copy Without Hiding Key Fields',
-    seoTitle: 'Watermark & Redact an ID Copy Safely — ReadyDoc',
+    title: 'How to Watermark an ID Card Copy Without Hiding Key Fields',
+    seoTitle: 'How to Watermark an ID Card Copy Safely — ReadyDoc',
     description:
-      'Combine a corner cross-line band, a subtle tiled grid, and permanent black cover boxes before sharing IDs or leases.',
+      'Watermark an ID card copy in five steps: name the recipient and date, keep your photo and number readable, and black out what they do not need.',
     publishedAt: '2026-12-15',
-    updatedAt: '2026-12-16',
-    readMinutes: 3,
-    ctaLabel: 'Open ReadyDoc Studio',
+    updatedAt: '2026-12-18',
+    readMinutes: 4,
+    ctaLabel: 'Watermark My ID Card',
     sections: [
       {
-        heading: '1. Pair Two Marks Instead of One',
+        heading: '1. Watermark an ID Card in Five Steps',
+        summary:
+          'You can do this in any phone or computer browser. The card photo is processed on your device and never uploaded.',
+        bullets: [
+          'Open the Watermark ID Card tool and tap Choose files to pick the photo or PDF of your card.',
+          'Pick a style in the Watermark tab: Cross-line for a classic two-line band, Tiled grid to cover the whole card lightly.',
+          'Type the purpose, the recipient and the date (templates below).',
+          'Drag the mark so your photo, full name and ID number stay readable.',
+          'Export as PDF or JPG under 1 MB and send that copy, never the original photo.',
+        ],
+        links: [
+          { label: 'Open the Watermark ID Card tool', href: '/watermark-id-online/' },
+          { label: 'Watermark a passport copy', href: '/passport-watermark/' },
+        ],
+      },
+      {
+        heading: '2. Pair Two Marks Instead of One',
         summary:
           'Corner stamps are easy to crop out. Stack one visible Cross-line mark with a faint 22% Tiled grid over empty space so cropping breaks the page.',
         copyTemplate: 'FOR VERIFICATION ONLY · TO: ACME REALTY · 16 DEC 2026',
       },
       {
-        heading: '2. Name the Recipient and Date',
+        heading: '3. Name the Recipient and Date',
         summary:
           'Skip generic labels like CONFIDENTIAL. Always state who requested the file and the date you sent it.',
+        links: [
+          { label: 'More watermark text templates by purpose', href: '/guides/what-to-write-on-id-watermark/' },
+        ],
         bullets: [
           'Rental check: "TENANCY APPLICATION ONLY · LANDLORD · 16 DEC 2026"',
           'Telecom plan: "MOBILE ACTIVATION ONLY · CARRIER · 16 DEC 2026"',
@@ -84,12 +103,37 @@ export const GUIDES: GuideEntry[] = [
         ],
       },
       {
-        heading: '3. Prefer Solid Cover Boxes for Sensitive Digits',
+        heading: '4. Prefer Solid Cover Boxes for Sensitive Digits',
         summary:
           'ReadyDoc includes both solid fill boxes (Black, White, Slate, Navy) and large-block pixel Blur. For ID numbers, account digits, or signatures, solid cover boxes overwrite every pixel value permanently; reserve Blur for non-critical background areas.',
       },
+      {
+        heading: '5. Mistakes That Get an ID Copy Rejected or Reused',
+        summary:
+          'Most problems with watermarked ID cards come from one of these four habits.',
+        bullets: [
+          'Covering the face photo or ID number, so the person checking it cannot verify you.',
+          'Writing only CONFIDENTIAL or COPY, with no recipient or date, so the copy works for anyone.',
+          'Putting a single small mark in one corner, where it can be cropped off.',
+          'Sending the original phone photo, which can still carry GPS location in its EXIF data.',
+        ],
+        links: [
+          { label: 'Why watermark an ID before sending it', href: '/guides/why-watermark-id-before-sending/' },
+          { label: 'Strip GPS and EXIF from photos', href: '/strip-exif-gps-photos/' },
+        ],
+      },
     ],
     faqs: [
+      {
+        question: 'How do I watermark an ID card for free?',
+        answer:
+          'Open the ReadyDoc Watermark ID Card tool, pick the photo of your card, type the recipient, purpose and date, place the mark clear of your photo and number, and download the copy. It is free and needs no sign-up.',
+      },
+      {
+        question: 'Does a watermark stop someone misusing my ID copy?',
+        answer:
+          'Not completely. It ties the copy to one recipient, purpose and date, so reuse elsewhere is easier to spot and harder to pass off as a fresh copy.',
+      },
       {
         question: 'Will a watermark get my ID rejected for manual verification?',
         answer:
@@ -150,13 +194,13 @@ export const GUIDES: GuideEntry[] = [
     ctaHref: '/compress-pdf-under-1mb/',
     category: 'File Size Caps',
     visual: 'size-budget',
-    title: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
-    seoTitle: 'Shrink PDFs Under 500 KB or 1 MB — ReadyDoc',
+    title: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
+    seoTitle: 'Compress a PDF Under 500 KB or 1 MB — ReadyDoc',
     description:
-      'Fit strict government, rental, and portal upload limits while keeping small printed digits crisp and legible.',
+      'Compress a PDF or phone photo under a 500 KB or 1 MB upload limit without blurry text: crop first, set an exact KB target, then check it.',
     publishedAt: '2026-12-15',
-    updatedAt: '2026-12-16',
-    readMinutes: 3,
+    updatedAt: '2026-12-18',
+    readMinutes: 4,
     ctaLabel: 'Compress File Under 1 MB',
     sections: [
       {
@@ -173,12 +217,56 @@ export const GUIDES: GuideEntry[] = [
           'Multi-page packs (4–8 sheets): target 2 MB if the portal permits, or split above 8 pages.',
         ],
       },
+      {
+        heading: '3. Pick the Exact Size Target',
+        summary:
+          'Choose the preset that matches the limit printed on the upload form, or type a custom KB value in the Export tab.',
+        table: {
+          caption: 'Size presets and where each fits',
+          headers: ['Target', 'Typical use'],
+          rows: [
+            ['Under 100 KB', 'Signature or passport photo fields'],
+            ['Under 200 KB', 'Single-page forms with a small cap'],
+            ['Under 500 KB', 'Scholarship, HR and job portals'],
+            ['Under 1 MB', 'Tax, bank and government portals'],
+            ['Under 2 MB', 'Visa and university multi-page packs'],
+          ],
+        },
+        links: [
+          { label: 'Compress PDF to 100 KB', href: '/compress-pdf-to-100kb/' },
+          { label: 'Compress PDF to 200 KB', href: '/compress-pdf-to-200kb/' },
+          { label: 'Compress PDF under 500 KB', href: '/compress-pdf-under-500kb/' },
+          { label: 'Compress PDF under 1 MB', href: '/compress-pdf-under-1mb/' },
+        ],
+      },
+      {
+        heading: '4. If the File Still Will Not Fit',
+        summary:
+          'When the size target forces pages below a readable size, ReadyDoc warns you. Try these before giving up on clear text.',
+        bullets: [
+          'Crop tighter so the page holds only the document, not the table under it.',
+          'Allow the next size up if the portal accepts it.',
+          'Split a long pack into two uploads.',
+          'For a single page, export JPG instead of PDF if the portal accepts images.',
+        ],
+        links: [{ label: 'Upload limits for common portals', href: '/guides/portal-file-caps/' }],
+      },
     ],
     faqs: [
       {
         question: 'How does ReadyDoc protect text legibility under tight caps?',
         answer:
           'ReadyDoc alerts you automatically if hitting a strict byte limit pushes any page long edge below 900 px.',
+      },
+      {
+        question: 'How do I compress a PDF to under 500 KB for free?',
+        answer:
+          'Open the ReadyDoc Compress PDF Under 500 KB tool, pick your file, crop empty margins, and press Download. It runs in your browser for free with no sign-up and no upload.',
+      },
+      {
+        question: 'Can I still select or search the text after compressing?',
+        answer:
+          'No. ReadyDoc rebuilds each PDF page as an image to hit the size target, so the text cannot be selected or searched afterwards. Keep your original if you need that.',
       },
     ],
   },
@@ -531,9 +619,9 @@ export const GUIDES: GuideEntry[] = [
     category: 'Privacy & Architecture',
     visual: 'local-vs-cloud',
     title: 'ReadyDoc vs. Cloud PDF Tools: Local Browser Memory vs. File Uploads',
-    seoTitle: 'ReadyDoc vs Cloud PDF Tools (Smallpdf, iLovePDF, Adobe) — ReadyDoc',
+    seoTitle: 'ReadyDoc vs Smallpdf, iLovePDF & Adobe — ReadyDoc',
     description:
-      'Compare ReadyDoc browser-local PDF editing with server-upload PDF websites across data exposure, permanent redaction, EXIF removal, account gates, and offline support.',
+      'ReadyDoc edits PDFs in your browser; Smallpdf, iLovePDF and Adobe upload them. Compare data exposure, redaction, EXIF removal, sign-up and offline use.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
     readMinutes: 4,
@@ -592,7 +680,7 @@ export const GUIDES: GuideEntry[] = [
     title: 'Permanent PDF Redaction vs. Blur, Black Shapes, and Annotation Overlays',
     seoTitle: 'Permanent PDF Redaction vs Blur & Black Overlays — ReadyDoc',
     description:
-      'Learn why black annotation rectangles and Gaussian blur can still expose IDs or account numbers—and how raster pixel flattening removes hidden PDF text layers completely.',
+      'Why black boxes and blur in a PDF can still leak ID or account numbers, and how flattening each page to pixels removes the hidden text for good.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
     readMinutes: 4,

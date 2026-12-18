@@ -7,6 +7,7 @@ import { Workspace } from '../components/Workspace';
 import { isAdSlotConfigured } from '../lib/ads/adapter';
 import { shouldShowOfflineProofForSlug } from '../lib/offlineProof';
 import { buildWebApplicationJsonLd } from '../lib/seo';
+import { GUIDES } from '../lib/guides';
 import {
   COMPRESS_PRESET_LINKS,
   FOOTER_CONVERT_LINKS,
@@ -29,6 +30,11 @@ interface Props {
 
 const { tool } = Astro.props;
 const showOfflineProof = shouldShowOfflineProofForSlug(tool.slug);
+// Every guide that points at this tool, primary guide first, so each tool page links its whole topic cluster.
+const toolGuides = [
+  ...GUIDES.filter((g) => g.slug === tool.relatedGuideSlug),
+  ...GUIDES.filter((g) => g.slug !== tool.relatedGuideSlug && g.ctaHref === `/${tool.slug}/`),
+];
 const canonicalToolUrl = `https://readydoc.dev/${tool.slug}/`;
 const isCompressPreset = COMPRESS_PRESET_LINKS.some((p) => p.slug === tool.slug);
 const isWatermarkPreset = WATERMARK_PRESET_LINKS.some((p) => p.slug === tool.slug);
@@ -160,6 +166,19 @@ const jsonLd = [
         </div>
       </div>
 
+      {tool.steps && tool.steps.length > 0 && (
+        <div class="space-y-2 border-t border-[#dcebfa] pt-4">
+          <h2 class="font-display text-base font-bold text-slate-950">
+            {tool.stepsHeading ?? `How to use ${tool.badge}`}
+          </h2>
+          <ol class="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+            {tool.steps.map((step) => (
+              <li>{step}</li>
+            ))}
+          </ol>
+        </div>
+      )}
+
       <div class="space-y-2 border-t border-[#dcebfa] pt-4">
         <h2 class="font-display text-base font-bold text-slate-950">Quick Answers</h2>
         <div class="grid gap-3 sm:grid-cols-2">
@@ -175,9 +194,19 @@ const jsonLd = [
       {showOfflineProof && <OfflineProofTest variant="redact" compact />}
 
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#dcebfa] pt-4 text-xs">
-        <a href={`/guides/${tool.relatedGuideSlug}/`} class="font-bold text-[#155ec2] hover:underline">
-          Read step-by-step guide: {tool.relatedGuideTitle} →
-        </a>
+        <div class="flex flex-col gap-1.5">
+          {toolGuides.length > 0 ? (
+            toolGuides.map((g) => (
+              <a href={`/guides/${g.slug}/`} class="font-bold text-[#155ec2] hover:underline">
+                Guide: {g.title} →
+              </a>
+            ))
+          ) : (
+            <a href={`/guides/${tool.relatedGuideSlug}/`} class="font-bold text-[#155ec2] hover:underline">
+              Read step-by-step guide: {tool.relatedGuideTitle} →
+            </a>
+          )}
+        </div>
         <div class="flex flex-wrap gap-2">
           {primaryNavTools.map((ot) => (
             <a
