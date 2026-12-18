@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { purgeCanvas, runWithMemoryStepDown } from '../src/lib/canvasLifecycle';
 import { doesLayerApplyToPage, parsePageRange, renderPageToCanvas } from '../src/lib/compositor';
-import { WATERMARK_PRESETS } from '../src/lib/presets';
+import { buildLayerForStyle, WATERMARK_PRESETS } from '../src/lib/presets';
 import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage } from '../src/lib/types';
 
 function createMockCanvasFactory() {
@@ -129,5 +129,37 @@ describe('Streaming memory lifecycle & modular SOLID compositor', () => {
     expect(parsePageRange('odd', 5)).toEqual(new Set([1, 3, 5]));
     expect(doesLayerApplyToPage(rangeLayer, p1, 0, 5)).toBe(true);
     expect(doesLayerApplyToPage({ ...allLayer, pageScope: 'selected' as const, pageRange: 'even' }, p1, 0, 5)).toBe(false);
+  });
+
+  it('extends cross-line rails past the farthest opposite corner at extreme XY coordinates', () => {
+    const { factory, drawCalls } = createMockCanvasFactory();
+    const source = factory.create(1280, 800);
+    const layer = {
+      ...buildLayerForStyle('palang', '18 Dec 2026'),
+      posX: 0.95,
+      posY: 0.09,
+    };
+    const page: DocumentPage = {
+      id: 'p-corner',
+      sourceName: 'corner.jpg',
+      sourceType: 'image',
+      sourceBlob: new Blob(['1']),
+      width: 1280,
+      height: 800,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: true,
+    };
+
+    renderPageToCanvas(source, page, [layer], 1280, factory);
+    const moveCall = drawCalls.find((c) => c.op === 'moveTo');
+    const lineCall = drawCalls.find((c) => c.op === 'lineTo');
+    expect(moveCall).toBeDefined();
+    expect(lineCall).toBeDefined();
+    // Distance from (1216, 72) to opposite corner (0, 800) is ~1417 px; halfExtent must exceed it
+    const oppositeCornerDist = Math.hypot(1280 * 0.95, 800 * (1 - 0.09));
+    expect(Math.abs(Number(moveCall?.args[0]))).toBeGreaterThan(oppositeCornerDist);
+    expect(Math.abs(Number(lineCall?.args[0]))).toBeGreaterThan(oppositeCornerDist);
   });
 });

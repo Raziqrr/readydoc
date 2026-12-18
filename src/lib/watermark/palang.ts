@@ -10,8 +10,6 @@ export const palangRenderer: WatermarkLayerRenderer = {
     const lineThickness = Math.max(1, layer.lineWidth * scale);
     const gap = Math.max(fontPx * (lines.length * 1.15 + 0.55), layer.bandGap * scale);
     const halfGap = gap / 2;
-    const spanLen = Math.hypot(bounds.width, bounds.height) * 1.3;
-
     const anchor = layer.cornerAnchor ?? 'tl';
     const defaultCoords =
       layer.palangSpan === 'full' || anchor === 'center'
@@ -28,6 +26,11 @@ export const palangRenderer: WatermarkLayerRenderer = {
       x: layer.posX !== undefined ? bounds.width * layer.posX : defaultCoords.x,
       y: layer.posY !== undefined ? bounds.height * layer.posY : defaultCoords.y,
     };
+
+    // Extend lines past the farthest canvas corner from anchorCoords so rotated rails never cut off mid-page.
+    const maxDx = Math.max(Math.abs(anchorCoords.x), Math.abs(bounds.width - anchorCoords.x));
+    const maxDy = Math.max(Math.abs(anchorCoords.y), Math.abs(bounds.height - anchorCoords.y));
+    const halfExtent = Math.hypot(maxDx, maxDy) + halfGap + lineThickness * 2 + 64;
 
     const maxTextWidth =
       layer.palangSpan === 'corner'
@@ -51,10 +54,10 @@ export const palangRenderer: WatermarkLayerRenderer = {
 
     if (layer.showRails !== false) {
       ctx.beginPath();
-      ctx.moveTo(-spanLen / 2, -halfGap);
-      ctx.lineTo(spanLen / 2, -halfGap);
-      ctx.moveTo(-spanLen / 2, halfGap);
-      ctx.lineTo(spanLen / 2, halfGap);
+      ctx.moveTo(-halfExtent, -halfGap);
+      ctx.lineTo(halfExtent, -halfGap);
+      ctx.moveTo(-halfExtent, halfGap);
+      ctx.lineTo(halfExtent, halfGap);
       ctx.stroke();
     }
 
