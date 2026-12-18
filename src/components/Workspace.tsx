@@ -142,7 +142,7 @@ export function Workspace({
   initialWatermarkEnabled = true,
   initialTargetBytes = 1_000_000,
   initialExportFormat = 'pdf',
-  studioBadge = 'STUDIO',
+  studioBadge = 'READYDOC STUDIO',
   studioHeadline = 'Watermark, redact and compress IDs and PDFs for free.',
   initialFiles,
   leakNotice = null,
