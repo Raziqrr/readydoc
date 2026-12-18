@@ -139,7 +139,7 @@ const INTAKE_SIZE_PRESETS: Array<{
 ];
 
 function presetTileClass(selected: boolean): string {
-  return `flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all sm:p-3 ${
+  return `flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left transition-[border-color,background-color,box-shadow,color] sm:p-3 ${
     selected
       ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
       : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
@@ -516,8 +516,8 @@ export function Workspace({
       setIngesting(true);
       setIngestMessage('Generating synthetic sample PDF…');
       try {
-        const { createLeakySamplePdfFile } = await import('../lib/sample');
-        const sampleFile = await createLeakySamplePdfFile();
+        const { createSampleStatementPdfFile } = await import('../lib/sample');
+        const sampleFile = await createSampleStatementPdfFile();
         await handleFilesConfirmed([sampleFile]);
       } catch (err) {
         setErrors([err instanceof Error ? err.message : 'Unable to generate sample PDF.']);
@@ -1070,7 +1070,7 @@ export function Workspace({
               </h1>
             </div>
 
-            <div role="tablist" aria-label="Choose starting tool" className="inline-flex rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1">
+            <div role="tablist" aria-label="Choose starting tool" className="flex flex-wrap rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1 sm:inline-flex">
               {(
                 [
                   { id: 'watermark', label: 'Watermark', mode: 'preview', Icon: Layers },
@@ -1089,7 +1089,7 @@ export function Workspace({
                       setActiveTab(id);
                       setToolMode(mode);
                     }}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold transition-[background-color,color,border-color,box-shadow] sm:px-3 sm:py-1.5 ${
                       active
                         ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
                         : 'text-slate-600 hover:text-slate-950'
@@ -1125,7 +1125,7 @@ export function Workspace({
                         <PresetThumb kind={rs.id} active={selected} />
                         <div className="min-w-0">
                           <div className="font-display text-xs font-bold sm:text-sm">{rs.label}</div>
-                          <div className="mt-0.5 truncate text-[10px] opacity-80 sm:text-[11px]">{rs.hint}</div>
+                          <div className="mt-0.5 truncate text-[11px] opacity-85">{rs.hint}</div>
                         </div>
                       </button>
                     );
@@ -1145,7 +1145,7 @@ export function Workspace({
                         <PresetThumb kind={sp.thumb} active={selected} />
                         <div className="min-w-0">
                           <div className="font-display text-xs font-bold sm:text-sm">{sp.label}</div>
-                          <div className="mt-0.5 truncate text-[10px] opacity-80 sm:text-[11px]">{sp.hint}</div>
+                          <div className="mt-0.5 truncate text-[11px] opacity-85">{sp.hint}</div>
                         </div>
                       </button>
                     );
@@ -1172,7 +1172,7 @@ export function Workspace({
                         <PresetThumb kind={wt.style} active={selected} />
                         <div className="min-w-0">
                           <div className="font-display text-xs font-bold sm:text-sm">{wt.label}</div>
-                          <div className="mt-0.5 truncate text-[10px] opacity-80 sm:text-[11px]">{wt.hint}</div>
+                          <div className="mt-0.5 truncate text-[11px] opacity-85">{wt.hint}</div>
                         </div>
                       </button>
                     );
@@ -1181,10 +1181,7 @@ export function Workspace({
               )}
 
               <div
-                onClick={() => {
-                  if (!ingesting) fileInputRef.current?.click();
-                }}
-                className={`flex flex-1 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-7 text-center transition-colors ${
+                className={`flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-7 text-center transition-colors ${
                   dragOver
                     ? 'border-[#155ec2] bg-[#e2efff]'
                     : 'border-[#bdd8fc] bg-[#f5f9ff] hover:border-[#55abff]'
@@ -1203,7 +1200,6 @@ export function Workspace({
                     href="https://github.com/Raziqrr/readydoc"
                     target="_blank"
                     rel="noopener"
-                    onClick={(e) => e.stopPropagation()}
                     className="font-semibold text-[#155ec2] underline hover:text-slate-950"
                   >
                     MIT source ↗
@@ -1214,11 +1210,8 @@ export function Workspace({
                   <button
                     type="button"
                     disabled={ingesting}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      fileInputRef.current?.click();
-                    }}
-                    className="pop-pill-btn inline-flex min-w-[146px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+                    onClick={() => fileInputRef.current?.click()}
+                    className="pop-pill-btn inline-flex min-h-[44px] min-w-[146px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
                   >
                     <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
                     Choose files
@@ -1226,11 +1219,8 @@ export function Workspace({
                   <button
                     type="button"
                     disabled={ingesting}
-                    onClick={(e) => {
-                      e.stopPropagation();
-                      void handleTrySample();
-                    }}
-                    className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
+                    onClick={() => void handleTrySample()}
+                    className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
                   >
                     {activeTab === 'redact' ? (
                       <FileText className="h-4 w-4 shrink-0 text-[#155ec2]" aria-hidden="true" />
@@ -1276,12 +1266,15 @@ export function Workspace({
           className="rd-enter space-y-3"
         >
           {/* Minimal Top Dock */}
+          <h1 className="sr-only">
+            ReadyDoc Studio — {activePage?.sourceName ?? 'Workspace'}
+          </h1>
           <div className="pop-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
                 onClick={() => setConfirmResetOpen((open) => !open)}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#e4efff]"
+                className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#e4efff] sm:min-h-[34px] sm:px-2.5"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                 Back
@@ -1294,7 +1287,7 @@ export function Workspace({
                   onClick={handleUndo}
                   aria-label="Undo"
                   title="Undo (Ctrl+Z)"
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
+                  className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35 sm:min-h-[28px] sm:min-w-0"
                 >
                   <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Undo</span>
@@ -1305,7 +1298,7 @@ export function Workspace({
                   onClick={handleRedo}
                   aria-label="Redo"
                   title="Redo (Ctrl+Y)"
-                  className="inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
+                  className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35 sm:min-h-[28px] sm:min-w-0"
                 >
                   <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
                   <span className="hidden sm:inline">Redo</span>
@@ -1330,7 +1323,7 @@ export function Workspace({
                   </div>
                   <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#dcebfa]">
                     <div
-                      className="h-full rounded-full bg-[#55abff] transition-all duration-150"
+                      className="h-full rounded-full bg-[#55abff] transition-[width] duration-150"
                       style={{
                         width:
                           exportStep && exportStep.total > 0
@@ -1351,7 +1344,7 @@ export function Workspace({
               type="button"
               disabled={exporting}
               onClick={() => void handleExport()}
-              className="pop-pill-btn tabular-nums inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+              className="pop-pill-btn tabular-nums inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60 sm:min-h-[34px]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {exporting ? 'Saving…' : `Download ${topFormatText} (${activeSizeLabel})`}

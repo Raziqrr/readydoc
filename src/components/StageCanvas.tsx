@@ -636,7 +636,7 @@ export function StageCanvas({
       : null;
 
   return (
-    <div className="pop-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-3">
+    <div className="pop-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-3 lg:min-h-[calc(100vh-140px)]">
       {/* Canvas Integrated Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2edfc] pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
@@ -812,7 +812,7 @@ export function StageCanvas({
           </div>
         </div>
       ) : (
-        <div className="sky-scrollbar relative flex max-h-[72vh] min-h-[380px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:p-6">
+        <div className="sky-scrollbar relative flex flex-1 max-h-[72vh] min-h-[300px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:min-h-[340px] sm:p-6 lg:min-h-[calc(100vh-225px)]">
           <div
             ref={overlayRef}
             role={toolMode === 'redact' || toolMode === 'crop' ? 'application' : undefined}
@@ -846,7 +846,7 @@ export function StageCanvas({
           >
             <canvas
               ref={displayCanvasRef}
-              className="block max-h-[63vh] max-w-full rounded-[2px] bg-white"
+              className="block max-h-[63vh] max-w-full rounded-[2px] bg-white lg:max-h-[66vh]"
             />
 
             {decoding && (

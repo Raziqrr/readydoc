@@ -102,10 +102,10 @@ export function AnchorMatrixPicker({
               className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-[#155ec2]"
             >
               <span
-                className={`block rounded-full transition-all ${
+                className={`block rounded-full transition-[width,height,background-color,transform] duration-150 ${
                   active
                     ? 'h-2.5 w-2.5 border border-slate-900 bg-[#55abff] shadow-[0_1px_0_#0f172a]'
-                    : 'h-1.5 w-1.5 bg-slate-400 hover:scale-125 hover:bg-[#155ec2]'
+                    : 'h-1.5 w-1.5 bg-slate-500 hover:scale-125 hover:bg-[#155ec2]'
                 }`}
               />
             </button>
