@@ -12,6 +12,7 @@ export interface ToolLandingConfig {
   initialWatermarkStyle: WatermarkStyle;
   initialWatermarkEnabled: boolean;
   initialExportFormat: Exclude<ExportFormat, 'zip'>;
+  lockExportFormat?: boolean;
   initialTargetBytes: number | null;
   visual: GuideVisualKind;
   highlights: Array<{ label: string; detail: string }>;
@@ -218,6 +219,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialWatermarkStyle: 'palang',
     initialWatermarkEnabled: false,
     initialExportFormat: 'pdf',
+    lockExportFormat: true,
     initialTargetBytes: null,
     visual: 'heic-pdf',
     highlights: [
@@ -295,6 +297,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialWatermarkStyle: 'palang',
     initialWatermarkEnabled: true,
     initialExportFormat: 'pdf',
+    lockExportFormat: true,
     initialTargetBytes: 1_000_000,
     visual: 'front-back',
     highlights: [
@@ -363,6 +366,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialWatermarkStyle: 'palang',
     initialWatermarkEnabled: false,
     initialExportFormat: 'pdf',
+    lockExportFormat: true,
     initialTargetBytes: null,
     visual: 'image-pdf',
     highlights: [

@@ -206,7 +206,7 @@ function renderCompressPackContent(
             </div>
             <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
               <div
-                className={`h-full rounded-full transition-all duration-200 ${
+                className={`h-full rounded-full transition-[width,background-color] duration-200 ${
                   isCompressed ? 'bg-[#155ec2]' : 'bg-red-400'
                 }`}
                 style={{ width: `${isCompressed ? metrics.ratio : r.rawPct}%` }}

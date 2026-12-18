@@ -13,12 +13,13 @@
     "preview": "astro preview",
     "check": "astro check && tsc --noEmit",
     "test": "vitest run",
-    "hygiene": "node scripts/check-hygiene.mjs"
+    "hygiene": "node scripts/check-hygiene.mjs",
+    "screenshots": "node scripts/capture-ui-screenshots.mjs"
   },
   "dependencies": {
     "@astrojs/react": "^7.1.10",
-    "@fontsource/outfit": "^5.3.1",
-    "@fontsource/plus-jakarta-sans": "^5.3.1",
+    "@fontsource/sora": "^5.3.1",
+    "@fontsource/work-sans": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@vite-pwa/astro": "^2.0.5",
     "astro": "^7.5.1",
@@ -36,6 +37,7 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "playwright": "^1.66.1",
     "typescript": "^5.8.0",
     "vitest": "^5.1.2",
     "wrangler": "^4.173.1"

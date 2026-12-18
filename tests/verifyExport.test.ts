@@ -119,5 +119,54 @@ describe('Automatic post-export redaction & EXIF self-verification (#13)', () =>
     expect(report.passed).toBe(false);
     expect(report.exifGpsFound).toBe(true);
     expect(report.failureReason).toMatch(/GPS location/i);
+    expect(report.failureReason).toMatch(/Camera metadata/i);
+  });
+
+  it('passes JPEG containing benign APP2 color-profile marker without EXIF/XMP/GPS (#29)', async () => {
+    const iccPayload = Array.from(new TextEncoder().encode('ICC_PROFILE\0')).concat([1, 1, 0, 0]);
+    const app2Len = iccPayload.length + 2;
+    const jpegWithIcc = new Uint8Array([
+      0xff, 0xd8,
+      0xff, 0xe2, (app2Len >> 8) & 0xff, app2Len & 0xff,
+      ...iccPayload,
+      0xff, 0xd9,
+    ]);
+
+    const artifact: ExportArtifact = {
+      filename: 'id-color-profile.jpg',
+      blob: new Blob([jpegWithIcc], { type: 'image/jpeg' }),
+      mime: 'image/jpeg',
+      totalBytes: jpegWithIcc.length,
+      lowResolutionWarning: false,
+      usedMaxEdge: 1200,
+    };
+
+    const report = await verifyExportArtifact(artifact, legacyPdfJsLoader);
+    expect(report.passed).toBe(true);
+    expect(report.metadataTags).toBe(0);
+    expect(report.exifGpsFound).toBe(false);
+
+    // Also verify benign APP14 Adobe marker passes without false-positive camera block
+    const adobePayload = Array.from(new TextEncoder().encode('Adobe')).concat([0, 100, 0, 0, 0, 0, 1]);
+    const app14Len = adobePayload.length + 2;
+    const jpegWithAdobe = new Uint8Array([
+      0xff, 0xd8,
+      0xff, 0xee, (app14Len >> 8) & 0xff, app14Len & 0xff,
+      ...adobePayload,
+      0xff, 0xd9,
+    ]);
+    const adobeReport = await verifyExportArtifact(
+      {
+        filename: 'id-adobe-color.jpg',
+        blob: new Blob([jpegWithAdobe], { type: 'image/jpeg' }),
+        mime: 'image/jpeg',
+        totalBytes: jpegWithAdobe.length,
+        lowResolutionWarning: false,
+        usedMaxEdge: 1200,
+      },
+      legacyPdfJsLoader
+    );
+    expect(adobeReport.passed).toBe(true);
+    expect(adobeReport.metadataTags).toBe(0);
   });
 });

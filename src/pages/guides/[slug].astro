@@ -90,15 +90,16 @@ const jsonLd = [
       <span class="truncate text-slate-900">{guide.category}</span>
     </nav>
 
-    <header class="space-y-2 border-b border-[#dcebfa] pb-5">
-      <div class="flex flex-wrap items-center gap-2 text-[11px] font-bold uppercase tracking-wider text-[#155ec2]">
-        <span class="rounded-lg bg-[#e4efff] px-2.5 py-0.5">{guide.category}</span>
-        <span class="tabular-nums text-slate-500">{guide.readMinutes} min read</span>
+    <header class="space-y-2.5 border-b border-[#dcebfa] pb-5">
+      <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#155ec2]">
+        <span>{guide.category}</span>
+        <span aria-hidden="true" class="text-slate-300">·</span>
+        <span class="tabular-nums text-slate-600">{guide.readMinutes} min read</span>
       </div>
-      <h1 class="font-display text-2xl font-bold tracking-tight text-slate-950 sm:text-3xl">
+      <h1 class="font-display max-w-[32ch] text-2xl font-bold leading-[1.14] text-slate-950 sm:text-4xl">
         {guide.title}
       </h1>
-      <p class="text-sm leading-relaxed text-slate-600">{guide.description}</p>
+      <p class="max-w-[65ch] text-base leading-relaxed text-slate-600">{guide.description}</p>
     </header>
 
     <GuideVisual kind={guide.visual} />
@@ -114,11 +115,11 @@ const jsonLd = [
 
     <div class="divide-y divide-[#dcebfa]">
       {guide.sections.map((section) => (
-        <section class="py-5 first:pt-1 last:pb-1">
-          <h2 class="font-display text-base font-bold text-slate-950 sm:text-lg">
+        <section class="py-6 first:pt-1 last:pb-1">
+          <h2 class="font-display text-lg font-bold text-slate-950 sm:text-xl">
             {section.heading}
           </h2>
-          <p class="mt-1.5 text-sm leading-relaxed text-slate-700">{section.summary}</p>
+          <p class="mt-2 max-w-[65ch] text-base leading-[1.65] text-slate-700">{section.summary}</p>
           {section.copyTemplate && (
             <div class="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] px-3.5 py-2.5">
               <span class="text-xs font-bold tracking-wide text-slate-900">
@@ -134,7 +135,7 @@ const jsonLd = [
             </div>
           )}
           {section.bullets && (
-            <ul class="mt-2.5 list-disc space-y-1 pl-5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+            <ul class="mt-3 max-w-[65ch] list-disc space-y-1.5 pl-5 text-[15px] leading-[1.6] text-slate-700">
               {section.bullets.map((b) => (
                 <li>{b}</li>
               ))}
@@ -195,14 +196,14 @@ const jsonLd = [
 
     {guide.faqs.length > 0 && (
       <section aria-label="Frequently asked questions" class="space-y-3 border-t border-[#dcebfa] pt-5">
-        <h2 class="font-display text-lg font-bold text-slate-950">Quick Answers</h2>
+        <h2 class="font-display text-xl font-bold text-slate-950">Quick Answers</h2>
         <div class="divide-y divide-[#dcebfa]">
           {guide.faqs.map((faq) => (
-            <details open class="py-3 first:pt-1 last:pb-1">
-              <summary class="cursor-pointer list-none text-sm font-bold text-slate-900">
+            <details open class="py-3.5 first:pt-1 last:pb-1">
+              <summary class="cursor-pointer list-none text-[15px] font-semibold text-slate-950">
                 {faq.question}
               </summary>
-              <p class="mt-1.5 text-xs leading-relaxed text-slate-600">{faq.answer}</p>
+              <p class="mt-1.5 max-w-[65ch] text-[15px] leading-[1.6] text-slate-600">{faq.answer}</p>
             </details>
           ))}
         </div>

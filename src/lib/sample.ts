@@ -98,14 +98,20 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
   }
 }
 
-/**
- * Generates an in-memory synthetic PDF containing an unflattened black rectangle
- * drawn on top of selectable demo text so visitors can test the leak checker safely.
- */
-export async function createLeakySamplePdfFile(): Promise<File> {
+interface SyntheticStatementOptions {
+  withFakeBlackBox: boolean;
+  filename: string;
+  title: string;
+}
+
+async function buildSyntheticStatementPdf({
+  withFakeBlackBox,
+  filename,
+  title,
+}: SyntheticStatementOptions): Promise<File> {
   const { PDFDocument, StandardFonts, rgb } = await import('pdf-lib');
   const pdf = await PDFDocument.create();
-  pdf.setTitle('Sample Statement (Mock Leak Fixture)');
+  pdf.setTitle(title);
   pdf.setAuthor('Alex Morgan (Synthetic Sample)');
   pdf.setCreator('ReadyDoc Synthetic Demo');
 
@@ -127,16 +133,19 @@ export async function createLeakySamplePdfFile(): Promise<File> {
     font: fontRegular,
     color: rgb(0.2, 0.25, 0.33),
   });
-  page.drawText('Hidden underneath box:', {
-    x: 42,
-    y: 270,
-    size: 12,
-    font: fontBold,
-    color: rgb(0.06, 0.09, 0.16),
-  });
+  page.drawText(
+    withFakeBlackBox
+      ? 'Hidden underneath box:'
+      : 'Details below are unredacted (draw a box or click Hide all):',
+    {
+      x: 42,
+      y: 270,
+      size: 12,
+      font: fontBold,
+      color: rgb(0.06, 0.09, 0.16),
+    }
+  );
 
-  // Draw fake sensitive strings (matching PII auto-scan rules + unflattened text marker),
-  // then paint an unflattened black rectangle directly on top.
   page.drawText('DEMO-UNFLATTENED-PIN-0000', {
     x: 42,
     y: 244,
@@ -151,23 +160,54 @@ export async function createLeakySamplePdfFile(): Promise<File> {
     font: fontRegular,
     color: rgb(0.06, 0.09, 0.16),
   });
-  page.drawRectangle({
-    x: 38,
-    y: 214,
-    width: 310,
-    height: 46,
-    color: rgb(0, 0, 0),
-  });
-  page.drawText('Zero real PII · Synthetic redaction test fixture', {
-    x: 42,
-    y: 175,
-    size: 10,
-    font: fontRegular,
-    color: rgb(0.4, 0.45, 0.52),
-  });
+  if (withFakeBlackBox) {
+    page.drawRectangle({
+      x: 38,
+      y: 214,
+      width: 310,
+      height: 46,
+      color: rgb(0, 0, 0),
+    });
+  }
+  page.drawText(
+    withFakeBlackBox
+      ? 'Zero real PII · Synthetic redaction test fixture'
+      : 'Zero real PII · ReadyDoc synthetic redaction sample',
+    {
+      x: 42,
+      y: 175,
+      size: 10,
+      font: fontRegular,
+      color: rgb(0.4, 0.45, 0.52),
+    }
+  );
 
   const pdfBytes = await pdf.save();
-  return new File([new Uint8Array(pdfBytes)], 'sample-leaky-redaction.pdf', {
+  return new File([new Uint8Array(pdfBytes)], filename, {
     type: 'application/pdf',
+  });
+}
+
+/**
+ * Generates an unredacted in-memory synthetic PDF with visible mock PII
+ * so visitors on Redact pages can try drawing boxes and hiding matches themselves.
+ */
+export async function createSampleStatementPdfFile(): Promise<File> {
+  return buildSyntheticStatementPdf({
+    withFakeBlackBox: false,
+    filename: 'sample-statement.pdf',
+    title: 'Sample Statement (Synthetic Demo)',
+  });
+}
+
+/**
+ * Generates an in-memory synthetic PDF containing an unflattened black rectangle
+ * drawn on top of selectable demo text so visitors can test the leak checker safely.
+ */
+export async function createLeakySamplePdfFile(): Promise<File> {
+  return buildSyntheticStatementPdf({
+    withFakeBlackBox: true,
+    filename: 'sample-leaky-redaction.pdf',
+    title: 'Sample Statement (Mock Leak Fixture)',
   });
 }

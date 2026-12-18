@@ -1,0 +1,95 @@
+name: UI Screenshots & Interaction Gallery
+
+on:
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - 'src/components/**'
+      - 'src/pages/**'
+      - 'src/layouts/**'
+      - 'src/styles/**'
+      - 'src/lib/guides.ts'
+      - 'src/lib/toolPages.ts'
+      - 'src/lib/presets.ts'
+      - 'public/**'
+      - 'astro.config.*'
+      - 'scripts/capture-ui-screenshots.mjs'
+      - '.github/workflows/ui-screenshots.yml'
+      - 'package.json'
+  push:
+    branches: [main]
+    paths:
+      - 'src/components/**'
+      - 'src/pages/**'
+      - 'src/layouts/**'
+      - 'src/styles/**'
+      - 'src/lib/guides.ts'
+      - 'src/lib/toolPages.ts'
+      - 'src/lib/presets.ts'
+      - 'public/**'
+      - 'astro.config.*'
+      - 'scripts/capture-ui-screenshots.mjs'
+      - '.github/workflows/ui-screenshots.yml'
+      - 'package.json'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ui-screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  capture-screenshots:
+    name: Capture Pages & Interactions
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          cache: npm
+
+      - run: npm ci
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Build static site
+        run: npm run build
+
+      - name: Capture all pages & UI interactions
+        run: node scripts/capture-ui-screenshots.mjs --strict
+
+      - name: Write job summary
+        if: always()
+        run: |
+          node -e '
+            const fs = require("fs");
+            const m = JSON.parse(fs.readFileSync("screenshots/manifest.json", "utf8"));
+            const s = m.summary;
+            const lines = [
+              "## ReadyDoc UI Snapshot Summary",
+              "",
+              "| Metric | Count |",
+              "| --- | --- |",
+              `| Total screenshots | ${s.total} |`,
+              `| Actions & interactions | ${s.interactions} |`,
+              `| Desktop pages (1280x800) | ${s.desktopPages} |`,
+              `| Mobile pages (390x844) | ${s.mobilePages} |`,
+              `| Console / page errors | ${s.totalErrors} |`,
+              `| Horizontal overflow pages | ${s.overflowCount} |`,
+              "",
+              "Download the **ui-screenshots** artifact and open `index.html` to browse every page and interaction."
+            ];
+            fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, lines.join("\n") + "\n");
+          '
+
+      - name: Upload UI Screenshot Gallery Artifact
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-screenshots
+          path: screenshots/
+          retention-days: 30

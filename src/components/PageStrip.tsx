@@ -112,11 +112,11 @@ export function PageStrip({
   return (
     <section
       aria-label="Pages"
-      className="pop-card flex flex-col rounded-2xl p-2.5 lg:max-h-[calc(100vh-140px)]"
+      className="pop-card flex flex-col rounded-2xl p-2 lg:p-2.5 lg:max-h-[calc(100vh-140px)]"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 px-1">
         <div className="flex items-center gap-1.5">
-          <h2 className="font-display text-xs font-bold uppercase tracking-wider text-slate-700">
+          <h2 className="text-[13px] font-semibold text-slate-900">
             Pages
           </h2>
           <span className="tabular-nums rounded-lg bg-[#e4efff] px-2 py-0.5 text-[11px] font-bold text-[#155ec2]">
@@ -129,15 +129,20 @@ export function PageStrip({
           return (
             <button
               type="button"
+              aria-pressed={isFirstOnly}
               onClick={() => onToggleFirstPageOnlyWatermark(!isFirstOnly)}
-              title="Toggle between marking only the first ID page or marking every page in the pack"
+              title={
+                isFirstOnly
+                  ? 'Currently marking page 1 only — click to mark every page'
+                  : 'Click to mark only page 1 and mute watermarks on pages 2+'
+              }
               className={`cursor-pointer rounded-lg border px-2 py-0.5 text-[10px] font-bold transition-colors ${
                 isFirstOnly
-                  ? 'border-[#155ec2] bg-[#e2efff] text-[#155ec2]'
+                  ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_1.5px_0_#0f172a]'
                   : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-600 hover:border-[#55abff] hover:text-slate-900'
               }`}
             >
-              {isFirstOnly ? 'Mark: p.1 only' : 'Mark p.1 only'}
+              {isFirstOnly ? 'Marking p.1 only' : 'Mark: All pages'}
             </button>
           );
         })()}
@@ -183,16 +188,18 @@ export function PageStrip({
 
       <div className="flex min-h-0 flex-1 items-stretch gap-2 lg:flex-col">
         <div className="flex min-h-0 min-w-0 flex-1 items-center gap-1.5 lg:flex-col lg:items-stretch">
-          <button
-            type="button"
-            onClick={() => scrollByStrip(-260)}
-            disabled={!canScrollLeft}
-            aria-label="Scroll pages left"
-            title="Scroll left"
-            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
-          >
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {pages.length > 2 && (
+            <button
+              type="button"
+              onClick={() => scrollByStrip(-260)}
+              disabled={!canScrollLeft}
+              aria-label="Scroll pages left"
+              title="Scroll left"
+              className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
+            >
+              <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
 
           <div
             ref={scrollContainerRef}
@@ -209,68 +216,62 @@ export function PageStrip({
               return (
                 <div
                   key={page.id}
-                  role="button"
-                  tabIndex={0}
-                  aria-pressed={isActive}
-                  aria-label={`Select page ${index + 1}: ${page.sourceName.trim() || 'Untitled'}`}
-                  onClick={() => onSelect(page.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === 'Enter' || e.key === ' ') {
-                      e.preventDefault();
-                      onSelect(page.id);
-                    }
-                  }}
-                  className={`flex w-28 shrink-0 cursor-pointer flex-col rounded-xl p-1.5 text-left transition-colors lg:w-full ${
+                  className={`flex w-28 shrink-0 flex-col rounded-xl p-1.5 text-left transition-colors lg:w-full ${
                     isActive
                       ? 'border-2 border-[#155ec2] bg-[#e4efff]'
                       : 'border border-[#dcebfa] bg-[#f5f9ff] hover:border-[#93c5fd] hover:bg-[#eaf2ff]'
                   }`}
                 >
-                  <div className="relative mb-1 block h-14 w-full overflow-hidden rounded-lg bg-white lg:h-20">
-                    <img
-                      src={page.thumbnailUrl}
-                      alt={page.sourceName.trim() || `Page ${index + 1}`}
-                      width={128}
-                      height={80}
-                      className="pointer-events-none h-full w-full object-contain"
-                    />
-                    <span className="tabular-nums absolute top-1 left-1 rounded-lg bg-slate-900/90 px-1.5 py-0.5 text-[10px] font-bold text-white">
-                      {index + 1}
-                    </span>
-                    {activeLayerCount > 0 && (
-                      <span
-                        title={`${activeLayerCount} watermark active`}
-                        className="tabular-nums absolute top-1 right-1 rounded-lg bg-[#55abff] px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
-                      >
-                        {activeLayerCount}
-                      </span>
-                    )}
-                    {page.redactions.length > 0 && (
-                      <span className="tabular-nums absolute right-1 bottom-1 rounded-lg bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
-                        {formatBoxCount(page.redactions.length)}
-                      </span>
-                    )}
-                  </div>
-
-                  <p
-                    dir="auto"
-                    title={page.sourceName.trim() || 'Untitled'}
-                    className="mb-1 min-w-0 truncate text-[11px] font-semibold text-slate-800"
+                  <button
+                    type="button"
+                    aria-pressed={isActive}
+                    aria-label={`Select page ${index + 1}: ${page.sourceName.trim() || 'Untitled'}`}
+                    onClick={() => onSelect(page.id)}
+                    className="w-full cursor-pointer text-left"
                   >
-                    {smartMiddleTruncate(page.sourceName)}
-                  </p>
+                    <div className="relative mb-1 block h-11 w-full overflow-hidden rounded-lg bg-white lg:h-20">
+                      <img
+                        src={page.thumbnailUrl}
+                        alt={page.sourceName.trim() || `Page ${index + 1}`}
+                        width={128}
+                        height={80}
+                        className="pointer-events-none h-full w-full object-contain"
+                      />
+                      <span className="tabular-nums absolute top-1 left-1 rounded-lg bg-slate-900/90 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                        {index + 1}
+                      </span>
+                      {activeLayerCount > 0 && (
+                        <span
+                          title={`${activeLayerCount} watermark active`}
+                          className="tabular-nums absolute top-1 right-1 rounded-lg bg-[#55abff] px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
+                        >
+                          {activeLayerCount}
+                        </span>
+                      )}
+                      {page.redactions.length > 0 && (
+                        <span className="tabular-nums absolute right-1 bottom-1 rounded-lg bg-amber-400 px-1.5 py-0.5 text-[10px] font-bold text-slate-950">
+                          {formatBoxCount(page.redactions.length)}
+                        </span>
+                      )}
+                    </div>
 
-                  <div
-                    onClick={(e) => e.stopPropagation()}
-                    className="flex items-center justify-between gap-1 text-slate-500"
-                  >
+                    <p
+                      dir="auto"
+                      title={page.sourceName.trim() || 'Untitled'}
+                      className="mb-1 min-w-0 truncate text-[11px] font-semibold text-slate-800"
+                    >
+                      {smartMiddleTruncate(page.sourceName)}
+                    </p>
+                  </button>
+
+                  <div className="flex items-center justify-between gap-1 text-slate-500">
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
                         onClick={() => onMove(page.id, -1)}
                         disabled={index === 0}
                         aria-label={`Move page ${index + 1} earlier`}
-                        className="cursor-pointer rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
+                        className="inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
                       >
                         <ArrowLeft className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -279,7 +280,7 @@ export function PageStrip({
                         onClick={() => onMove(page.id, 1)}
                         disabled={index === pages.length - 1}
                         aria-label={`Move page ${index + 1} later`}
-                        className="cursor-pointer rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
+                        className="inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
                       >
                         <ArrowRight className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -295,10 +296,10 @@ export function PageStrip({
                             : `Unmute watermarks on page ${index + 1}`
                         }
                         title={page.applyWatermark ? 'Watermarks active' : 'Watermarks muted'}
-                        className={`cursor-pointer rounded-lg p-1 transition-colors ${
+                        className={`inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors ${
                           page.applyWatermark
                             ? 'text-[#155ec2] hover:bg-white'
-                            : 'text-slate-400 hover:bg-white'
+                            : 'text-slate-500 hover:bg-white hover:text-slate-900'
                         }`}
                       >
                         {page.applyWatermark ? (
@@ -311,7 +312,7 @@ export function PageStrip({
                         type="button"
                         onClick={() => onDelete(page.id)}
                         aria-label={`Remove page ${index + 1}`}
-                        className="cursor-pointer rounded-lg p-1 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-600"
+                        className="inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
                       >
                         <Trash2 className="h-3 w-3" aria-hidden="true" />
                       </button>
@@ -322,16 +323,18 @@ export function PageStrip({
             })}
           </div>
 
-          <button
-            type="button"
-            onClick={() => scrollByStrip(260)}
-            disabled={!canScrollRight}
-            aria-label="Scroll pages right"
-            title="Scroll right"
-            className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
-          >
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
+          {pages.length > 2 && (
+            <button
+              type="button"
+              onClick={() => scrollByStrip(260)}
+              disabled={!canScrollRight}
+              aria-label="Scroll pages right"
+              title="Scroll right"
+              className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
+            >
+              <ChevronRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          )}
         </div>
 
         {/* Pinned Add / Drop Box (always visible regardless of page count) */}
