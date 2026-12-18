@@ -18,7 +18,17 @@ interface Props {
 }
 
 const { guide } = Astro.props;
-const relatedGuides = GUIDES.filter((g) => g.slug !== guide.slug).slice(0, 3);
+// Related guides by topic: same tool first, then same category, then the rest.
+const otherGuides = GUIDES.filter((g) => g.slug !== guide.slug);
+const sameTool = otherGuides.filter((g) => g.ctaHref === guide.ctaHref);
+const sameCategory = otherGuides.filter(
+  (g) => g.category === guide.category && !sameTool.includes(g)
+);
+const relatedGuides = [
+  ...sameTool,
+  ...sameCategory,
+  ...otherGuides.filter((g) => !sameTool.includes(g) && !sameCategory.includes(g)),
+].slice(0, 3);
 const canonicalArticleUrl = `https://readydoc.dev/guides/${guide.slug}/`;
 
 const articleSlot = import.meta.env.PUBLIC_AD_SLOT_ARTICLE ?? '';
