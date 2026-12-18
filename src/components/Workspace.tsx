@@ -1,8 +1,8 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  AlertTriangle,
   ArrowLeft,
   CreditCard,
-  Crop,
   Download,
   EyeOff,
   FileText,
@@ -12,12 +12,13 @@ import {
   Minimize2,
   Redo2,
   Undo2,
+  X,
 } from 'lucide-react';
 import type {
   CanvasLike,
   DocumentPage,
+  ExportArtifact,
   ExportFormat,
-  ExportVerificationReport,
   NormalizedRect,
   RedactionBox,
   RedactionMode,
@@ -34,7 +35,7 @@ import {
   formatDefaultDate,
   WATERMARK_TYPES,
 } from '../lib/presets';
-import type { InspectorTab } from './InspectorPanel';
+import type { ExportReceiptSummary, InspectorTab } from './InspectorPanel';
 import { IntakeSpecimenPreview } from './IntakeSpecimenPreview';
 import { PresetThumb, type PresetThumbKind } from './PresetThumb';
 import type { StageToolMode } from './StageCanvas';
@@ -62,6 +63,15 @@ function preloadStudioChunks() {
 function deriveBaseName(sourceName: string): string {
   const clean = sourceName.trim().replace(/\.[^.]+$/, '');
   return clean ? `${clean}-readydoc` : 'document-readydoc';
+}
+
+function inferExportFormatFromPages(pages: DocumentPage[]): Exclude<ExportFormat, 'zip'> {
+  if (pages.length === 0) return 'pdf';
+  if (pages.some((p) => p.sourceType === 'pdf')) return 'pdf';
+  const allPng = pages.every(
+    (p) => p.sourceBlob.type === 'image/png' || p.sourceName.toLowerCase().endsWith('.png')
+  );
+  return allPng ? 'png' : 'jpg';
 }
 
 function triggerBlobDownload(blob: Blob, filename: string) {
@@ -95,6 +105,7 @@ export interface WorkspaceProps {
   initialWatermarkEnabled?: boolean;
   initialTargetBytes?: number | null;
   initialExportFormat?: Exclude<ExportFormat, 'zip'>;
+  lockExportFormat?: boolean;
   studioBadge?: string;
   studioHeadline?: string;
   initialFiles?: File[];
@@ -142,6 +153,7 @@ export function Workspace({
   initialWatermarkEnabled = true,
   initialTargetBytes = 1_000_000,
   initialExportFormat = 'pdf',
+  lockExportFormat = false,
   studioBadge = 'STUDIO',
   studioHeadline = 'Watermark, redact and compress IDs and PDFs for free.',
   initialFiles,
@@ -151,6 +163,7 @@ export function Workspace({
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
   const consumedInitialFilesRef = useRef<File[] | null>(null);
+  const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const [history, setHistory] = useState<StudioHistory>(() => {
     const initialLayer = {
@@ -177,12 +190,15 @@ export function Workspace({
   const [cropDirty, setCropDirty] = useState<boolean>(false);
 
   const [activeTab, setActiveTab] = useState<InspectorTab>(initialTab);
-  const [toolMode, setToolMode] = useState<StageToolMode>(initialToolMode);
+  const [toolMode, setToolMode] = useState<StageToolMode>(
+    initialTab === 'export' && initialToolMode === 'preview' ? 'inspect' : initialToolMode
+  );
   const [activeRedactionMode, setActiveRedactionMode] = useState<RedactionMode>('solid-black');
   const [activeRedactionColor, setActiveRedactionColor] = useState<string>('#000000');
   const [selectedRedactionId, setSelectedRedactionId] = useState<string | null>(null);
 
   const [exportFormat, setExportFormat] = useState<Exclude<ExportFormat, 'zip'>>(initialExportFormat);
+  const [formatTouched, setFormatTouched] = useState<boolean>(false);
   const [bundleZip, setBundleZip] = useState<boolean>(false);
   const [targetBytes, setTargetBytes] = useState<number | null>(initialTargetBytes);
   const [baseFilename, setBaseFilename] = useState<string>('document-readydoc');
@@ -196,12 +212,15 @@ export function Workspace({
 
   const [exporting, setExporting] = useState<boolean>(false);
   const [exportProgress, setExportProgress] = useState<string | null>(null);
-  const [lastExportSummary, setLastExportSummary] = useState<{
-    filename: string;
-    fileCount: number;
-    totalBytes: number;
-    lowRes: boolean;
-    verification?: ExportVerificationReport;
+  const [exportStep, setExportStep] = useState<{ current: number; total: number } | null>(null);
+  const [statusToast, setStatusToast] = useState<string | null>(null);
+  const [confirmResetOpen, setConfirmResetOpen] = useState<boolean>(false);
+  const [lastExportSummary, setLastExportSummary] = useState<ExportReceiptSummary | null>(null);
+  const [pendingBlockedExport, setPendingBlockedExport] = useState<{
+    artifact: ExportArtifact;
+    reason: string;
+    targetBytes: number | null;
+    resolvedFormat: ExportFormat;
   } | null>(null);
 
   const [piiScansByPage, setPiiScansByPage] = useState<Record<string, PiiPageScanResult>>({});
@@ -225,9 +244,16 @@ export function Workspace({
   const pagesRef = useRef<DocumentPage[]>(pages);
   pagesRef.current = pages;
 
+  const showStatusToast = useCallback((message: string) => {
+    setStatusToast(message);
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    toastTimerRef.current = setTimeout(() => setStatusToast(null), 2600);
+  }, []);
+
   useEffect(() => {
     const urls = createdThumbUrlsRef.current;
     return () => {
+      if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
       for (const url of urls) URL.revokeObjectURL(url);
       urls.clear();
     };
@@ -331,6 +357,7 @@ export function Workspace({
   );
 
   const handleUndo = useCallback(() => {
+    if (history.past.length === 0) return;
     lastCoalesceRef.current = null;
     setHistory((prev) => {
       if (prev.past.length === 0) return prev;
@@ -345,9 +372,11 @@ export function Workspace({
     setCropDirty(false);
     setSelectedRedactionId(null);
     setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
-  }, []);
+    showStatusToast('Undid last change');
+  }, [history.past.length, showStatusToast]);
 
   const handleRedo = useCallback(() => {
+    if (history.future.length === 0) return;
     lastCoalesceRef.current = null;
     setHistory((prev) => {
       if (prev.future.length === 0) return prev;
@@ -362,7 +391,8 @@ export function Workspace({
     setCropDirty(false);
     setSelectedRedactionId(null);
     setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
-  }, []);
+    showStatusToast('Redid change');
+  }, [history.future.length, showStatusToast]);
 
   useEffect(() => {
     function onWindowKeyDown(e: KeyboardEvent) {
@@ -408,16 +438,21 @@ export function Workspace({
     setCropDirty(false);
     setSelectedRedactionId(null);
     setLastExportSummary(null);
+    setPendingBlockedExport(null);
+    setConfirmResetOpen(false);
+    setStatusToast(null);
+    setExportStep(null);
     setPiiScansByPage({});
     setIgnoredPiiIds([]);
     setPiiScanning(false);
     setErrors([]);
     setFilenameTouched(false);
     setBaseFilename('document-readydoc');
+    setFormatTouched(false);
     setExportFormat(initialExportFormat);
     setTargetBytes(initialTargetBytes);
     setActiveTab(initialTab);
-    setToolMode(initialToolMode);
+    setToolMode(initialTab === 'export' && initialToolMode === 'preview' ? 'inspect' : initialToolMode);
   }
 
   const handleFilesConfirmed = useCallback(
@@ -437,8 +472,13 @@ export function Workspace({
           for (const p of result.pages) {
             if (p.thumbnailUrl) createdThumbUrlsRef.current.add(p.thumbnailUrl);
           }
-          if (pagesRef.current.length === 0 && !filenameTouched) {
-            setBaseFilename(deriveBaseName(files[0].name));
+          if (pagesRef.current.length === 0) {
+            if (!filenameTouched) {
+              setBaseFilename(deriveBaseName(files[0].name));
+            }
+            if (!lockExportFormat && !formatTouched) {
+              setExportFormat(inferExportFormatFromPages(result.pages));
+            }
           }
           updatePresent((cur) => ({
             ...cur,
@@ -449,9 +489,13 @@ export function Workspace({
           if (activeTab === 'redact' || leakNotice) {
             const firstPdf = result.pages.find((p) => p.sourceType === 'pdf');
             if (firstPdf) {
-              const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
-              const scanned = await scanDocumentPagesForPii([firstPdf]);
-              setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
+              try {
+                const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
+                const scanned = await scanDocumentPagesForPii([firstPdf]);
+                setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
+              } catch {
+                // Non-fatal background PII scan: keep imported pages editable.
+              }
             }
           }
         }
@@ -461,7 +505,7 @@ export function Workspace({
         setPendingLargeFiles(null);
       }
     },
-    [activeTab, filenameTouched, leakNotice, updatePresent]
+    [activeTab, filenameTouched, formatTouched, leakNotice, lockExportFormat, updatePresent]
   );
 
   async function handleTrySample() {
@@ -493,8 +537,13 @@ export function Workspace({
       const samplePage = await createSampleMockIdPage();
       samplePage.applyWatermark = initialWatermarkEnabled || activeTab === 'watermark';
       if (samplePage.thumbnailUrl) createdThumbUrlsRef.current.add(samplePage.thumbnailUrl);
-      if (!filenameTouched) {
-        setBaseFilename('sample-mock-id-readydoc');
+      if (pagesRef.current.length === 0) {
+        if (!filenameTouched) {
+          setBaseFilename('sample-mock-id-readydoc');
+        }
+        if (!lockExportFormat && !formatTouched) {
+          setExportFormat(inferExportFormatFromPages([samplePage]));
+        }
       }
       updatePresent((cur) => ({
         ...cur,
@@ -596,6 +645,12 @@ export function Workspace({
     setCropDraft(null);
     setCropDirty(false);
     void refreshPageThumbnail(nextPage);
+    if (crop) {
+      const dims = getOrientedDimensions(activePage.width, activePage.height, nextPage.prep);
+      showStatusToast(`Crop applied (${dims.width}×${dims.height} px)`);
+    } else {
+      showStatusToast('Crop reset to full page');
+    }
   }
 
   function changeToolMode(nextMode: StageToolMode) {
@@ -607,7 +662,7 @@ export function Workspace({
         setCropDirty(false);
       }
       if (nextMode === 'crop') {
-        setToolMode(activeTab === 'redact' ? 'redact' : 'preview');
+        setToolMode(activeTab === 'redact' ? 'redact' : activeTab === 'export' ? 'inspect' : 'preview');
         return;
       }
       setToolMode(nextMode);
@@ -704,42 +759,121 @@ export function Workspace({
     const pdfPages = pagesRef.current.filter((p) => p.sourceType === 'pdf');
     if (pdfPages.length === 0 || !query.trim()) return { boxCount: 0, pageCount: 0 };
 
-    const { searchDocumentPagesForKeyword } = await import('../lib/pii/pdfTextScanner');
-    const matchesByPage = await searchDocumentPagesForKeyword(pdfPages, query);
+    try {
+      const { searchDocumentPagesForKeyword } = await import('../lib/pii/pdfTextScanner');
+      const matchesByPage = await searchDocumentPagesForKeyword(pdfPages, query);
 
-    let boxCount = 0;
-    let pageCount = 0;
-    const boxesByPageId = new Map<string, RedactionBox[]>();
+      let boxCount = 0;
+      let pageCount = 0;
+      const boxesByPageId = new Map<string, RedactionBox[]>();
 
-    for (const page of pdfPages) {
-      const rawMatches = matchesByPage[page.id];
-      if (!rawMatches || rawMatches.length === 0) continue;
-      const projected = projectPiiSuggestions(rawMatches, page, ignoredPiiSet);
-      if (projected.length === 0) continue;
-      pageCount += 1;
-      boxCount += projected.length;
-      boxesByPageId.set(page.id, projected.map(buildRedactionBoxFromSuggestion));
+      for (const page of pdfPages) {
+        const rawMatches = matchesByPage[page.id];
+        if (!rawMatches || rawMatches.length === 0) continue;
+        const projected = projectPiiSuggestions(rawMatches, page, ignoredPiiSet);
+        if (projected.length === 0) continue;
+        pageCount += 1;
+        boxCount += projected.length;
+        boxesByPageId.set(page.id, projected.map(buildRedactionBoxFromSuggestion));
+      }
+
+      if (boxCount > 0) {
+        applyStudioEdit((cur) => ({
+          ...cur,
+          pages: cur.pages.map((p) => {
+            const extra = boxesByPageId.get(p.id);
+            return extra ? { ...p, redactions: [...p.redactions, ...extra] } : p;
+          }),
+        }));
+        setToolMode('redact');
+      }
+
+      return { boxCount, pageCount };
+    } catch (err) {
+      throw new Error(
+        err instanceof Error ? err.message : 'Unable to search text in this PDF locally.'
+      );
+    }
+  }
+
+  function deliverExportArtifact(
+    artifact: ExportArtifact,
+    usedTargetBytes: number | null,
+    resolvedFormat: ExportFormat,
+    unverifiedOverride = false
+  ) {
+    const files =
+      artifact.extraFiles && artifact.extraFiles.length > 0
+        ? artifact.extraFiles
+        : [{ filename: artifact.filename, blob: artifact.blob }];
+
+    if (artifact.extraFiles && artifact.extraFiles.length > 0) {
+      artifact.extraFiles.forEach((f, idx) => {
+        setTimeout(() => triggerBlobDownload(f.blob, f.filename), idx * 180);
+      });
+    } else {
+      triggerBlobDownload(artifact.blob, artifact.filename);
     }
 
-    if (boxCount > 0) {
-      applyStudioEdit((cur) => ({
-        ...cur,
-        pages: cur.pages.map((p) => {
-          const extra = boxesByPageId.get(p.id);
-          return extra ? { ...p, redactions: [...p.redactions, ...extra] } : p;
-        }),
-      }));
-      setToolMode('redact');
-    }
+    setPendingBlockedExport(null);
+    setLastExportSummary({
+      filename: artifact.filename,
+      fileCount: files.length,
+      totalBytes: artifact.totalBytes,
+      targetBytes: usedTargetBytes,
+      lowRes: artifact.lowResolutionWarning,
+      unverifiedOverride,
+      verification: artifact.verification,
+      files,
+    });
+    trackToolEvent('export_downloaded', {
+      format: resolvedFormat,
+      page_count: pagesRef.current.length,
+      unverified_override: unverifiedOverride,
+    });
+    showStatusToast(
+      unverifiedOverride
+        ? 'Downloaded with safety override'
+        : `Downloaded ${files.length > 1 ? `${files.length} files` : artifact.filename}`
+    );
+  }
 
-    return { boxCount, pageCount };
+  function handleDownloadBlockedAnyway() {
+    if (!pendingBlockedExport) return;
+    deliverExportArtifact(
+      pendingBlockedExport.artifact,
+      pendingBlockedExport.targetBytes,
+      pendingBlockedExport.resolvedFormat,
+      true
+    );
+  }
+
+  async function handleSaveSummaryAsZip() {
+    if (!lastExportSummary || lastExportSummary.files.length === 0) return;
+    try {
+      const [{ zipSync }, { sanitizeFilename }] = await Promise.all([
+        import('fflate'),
+        import('../lib/geometry'),
+      ]);
+      const entries: Record<string, Uint8Array> = {};
+      for (const file of lastExportSummary.files) {
+        entries[file.filename] = new Uint8Array(await file.blob.arrayBuffer());
+      }
+      const zipped = zipSync(entries, { level: 6 });
+      const blob = new Blob([new Uint8Array(zipped)], { type: 'application/zip' });
+      triggerBlobDownload(blob, `${sanitizeFilename(baseFilename)}.zip`);
+    } catch (err) {
+      setErrors([err instanceof Error ? err.message : 'Unable to bundle ZIP archive locally.']);
+    }
   }
 
   async function handleExport() {
     if (pages.length === 0) return;
     setExporting(true);
     setExportProgress('Preparing files in browser…');
+    setExportStep({ current: 0, total: pages.length });
     setErrors([]);
+    setPendingBlockedExport(null);
     try {
       const resolvedFormat: ExportFormat =
         (exportFormat === 'jpg' || exportFormat === 'png') && bundleZip && pages.length > 1
@@ -757,40 +891,31 @@ export function Workspace({
           baseFilename,
         },
         (current, total, notice) => {
+          setExportStep({ current, total });
           setExportProgress(notice ?? `Processing ${current}/${total} in browser…`);
         }
       );
 
       if (artifact.verification && !artifact.verification.passed) {
         setLastExportSummary(null);
-        setErrors([
-          artifact.verification.failureReason ??
-            'Safety check blocked download because readable text or location tags remained in the exported file.',
-        ]);
+        setPendingBlockedExport({
+          artifact,
+          reason:
+            artifact.verification.failureReason ??
+            'Safety check flagged copyable text or camera metadata headers in the exported file.',
+          targetBytes,
+          resolvedFormat,
+        });
         return;
       }
 
-      if (artifact.extraFiles && artifact.extraFiles.length > 0) {
-        artifact.extraFiles.forEach((f, idx) => {
-          setTimeout(() => triggerBlobDownload(f.blob, f.filename), idx * 180);
-        });
-      } else {
-        triggerBlobDownload(artifact.blob, artifact.filename);
-      }
-
-      setLastExportSummary({
-        filename: artifact.filename,
-        fileCount: artifact.extraFiles?.length ?? 1,
-        totalBytes: artifact.totalBytes,
-        lowRes: artifact.lowResolutionWarning,
-        verification: artifact.verification,
-      });
-      trackToolEvent('export_downloaded', { format: resolvedFormat, page_count: pages.length });
+      deliverExportArtifact(artifact, targetBytes, resolvedFormat, false);
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Export failed.']);
     } finally {
       setExporting(false);
       setExportProgress(null);
+      setExportStep(null);
     }
   }
 
@@ -833,13 +958,62 @@ export function Workspace({
       {errors.length > 0 && (
         <div
           role="alert"
-          className="rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900"
+          className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900"
         >
           <ul className="list-disc space-y-1 break-words pl-4">
             {errors.map((err, i) => (
               <li key={i}>{err}</li>
             ))}
           </ul>
+          <button
+            type="button"
+            onClick={() => setErrors([])}
+            aria-label="Dismiss alert"
+            className="shrink-0 cursor-pointer rounded-lg p-1 text-red-700 transition-colors hover:bg-red-100 hover:text-red-950"
+          >
+            <X className="h-3.5 w-3.5" aria-hidden="true" />
+          </button>
+        </div>
+      )}
+
+      {pendingBlockedExport && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
+        >
+          <div className="flex min-w-0 flex-1 items-start gap-2">
+            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
+            <div className="space-y-0.5 break-words">
+              <div className="font-bold">Safety check paused automatic download</div>
+              <p className="text-amber-900">{pendingBlockedExport.reason}</p>
+            </div>
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={handleDownloadBlockedAnyway}
+              className="pop-pill-btn cursor-pointer rounded-lg bg-[#55abff] px-3 py-1.5 font-bold text-slate-950 hover:bg-[#70b9ff]"
+            >
+              Download anyway
+            </button>
+            <button
+              type="button"
+              onClick={() => {
+                setActiveTab('redact');
+                setToolMode('redact');
+              }}
+              className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-950 hover:bg-amber-100"
+            >
+              Inspect &amp; hide
+            </button>
+            <button
+              type="button"
+              onClick={() => setPendingBlockedExport(null)}
+              className="cursor-pointer rounded-lg px-2 py-1.5 font-semibold text-amber-800 hover:bg-amber-100"
+            >
+              Dismiss
+            </button>
+          </div>
         </div>
       )}
 
@@ -888,10 +1062,10 @@ export function Workspace({
         >
           <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
-              <span className="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
-                {studioBadge}
-              </span>
-              <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+              {studioBadge && studioBadge !== 'STUDIO' && (
+                <p className="mb-1 text-xs font-semibold text-[#155ec2]">{studioBadge}</p>
+              )}
+              <h1 className="font-display text-2xl font-bold leading-[1.12] tracking-tight text-slate-950 sm:text-4xl">
                 {studioHeadline}
               </h1>
             </div>
@@ -1101,12 +1275,12 @@ export function Workspace({
           }}
           className="rd-enter space-y-3"
         >
-          {/* Top Dock */}
+          {/* Minimal Top Dock */}
           <div className="pop-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
-                onClick={handleResetToHome}
+                onClick={() => setConfirmResetOpen((open) => !open)}
                 className="inline-flex cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#e4efff]"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1137,77 +1311,40 @@ export function Workspace({
                   <span className="hidden sm:inline">Redo</span>
                 </button>
               </div>
-
-              {(ingesting || exporting) && (
-                <span className="rounded-lg bg-[#eef5ff] px-2.5 py-0.5 text-[11px] font-semibold text-[#155ec2]">
-                  {ingesting
-                    ? ingestMessage ?? 'Opening…'
-                    : exportProgress ?? 'Saving…'}
-                </span>
-              )}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 rounded-xl bg-[#eef5ff] p-1">
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('watermark');
-                  changeToolMode('preview');
-                }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                  activeTab === 'watermark' && toolMode === 'preview'
-                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                    : 'text-slate-600 hover:text-slate-950'
-                }`}
-              >
-                <Layers className="h-3.5 w-3.5" aria-hidden="true" />
-                Watermark
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('redact');
-                  changeToolMode('redact');
-                }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                  activeTab === 'redact' && toolMode === 'redact'
-                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                    : 'text-slate-600 hover:text-slate-950'
-                }`}
-              >
-                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
-                Hide boxes
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('redact');
-                  changeToolMode('crop');
-                }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                  activeTab === 'redact' && toolMode === 'crop'
-                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                    : 'text-slate-600 hover:text-slate-950'
-                }`}
-              >
-                <Crop className="h-3.5 w-3.5" aria-hidden="true" />
-                Crop
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  setActiveTab('export');
-                  changeToolMode('preview');
-                }}
-                className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold transition-all ${
-                  activeTab === 'export'
-                    ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                    : 'text-slate-600 hover:text-slate-950'
-                }`}
-              >
-                <Download className="h-3.5 w-3.5" aria-hidden="true" />
-                Export
-              </button>
+            <div className="flex min-w-0 flex-1 items-center justify-center px-2" aria-live="polite">
+              {ingesting ? (
+                <span className="truncate rounded-lg bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#155ec2]">
+                  {ingestMessage ?? 'Opening files…'}
+                </span>
+              ) : exporting ? (
+                <div className="flex w-full max-w-[240px] flex-col gap-1">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#155ec2]">
+                    <span className="truncate">{exportProgress ?? 'Saving…'}</span>
+                    {exportStep && exportStep.total > 0 && (
+                      <span className="tabular-nums shrink-0">
+                        {Math.min(100, Math.round((exportStep.current / exportStep.total) * 100))}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#dcebfa]">
+                    <div
+                      className="h-full rounded-full bg-[#55abff] transition-all duration-150"
+                      style={{
+                        width:
+                          exportStep && exportStep.total > 0
+                            ? `${Math.min(100, Math.max(8, Math.round((exportStep.current / exportStep.total) * 100)))}%`
+                            : '35%',
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : statusToast ? (
+                <span className="rd-receipt-in truncate rounded-lg border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#155ec2]">
+                  {statusToast}
+                </span>
+              ) : null}
             </div>
 
             <button
@@ -1220,6 +1357,34 @@ export function Workspace({
               {exporting ? 'Saving…' : `Download ${topFormatText} (${activeSizeLabel})`}
             </button>
           </div>
+
+          {confirmResetOpen && (
+            <div
+              role="region"
+              aria-label="Confirm discard session"
+              className="rd-receipt-in flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
+            >
+              <span className="font-semibold">
+                Discard current batch ({pages.length} {pages.length === 1 ? 'page' : 'pages'}) and return home?
+              </span>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setConfirmResetOpen(false)}
+                  className="cursor-pointer rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-950 hover:bg-amber-100"
+                >
+                  Keep editing
+                </button>
+                <button
+                  type="button"
+                  onClick={handleResetToHome}
+                  className="cursor-pointer rounded-lg bg-red-600 px-3 py-1 font-bold text-white hover:bg-red-700"
+                >
+                  Discard &amp; leave
+                </button>
+              </div>
+            </div>
+          )}
 
           <Suspense
             fallback={
@@ -1247,23 +1412,34 @@ export function Workspace({
               }}
               onMove={handleMovePage}
               onDelete={handleDeletePage}
-              onToggleWatermark={(id) =>
+              onToggleWatermark={(id) => {
+                const target = pagesRef.current.find((p) => p.id === id);
                 applyStudioEdit((cur) => ({
                   ...cur,
                   pages: cur.pages.map((p) =>
                     p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p
                   ),
-                }))
-              }
-              onToggleFirstPageOnlyWatermark={(firstOnly) =>
+                }));
+                if (target) {
+                  showStatusToast(
+                    target.applyWatermark ? 'Watermarks muted on page' : 'Watermarks shown on page'
+                  );
+                }
+              }}
+              onToggleFirstPageOnlyWatermark={(firstOnly) => {
                 applyStudioEdit((cur) => ({
                   ...cur,
                   pages: cur.pages.map((p, idx) => ({
                     ...p,
                     applyWatermark: idx === 0 ? true : !firstOnly,
                   })),
-                }))
-              }
+                }));
+                showStatusToast(
+                  firstOnly
+                    ? 'Watermarks set to page 1 only'
+                    : `Watermarks shown on all ${pagesRef.current.length} pages`
+                );
+              }}
               onAddMore={() => fileInputRef.current?.click()}
               onDropFiles={(files) => handleIncomingFiles(files)}
             />
@@ -1279,7 +1455,9 @@ export function Workspace({
                   activeLayer={activeLayer}
                   toolMode={toolMode}
                   onToolModeChange={(m) => {
-                    if (m === 'redact' || m === 'crop') setActiveTab('redact');
+                    if (m === 'preview') setActiveTab('watermark');
+                    else if (m === 'redact' || m === 'crop') setActiveTab('redact');
+                    else if (m === 'inspect') setActiveTab('export');
                     changeToolMode(m);
                   }}
                   activeRedactionMode={activeRedactionMode}
@@ -1346,6 +1524,33 @@ export function Workspace({
                       true
                     )
                   }
+                  onRemovePage={activePage ? () => handleDeletePage(activePage.id) : undefined}
+                  onUnmutePageWatermark={
+                    activePage
+                      ? () => {
+                          applyStudioEdit((cur) => ({
+                            ...cur,
+                            pages: cur.pages.map((p) =>
+                              p.id === activePage.id ? { ...p, applyWatermark: true } : p
+                            ),
+                          }));
+                          showStatusToast('Watermarks shown on page');
+                        }
+                      : undefined
+                  }
+                  onShowActiveLayer={
+                    activeLayer
+                      ? () => {
+                          applyStudioEdit((cur) => ({
+                            ...cur,
+                            layers: cur.layers.map((l) =>
+                              l.id === activeLayer.id ? { ...l, enabled: true } : l
+                            ),
+                          }));
+                          showStatusToast('Watermark layer shown');
+                        }
+                      : undefined
+                  }
                   piiSuggestions={activePiiSuggestions}
                   onApplyPiiSuggestion={handleApplyPiiSuggestion}
                 />
@@ -1411,8 +1616,12 @@ export function Workspace({
                 )
               }
               onClearPageRedactions={() => {
+                const count = activePage?.redactions.length ?? 0;
                 updateActivePage((p) => ({ ...p, redactions: [] }), undefined, true);
                 setSelectedRedactionId(null);
+                if (count > 0) {
+                  showStatusToast(`Cleared ${count} ${count === 1 ? 'box' : 'boxes'} · Ctrl+Z to undo`);
+                }
               }}
               cropRect={activeCropRect}
               cropDims={activeCropDims}
@@ -1423,7 +1632,10 @@ export function Workspace({
                 setToolMode('redact');
               }}
               exportFormat={exportFormat}
-              onExportFormatChange={setExportFormat}
+              onExportFormatChange={(fmt) => {
+                setFormatTouched(true);
+                setExportFormat(fmt);
+              }}
               bundleZip={bundleZip}
               onBundleZipChange={setBundleZip}
               targetBytes={targetBytes}
@@ -1435,7 +1647,20 @@ export function Workspace({
               }}
               exporting={exporting}
               exportProgress={exportProgress}
+              exportStep={exportStep}
               lastExportSummary={lastExportSummary}
+              pendingBlockedExport={
+                pendingBlockedExport
+                  ? {
+                      filename: pendingBlockedExport.artifact.filename,
+                      reason: pendingBlockedExport.reason,
+                    }
+                  : null
+              }
+              onDownloadAnyway={handleDownloadBlockedAnyway}
+              onDismissBlockedExport={() => setPendingBlockedExport(null)}
+              onDownloadExportFile={(f) => triggerBlobDownload(f.blob, f.filename)}
+              onSaveExportAsZip={() => void handleSaveSummaryAsZip()}
               onExport={() => void handleExport()}
               piiScanResult={activePiiScan}
               piiSuggestions={activePiiSuggestions}

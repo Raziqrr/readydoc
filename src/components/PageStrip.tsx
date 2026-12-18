@@ -116,7 +116,7 @@ export function PageStrip({
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 px-1">
         <div className="flex items-center gap-1.5">
-          <h2 className="font-display text-xs font-bold uppercase tracking-wider text-slate-700">
+          <h2 className="text-[13px] font-semibold text-slate-900">
             Pages
           </h2>
           <span className="tabular-nums rounded-lg bg-[#e4efff] px-2 py-0.5 text-[11px] font-bold text-[#155ec2]">
@@ -129,15 +129,20 @@ export function PageStrip({
           return (
             <button
               type="button"
+              aria-pressed={isFirstOnly}
               onClick={() => onToggleFirstPageOnlyWatermark(!isFirstOnly)}
-              title="Toggle between marking only the first ID page or marking every page in the pack"
+              title={
+                isFirstOnly
+                  ? 'Currently marking page 1 only — click to mark every page'
+                  : 'Click to mark only page 1 and mute watermarks on pages 2+'
+              }
               className={`cursor-pointer rounded-lg border px-2 py-0.5 text-[10px] font-bold transition-colors ${
                 isFirstOnly
-                  ? 'border-[#155ec2] bg-[#e2efff] text-[#155ec2]'
+                  ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_1.5px_0_#0f172a]'
                   : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-600 hover:border-[#55abff] hover:text-slate-900'
               }`}
             >
-              {isFirstOnly ? 'Mark: p.1 only' : 'Mark p.1 only'}
+              {isFirstOnly ? 'Marking p.1 only' : 'Mark: All pages'}
             </button>
           );
         })()}

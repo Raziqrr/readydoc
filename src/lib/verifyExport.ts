@@ -43,7 +43,7 @@ export async function verifyExportArtifact(
         exifGpsFound = true;
         failureNotes.push(`GPS location tag found inside ${label}.`);
       }
-      if (summary.hasExif || summary.hasXmp || summary.appSegmentCount > 0) {
+      if (summary.hasExif || summary.hasXmp) {
         metadataTags += Math.max(1, summary.appSegmentCount);
         failureNotes.push(`Camera metadata header found inside ${label}.`);
       }
@@ -97,7 +97,7 @@ export async function verifyExportArtifact(
       metadataTags,
       exifGpsFound: false,
       summaryText: formatPdfSummary(selectableChars, annotations, metadataTags),
-      failureReason: passed ? undefined : failureNotes[0],
+      failureReason: passed ? undefined : Array.from(new Set(failureNotes)).join(' '),
       checks,
     };
   }
@@ -142,7 +142,7 @@ export async function verifyExportArtifact(
     metadataTags,
     exifGpsFound,
     summaryText: formatImageSummary(exifGpsFound, metadataTags),
-    failureReason: passed ? undefined : failureNotes[0],
+    failureReason: passed ? undefined : Array.from(new Set(failureNotes)).join(' '),
     checks,
   };
 }

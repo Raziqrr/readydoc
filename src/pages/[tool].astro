@@ -127,6 +127,7 @@ const jsonLd = [
     initialWatermarkStyle={tool.initialWatermarkStyle}
     initialWatermarkEnabled={tool.initialWatermarkEnabled}
     initialExportFormat={tool.initialExportFormat}
+    lockExportFormat={tool.lockExportFormat}
     initialTargetBytes={tool.initialTargetBytes}
     studioBadge={tool.badge}
     studioHeadline={tool.headline}
@@ -158,20 +159,20 @@ const jsonLd = [
         <GuideVisual kind={tool.visual} compact />
         <div class="divide-y divide-[#dcebfa]">
           {tool.highlights.map((item) => (
-            <div class="py-2.5 first:pt-0 last:pb-0">
-              <div class="text-xs font-bold text-[#155ec2]">{item.label}</div>
-              <p class="mt-0.5 text-xs text-slate-700">{item.detail}</p>
+            <div class="py-3 first:pt-0 last:pb-0">
+              <div class="text-sm font-semibold text-[#155ec2]">{item.label}</div>
+              <p class="mt-0.5 max-w-[65ch] text-sm leading-relaxed text-slate-700">{item.detail}</p>
             </div>
           ))}
         </div>
       </div>
 
       {tool.steps && tool.steps.length > 0 && (
-        <div class="space-y-2 border-t border-[#dcebfa] pt-4">
-          <h2 class="font-display text-base font-bold text-slate-950">
+        <div class="space-y-2.5 border-t border-[#dcebfa] pt-5">
+          <h2 class="font-display text-lg font-bold text-slate-950 sm:text-xl">
             {tool.stepsHeading ?? `How to use ${tool.badge}`}
           </h2>
-          <ol class="list-decimal space-y-1.5 pl-5 text-xs leading-relaxed text-slate-700 sm:text-sm">
+          <ol class="max-w-[65ch] list-decimal space-y-2 pl-5 text-[15px] leading-[1.6] text-slate-700">
             {tool.steps.map((step) => (
               <li>{step}</li>
             ))}
@@ -179,13 +180,13 @@ const jsonLd = [
         </div>
       )}
 
-      <div class="space-y-2 border-t border-[#dcebfa] pt-4">
-        <h2 class="font-display text-base font-bold text-slate-950">Quick Answers</h2>
+      <div class="space-y-3 border-t border-[#dcebfa] pt-5">
+        <h2 class="font-display text-lg font-bold text-slate-950 sm:text-xl">Quick Answers</h2>
         <div class="grid gap-3 sm:grid-cols-2">
           {tool.faqs.map((faq) => (
-            <div class="rounded-xl bg-[#f5f9ff] p-3.5">
-              <h3 class="text-xs font-bold text-slate-900">{faq.question}</h3>
-              <p class="mt-1 text-xs leading-relaxed text-slate-600">{faq.answer}</p>
+            <div class="rounded-xl bg-[#f5f9ff] p-4">
+              <h3 class="text-[15px] font-semibold text-slate-950">{faq.question}</h3>
+              <p class="mt-1.5 text-sm leading-relaxed text-slate-600">{faq.answer}</p>
             </div>
           ))}
         </div>

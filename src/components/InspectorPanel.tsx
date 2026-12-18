@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -48,10 +48,22 @@ import type {
 import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
 import type { PiiPageScanResult } from '../lib/pii/types';
 import { WATERMARK_COLORS, WATERMARK_TYPES } from '../lib/presets';
+import { sanitizeFilename } from '../lib/geometry';
 import { AnchorMatrixPicker } from './AnchorMatrixPicker';
 import type { StageToolMode } from './StageCanvas';
 
 export type InspectorTab = 'watermark' | 'redact' | 'export';
+
+export interface ExportReceiptSummary {
+  filename: string;
+  fileCount: number;
+  totalBytes: number;
+  targetBytes: number | null;
+  lowRes: boolean;
+  unverifiedOverride?: boolean;
+  verification?: ExportVerificationReport;
+  files: Array<{ filename: string; blob: Blob }>;
+}
 
 interface InspectorPanelProps {
   activeTab: InspectorTab;
@@ -87,13 +99,16 @@ interface InspectorPanelProps {
   onBaseFilenameChange: (val: string) => void;
   exporting: boolean;
   exportProgress: string | null;
-  lastExportSummary: {
+  exportStep?: { current: number; total: number } | null;
+  lastExportSummary: ExportReceiptSummary | null;
+  pendingBlockedExport?: {
     filename: string;
-    fileCount: number;
-    totalBytes: number;
-    lowRes: boolean;
-    verification?: ExportVerificationReport;
+    reason: string;
   } | null;
+  onDownloadAnyway?: () => void;
+  onDismissBlockedExport?: () => void;
+  onDownloadExportFile?: (file: { filename: string; blob: Blob }) => void;
+  onSaveExportAsZip?: () => void;
   onExport: () => void;
   piiScanResult: PiiPageScanResult | null;
   piiSuggestions: ProjectedPiiSuggestion[];
@@ -155,9 +170,9 @@ function SectionHeading({
   title: string;
 }) {
   return (
-    <div className="flex items-center gap-1.5 pb-1">
-      <Icon className="h-4 w-4 text-[#155ec2]" aria-hidden={true} />
-      <h3 className="font-display text-sm font-bold tracking-tight text-slate-900">{title}</h3>
+    <div className="flex items-center gap-1.5 pb-1.5">
+      <Icon className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden={true} />
+      <h3 className="text-[13px] font-semibold tracking-tight text-slate-950">{title}</h3>
     </div>
   );
 }
@@ -237,7 +252,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onBaseFilenameChange,
     exporting,
     exportProgress,
+    exportStep = null,
     lastExportSummary,
+    pendingBlockedExport = null,
+    onDownloadAnyway,
+    onDismissBlockedExport,
+    onDownloadExportFile,
+    onSaveExportAsZip,
     onExport,
     piiScanResult,
     piiSuggestions,
@@ -279,6 +300,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
       : pageCount;
 
   const currentLimitKb = targetBytes !== null ? Math.round(targetBytes / 1000) : 1000;
+  const [customKbText, setCustomKbText] = useState<string>(() => String(currentLimitKb));
+  const [editingCustomKb, setEditingCustomKb] = useState<boolean>(false);
+
+  useEffect(() => {
+    if (!editingCustomKb) {
+      setCustomKbText(String(currentLimitKb));
+    }
+  }, [currentLimitKb, editingCustomKb]);
   const hasRecipient = showRecipientField || Boolean(activeLayer?.recipient.trim());
 
   const defaultAnchor = activeLayer
@@ -286,6 +315,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
     : undefined;
   const activePosX = activeLayer?.posX ?? (activeLayer?.palangSpan === 'full' || activeLayer?.style === 'diagonal' ? 0.5 : defaultAnchor?.x ?? 0.32);
   const activePosY = activeLayer?.posY ?? (activeLayer?.palangSpan === 'full' || activeLayer?.style === 'diagonal' ? 0.5 : defaultAnchor?.y ?? 0.3);
+
+  const outputFilenamePreview = (() => {
+    const clean = sanitizeFilename(baseFilename);
+    if ((exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1) {
+      return bundleZip ? `${clean}.zip` : `${clean}-1..${pageCount}.${exportFormat}`;
+    }
+    return `${clean}.${exportFormat}`;
+  })();
 
   const exportButtonLabel = exporting
     ? 'Creating…'
@@ -304,7 +341,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
       <div
         role="tablist"
         aria-label="Tools"
-        className="grid grid-cols-3 gap-1 border-b border-[#dcebfa] bg-[#f4f9ff] p-1.5"
+        className="grid grid-cols-[1fr_1.24fr_0.88fr] gap-1 border-b border-[#dcebfa] bg-[#f4f9ff] p-1.5"
       >
         {(
           [
@@ -323,20 +360,22 @@ export function InspectorPanel(props: InspectorPanelProps) {
               aria-selected={selected}
               onClick={() => {
                 onTabChange(tab.id);
-                if (tab.id === 'redact' && toolMode === 'preview') {
-                  onToolModeChange('redact');
-                } else if (tab.id !== 'redact' && toolMode !== 'preview') {
+                if (tab.id === 'redact') {
+                  if (toolMode !== 'crop') onToolModeChange('redact');
+                } else if (tab.id === 'watermark') {
                   onToolModeChange('preview');
+                } else {
+                  onToolModeChange('inspect');
                 }
               }}
-              className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl px-2 py-2 text-xs font-bold transition-all ${
+              className={`inline-flex cursor-pointer items-center justify-center gap-1 whitespace-nowrap rounded-xl px-1.5 py-2 text-xs font-semibold transition-all ${
                 selected
                   ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
                   : 'text-slate-600 hover:bg-white hover:text-slate-950'
               }`}
             >
               <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span className="truncate">{tab.label}</span>
+              <span>{tab.label}</span>
             </button>
           );
         })}
@@ -418,20 +457,23 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
-                      {layers.length > 1 && (
-                        <button
-                          type="button"
-                          onClick={() => onDeleteLayer(layer.id)}
-                          aria-label="Delete layer"
-                          className="cursor-pointer rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-100 hover:text-red-700"
-                        >
-                          <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                        </button>
-                      )}
+                      <button
+                        type="button"
+                        onClick={() => onDeleteLayer(layer.id)}
+                        aria-label="Delete layer"
+                        className="cursor-pointer rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-100 hover:text-red-700"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      </button>
                     </div>
                   </div>
                 );
               })}
+              {layers.length === 0 && (
+                <div className="rounded-xl border border-dashed border-[#cfe2fb] bg-[#f5f9ff] px-3 py-2.5 text-center text-[11px] font-medium text-slate-600">
+                  No watermark layers active. Pick a style above to add one, or move to Hide &amp; Crop.
+                </div>
+              )}
             </div>
 
             {activeLayer && (
@@ -520,6 +562,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           {matchedRangeCount}/{pageCount}
                         </span>
                       </div>
+                      {Boolean(activeLayer.pageRange?.trim()) && matchedRangeCount === 0 && (
+                        <p className="text-[11px] font-semibold text-amber-700">
+                          No pages matched in 1–{pageCount}. Try e.g. &quot;1-3, 5&quot;, &quot;odd&quot;, or &quot;even&quot;.
+                        </p>
+                      )}
                     </div>
                   )}
                 </ModuleCard>
@@ -1150,6 +1197,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                     ? `Covered ${res.boxCount} match${res.boxCount === 1 ? '' : 'es'} across ${res.pageCount} page${res.pageCount === 1 ? '' : 's'}.`
                                     : `No matches found for "${clean}" in PDF text.`
                                 );
+                              } catch (err) {
+                                setKeywordStatus(
+                                  err instanceof Error
+                                    ? err.message
+                                    : 'Unable to search PDF text locally.'
+                                );
                               } finally {
                                 setKeywordSearching(false);
                               }
@@ -1415,6 +1468,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 placeholder="document-readydoc"
                 className="mt-1 w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-2 text-sm font-medium text-slate-900"
               />
+              <p dir="auto" className="mt-1 truncate text-[11px] font-medium text-slate-500">
+                Output: <span className="font-semibold text-slate-700">{outputFilenamePreview}</span>
+              </p>
             </div>
 
             <div>
@@ -1528,14 +1584,27 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           type="number"
                           inputMode="numeric"
                           aria-label="Target size in KB"
-                          min={50}
+                          min={10}
                           max={50000}
-                          value={currentLimitKb}
+                          value={editingCustomKb ? customKbText : String(currentLimitKb)}
+                          onFocus={() => setEditingCustomKb(true)}
                           onChange={(e) => {
-                            const kb = Number(e.target.value);
-                            if (Number.isFinite(kb) && kb >= 50) {
-                              onTargetBytesChange(kb * 1000);
+                            const raw = e.target.value;
+                            setCustomKbText(raw);
+                            const kb = Number(raw);
+                            if (raw.trim() !== '' && Number.isFinite(kb) && kb >= 10 && kb <= 50000) {
+                              onTargetBytesChange(Math.round(kb) * 1000);
                             }
+                          }}
+                          onBlur={() => {
+                            setEditingCustomKb(false);
+                            const parsed = Number(customKbText);
+                            const clamped =
+                              customKbText.trim() !== '' && Number.isFinite(parsed)
+                                ? Math.min(50000, Math.max(10, Math.round(parsed)))
+                                : currentLimitKb;
+                            setCustomKbText(String(clamped));
+                            onTargetBytesChange(clamped * 1000);
                           }}
                           className="tabular-nums w-14 text-right text-xs font-bold text-slate-900 focus:outline-none"
                         />
@@ -1566,41 +1635,151 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 )}
               </div>
             </div>
+          </div>
+        )}
+      </div>
 
-            <div aria-live="polite" className="space-y-2">
-              {exportProgress && (
-                <div className="rounded-xl border border-[#93c5fd] bg-[#eef6ff] px-3 py-2 text-xs font-semibold text-[#155ec2]">
-                  {exportProgress}
+      {/* Bottom Sticky Navigation / Proximity Feedback / Download Action */}
+      <div className="space-y-2 border-t border-[#dcebfa] bg-[#f7faff] p-3">
+        {activeTab === 'export' && (exportProgress || pendingBlockedExport || lastExportSummary) && (
+          <div aria-live="polite" className="sky-scrollbar max-h-52 space-y-2 overflow-y-auto">
+            {exportProgress && (
+              <div className="space-y-1.5 rounded-xl border border-[#93c5fd] bg-[#eef6ff] px-3 py-2 text-xs font-semibold text-[#155ec2]">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="truncate">{exportProgress}</span>
+                  {exportStep && exportStep.total > 0 && (
+                    <span className="tabular-nums shrink-0">
+                      {Math.min(100, Math.round((exportStep.current / exportStep.total) * 100))}%
+                    </span>
+                  )}
                 </div>
-              )}
+                <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#cfe2fb]">
+                  <div
+                    className="h-full rounded-full bg-[#55abff] transition-all duration-150"
+                    style={{
+                      width:
+                        exportStep && exportStep.total > 0
+                          ? `${Math.min(100, Math.max(8, Math.round((exportStep.current / exportStep.total) * 100)))}%`
+                          : '35%',
+                    }}
+                  />
+                </div>
+              </div>
+            )}
 
-              {lastExportSummary && (
-                <div className="rd-receipt-in rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2.5 text-xs text-emerald-950">
-                  <div dir="auto" className="break-all font-bold">
-                    {lastExportSummary.fileCount > 1
-                      ? `Done · ${lastExportSummary.fileCount} files`
-                      : `Done · ${lastExportSummary.filename}`}
+            {pendingBlockedExport && onDownloadAnyway && (
+              <div
+                role="alert"
+                className="space-y-2 rounded-xl border border-amber-300 bg-amber-50 px-3 py-2.5 text-xs text-amber-950"
+              >
+                <div className="flex items-start gap-1.5 font-bold">
+                  <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                  <span>Safety check paused download</span>
+                </div>
+                <p className="text-[11px] leading-relaxed text-amber-900">
+                  {pendingBlockedExport.reason}
+                </p>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <button
+                    type="button"
+                    onClick={onDownloadAnyway}
+                    className="pop-pill-btn cursor-pointer rounded-lg bg-[#55abff] px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-[#70b9ff]"
+                  >
+                    Download anyway
+                  </button>
+                  {onDismissBlockedExport && (
+                    <button
+                      type="button"
+                      onClick={onDismissBlockedExport}
+                      className="cursor-pointer rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
+                    >
+                      Dismiss
+                    </button>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {lastExportSummary && (
+              <div
+                className={`rd-receipt-in rounded-xl border px-3 py-2.5 text-xs ${
+                  lastExportSummary.unverifiedOverride
+                    ? 'border-amber-300 bg-amber-50 text-amber-950'
+                    : 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                }`}
+              >
+                <div dir="auto" className="break-all font-bold">
+                  {lastExportSummary.fileCount > 1
+                    ? `Done · ${lastExportSummary.fileCount} files`
+                    : `Done · ${lastExportSummary.filename}`}
+                </div>
+                <div className="tabular-nums mt-0.5 text-[11px]">
+                  {formatBytes(lastExportSummary.totalBytes)}
+                </div>
+
+                {lastExportSummary.targetBytes !== null &&
+                  lastExportSummary.totalBytes > lastExportSummary.targetBytes && (
+                    <p className="mt-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900">
+                      Smallest readable export exceeded the {formatBytes(lastExportSummary.targetBytes)} target. Crop tighter or split pages to shrink further.
+                    </p>
+                  )}
+
+                {lastExportSummary.lowRes && (
+                  <p className="mt-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900">
+                    Pages scaled below 900 px to fit — check small text before uploading.
+                  </p>
+                )}
+
+                {lastExportSummary.unverifiedOverride ? (
+                  <div className="mt-1.5 flex items-start gap-1.5 border-t border-amber-300/70 pt-1.5 text-[11px] font-semibold text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span>
+                      Downloaded with safety override ({lastExportSummary.verification?.summaryText ?? 'unverified'}).
+                    </span>
                   </div>
-                  <div className="tabular-nums mt-0.5 text-[11px]">
-                    {formatBytes(lastExportSummary.totalBytes)}
-                  </div>
-                  {lastExportSummary.verification?.passed && (
+                ) : (
+                  lastExportSummary.verification?.passed && (
                     <div className="mt-1.5 flex items-start gap-1.5 border-t border-emerald-200/80 pt-1.5 text-[11px] font-semibold text-emerald-800">
                       <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="tabular-nums">
                         Verified clean · {lastExportSummary.verification.summaryText}
                       </span>
                     </div>
-                  )}
-                </div>
-              )}
-            </div>
+                  )
+                )}
+
+                {lastExportSummary.files.length > 1 && onDownloadExportFile && (
+                  <div className="mt-2 space-y-1.5 border-t border-emerald-200/70 pt-2">
+                    <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
+                      <span>If browser blocked multi-download:</span>
+                      {onSaveExportAsZip && (
+                        <button
+                          type="button"
+                          onClick={onSaveExportAsZip}
+                          className="cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-2 py-0.5 font-bold text-[#155ec2] hover:bg-[#eef5ff]"
+                        >
+                          Save ZIP
+                        </button>
+                      )}
+                    </div>
+                    <div className="flex flex-wrap gap-1">
+                      {lastExportSummary.files.map((f, idx) => (
+                        <button
+                          key={f.filename}
+                          type="button"
+                          onClick={() => onDownloadExportFile(f)}
+                          className="cursor-pointer rounded-md border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-bold text-slate-800 hover:bg-[#eef5ff]"
+                        >
+                          #{idx + 1}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
           </div>
         )}
-      </div>
-
-      {/* Bottom Sticky Navigation / Download Action */}
-      <div className="border-t border-[#dcebfa] bg-[#f7faff] p-3">
         {activeTab === 'watermark' && (
           <button
             type="button"
@@ -1619,7 +1798,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             type="button"
             onClick={() => {
               onTabChange('export');
-              onToolModeChange('preview');
+              onToolModeChange('inspect');
             }}
             className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff]"
           >

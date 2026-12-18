@@ -16,7 +16,6 @@ const {
   pageTitle,
   pageDescription,
   badge,
-  badgeClass = 'bg-[#ffde59] text-slate-950',
   heading,
   summary,
   hint,
@@ -27,12 +26,10 @@ const {
 <BaseLayout title={pageTitle} description={pageDescription} noindex={true}>
   <section class="pop-card mx-auto max-w-2xl space-y-6 rounded-2xl p-6 sm:p-8">
     <div class="space-y-2 border-b border-[#dcebfa] pb-5">
-      <span class={`inline-block rounded-lg border border-slate-900 px-2.5 py-0.5 text-[11px] font-bold ${badgeClass}`}>
-        {badge}
-      </span>
-      <h1 class="font-display text-2xl font-bold text-slate-950 sm:text-3xl">{heading}</h1>
-      <p class="text-sm leading-relaxed text-slate-600">{summary}</p>
-      {hint && <p class="text-xs leading-relaxed text-slate-500">{hint}</p>}
+      <p class="text-xs font-bold tracking-wide text-[#155ec2]">{badge}</p>
+      <h1 class="font-display text-2xl font-bold text-slate-950 sm:text-4xl">{heading}</h1>
+      <p class="max-w-[60ch] text-base leading-relaxed text-slate-600">{summary}</p>
+      {hint && <p class="max-w-[60ch] text-sm leading-relaxed text-slate-600">{hint}</p>}
 
       {actionMode === 'clean-reload' && (
         <div class="pt-2">

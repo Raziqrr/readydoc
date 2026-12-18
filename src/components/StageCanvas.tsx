@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import {
   Check,
   Crop,
+  Eye,
   Move,
   RotateCcw,
   RotateCw,
@@ -20,11 +21,11 @@ import type {
 } from '../lib/types';
 import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
 import { browserCanvasFactory, purgeCanvas } from '../lib/canvasLifecycle';
-import { renderPageToCanvas } from '../lib/compositor';
+import { doesLayerApplyToPage, renderPageToCanvas } from '../lib/compositor';
 import { clamp01, getOrientedDimensions, normalizeRect } from '../lib/geometry';
 import { decodePageSourceToCanvas } from '../lib/ingest';
 
-export type StageToolMode = 'preview' | 'redact' | 'crop';
+export type StageToolMode = 'preview' | 'redact' | 'crop' | 'inspect';
 
 type DragHandle = 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -50,12 +51,15 @@ interface StageCanvasProps {
   onExitCrop: () => void;
   onCancelCrop: () => void;
   onRotatePage: (delta: 90 | -90) => void;
+  onRemovePage?: () => void;
+  onUnmutePageWatermark?: () => void;
+  onShowActiveLayer?: () => void;
   piiSuggestions?: ProjectedPiiSuggestion[];
   onApplyPiiSuggestion?: (suggestion: ProjectedPiiSuggestion) => void;
 }
 
 const PREVIEW_MAX_EDGE = 1100;
-const MIN_BOX_SIZE = 0.02;
+const MIN_BOX_SIZE = 0.008;
 
 const HANDLE_POINTS: Array<{
   handle: Exclude<DragHandle, 'move'>;
@@ -195,6 +199,9 @@ export function StageCanvas({
   onExitCrop,
   onCancelCrop,
   onRotatePage,
+  onRemovePage,
+  onUnmutePageWatermark,
+  onShowActiveLayer,
   piiSuggestions = [],
   onApplyPiiSuggestion,
 }: StageCanvasProps) {
@@ -205,7 +212,37 @@ export function StageCanvas({
   const [zoom, setZoom] = useState<number>(1);
   const [decoding, setDecoding] = useState<boolean>(false);
   const [decodeError, setDecodeError] = useState<string | null>(null);
+  const [decodeAttempt, setDecodeAttempt] = useState<number>(0);
   const [hoverCursor, setHoverCursor] = useState<string>('grab');
+  const [canvasHint, setCanvasHint] = useState<string | null>(null);
+  const hintTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  function showCanvasHint(message: string) {
+    setCanvasHint(message);
+    if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    hintTimerRef.current = setTimeout(() => setCanvasHint(null), 2600);
+  }
+
+  const activeLayerVisibleHere = Boolean(
+    activeLayer && doesLayerApplyToPage(activeLayer, page, pageIndex, totalPages)
+  );
+  const canDragWatermarkHere =
+    toolMode === 'preview' && Boolean(activeLayer) && activeLayer?.style !== 'tiled' && activeLayerVisibleHere;
+
+  const watermarkSuppressionReason: { text: string; action?: 'unmute' | 'showLayer' } | null =
+    toolMode === 'preview' && activeLayer
+      ? !page.applyWatermark
+        ? { text: `Watermarks muted on page ${pageIndex + 1}.`, action: 'unmute' }
+        : !activeLayer.enabled
+          ? { text: 'Selected watermark layer is hidden.', action: 'showLayer' }
+          : !activeLayerVisibleHere
+            ? {
+                text: `Active layer targets "${activeLayer.pageRange || 'custom'}", not page ${pageIndex + 1}.`,
+              }
+            : activeLayer.style === 'tiled'
+              ? { text: 'Tiled grid repeats automatically across the sheet.' }
+              : null
+      : null;
 
   const [draftBox, setDraftBox] = useState<NormalizedRect | null>(null);
   const dragStateRef = useRef<{
@@ -223,13 +260,27 @@ export function StageCanvas({
     cropDraft ?? page.prep.crop ?? { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
 
   useEffect(() => {
-    setHoverCursor(toolMode === 'preview' ? (activeLayer?.style === 'tiled' ? 'default' : 'grab') : 'crosshair');
-  }, [toolMode, activeLayer?.style]);
+    setHoverCursor(
+      toolMode === 'inspect'
+        ? 'default'
+        : toolMode === 'preview'
+          ? canDragWatermarkHere
+            ? 'grab'
+            : 'default'
+          : 'crosshair'
+    );
+  }, [toolMode, canDragWatermarkHere]);
+
+  useEffect(() => {
+    return () => {
+      if (hintTimerRef.current) clearTimeout(hintTimerRef.current);
+    };
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
     async function loadSource() {
-      if (sourceCacheRef.current?.pageId === page.id) return;
+      if (decodeAttempt === 0 && sourceCacheRef.current?.pageId === page.id) return;
       if (sourceCacheRef.current) {
         purgeCanvas(sourceCacheRef.current.canvas);
         sourceCacheRef.current = null;
@@ -256,7 +307,7 @@ export function StageCanvas({
     return () => {
       cancelled = true;
     };
-  }, [page.id, page.sourceBlob]);
+  }, [page.id, page.sourceBlob, decodeAttempt]);
 
   useEffect(() => {
     return () => {
@@ -321,8 +372,16 @@ export function StageCanvas({
   function handlePointerDown(e: React.PointerEvent<HTMLDivElement>) {
     const { nx, ny, w, h } = getPointerMetrics(e.clientX, e.clientY);
 
+    if (toolMode === 'inspect') {
+      showCanvasHint('Export preview locked — click Watermark above to move or adjust it.');
+      return;
+    }
+
     if (toolMode === 'preview') {
-      if (!activeLayer || activeLayer.style === 'tiled') return;
+      if (!canDragWatermarkHere || !activeLayer) {
+        if (watermarkSuppressionReason) showCanvasHint(watermarkSuppressionReason.text);
+        return;
+      }
       e.currentTarget.setPointerCapture(e.pointerId);
       const startPos = getDefaultWatermarkPos(activeLayer);
       dragStateRef.current = {
@@ -521,6 +580,8 @@ export function StageCanvas({
           color: activeRedactionMode === 'pixelate' ? undefined : activeRedactionColor,
         });
         onSelectRedaction(id);
+      } else if (draftBox.width > 0.002 || draftBox.height > 0.002) {
+        showCanvasHint('Drag slightly wider to place a cover box (use Zoom + for small text).');
       }
       setDraftBox(null);
     }
@@ -607,7 +668,7 @@ export function StageCanvas({
             <button
               type="button"
               onClick={() => onToolModeChange('preview')}
-              title="Drag watermark position on page"
+              title="Watermark mode — drag to reposition"
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'preview'
                   ? 'bg-[#55abff] text-slate-950'
@@ -615,12 +676,12 @@ export function StageCanvas({
               }`}
             >
               <Move className="h-3.5 w-3.5" aria-hidden="true" />
-              Move mark
+              Watermark
             </button>
             <button
               type="button"
               onClick={() => onToolModeChange('redact')}
-              title="Draw and resize cover boxes"
+              title="Hide details — draw black-out or blur cover boxes"
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'redact'
                   ? 'bg-[#55abff] text-slate-950'
@@ -628,7 +689,7 @@ export function StageCanvas({
               }`}
             >
               <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
-              Draw box
+              Hide
             </button>
             <button
               type="button"
@@ -726,9 +787,29 @@ export function StageCanvas({
       {decodeError ? (
         <div
           role="alert"
-          className="break-words rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
+          className="flex flex-wrap items-center justify-between gap-3 break-words rounded-xl border border-red-200 bg-red-50 p-4 text-sm text-red-800"
         >
-          {decodeError}
+          <span>{decodeError}</span>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              onClick={() => setDecodeAttempt((n) => n + 1)}
+              className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-900 hover:bg-red-100"
+            >
+              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+              Retry
+            </button>
+            {onRemovePage && (
+              <button
+                type="button"
+                onClick={onRemovePage}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-900 hover:bg-red-100"
+              >
+                <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
+                Remove page
+              </button>
+            )}
+          </div>
         </div>
       ) : (
         <div className="sky-scrollbar relative flex max-h-[72vh] min-h-[380px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:p-6">
@@ -741,7 +822,9 @@ export function StageCanvas({
                 ? 'Interactive cover box surface'
                 : toolMode === 'crop'
                   ? 'Interactive crop surface'
-                  : 'Document canvas — drag to move watermark'
+                  : toolMode === 'inspect'
+                    ? 'Document export preview'
+                    : 'Document canvas — drag to move watermark'
             }
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -754,7 +837,7 @@ export function StageCanvas({
               transform: `scale(${zoom})`,
               transformOrigin: 'center center',
               touchAction:
-                toolMode !== 'preview' || (activeLayer && activeLayer.style !== 'tiled')
+                toolMode === 'redact' || toolMode === 'crop' || canDragWatermarkHere
                   ? 'none'
                   : 'auto',
               cursor: hoverCursor,
@@ -791,7 +874,7 @@ export function StageCanvas({
                   }}
                   className="group absolute z-10 cursor-pointer rounded-[3px] border-2 border-dashed border-[#155ec2] bg-[#55abff]/15 transition-colors hover:bg-[#55abff]/35 focus-visible:outline-2 focus-visible:outline-[#155ec2]"
                 >
-                  <span className="pointer-events-none absolute -top-5 left-0 hidden whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white shadow group-hover:inline-block group-focus-visible:inline-block">
+                  <span className="rd-pii-chip pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
                     Hide {s.label}
                   </span>
                 </button>
@@ -930,6 +1013,52 @@ export function StageCanvas({
                   {previewCropDims.width}×{previewCropDims.height} px
                 </span>
               </div>
+            )}
+          </div>
+        </div>
+      )}
+
+      {(canvasHint || watermarkSuppressionReason || toolMode === 'inspect') && !decodeError && (
+        <div
+          role="status"
+          aria-live="polite"
+          className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dcebfa] bg-[#f5f9ff] px-3 py-1.5 text-[11px] font-semibold text-slate-700"
+        >
+          <span>
+            {canvasHint ??
+              watermarkSuppressionReason?.text ??
+              'Export preview locked — switch to Watermark to adjust.'}
+          </span>
+          <div className="flex flex-wrap items-center gap-1.5">
+            {!canvasHint && watermarkSuppressionReason?.action === 'unmute' && onUnmutePageWatermark && (
+              <button
+                type="button"
+                onClick={onUnmutePageWatermark}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff]"
+              >
+                <Eye className="h-3 w-3" aria-hidden="true" />
+                Show on page
+              </button>
+            )}
+            {!canvasHint && watermarkSuppressionReason?.action === 'showLayer' && onShowActiveLayer && (
+              <button
+                type="button"
+                onClick={onShowActiveLayer}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff]"
+              >
+                <Eye className="h-3 w-3" aria-hidden="true" />
+                Show layer
+              </button>
+            )}
+            {toolMode === 'inspect' && !canvasHint && (
+              <button
+                type="button"
+                onClick={() => onToolModeChange('preview')}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff]"
+              >
+                <Move className="h-3 w-3" aria-hidden="true" />
+                Watermark
+              </button>
             )}
           </div>
         </div>
