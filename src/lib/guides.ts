@@ -192,7 +192,7 @@ export const GUIDES: GuideEntry[] = [
   {
     slug: 'compress-pdf-portal-limits',
     ctaHref: '/compress-pdf-under-1mb/',
-    category: 'File Size Caps',
+    category: 'Upload Limits',
     visual: 'size-budget',
     title: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
     seoTitle: 'Compress a PDF Under 500 KB or 1 MB — ReadyDoc',
@@ -204,12 +204,27 @@ export const GUIDES: GuideEntry[] = [
     ctaLabel: 'Compress File Under 1 MB',
     sections: [
       {
-        heading: '1. Crop Desk Background First',
+        heading: '1. Compress a PDF Under 500 KB or 1 MB in Four Steps',
+        summary:
+          'Everything runs locally inside your browser so private scans, tax forms, and IDs are never uploaded.',
+        bullets: [
+          'Open the 500 KB or 1 MB compression tool and drop your PDF or phone photos.',
+          'Use Crop in Hide & Crop to trim away empty desk edges and wide margins.',
+          'In Export, pick Under 500 KB, Under 1 MB, or enter any custom KB cap.',
+          'Press Download and confirm the output size before uploading to the portal.',
+        ],
+        links: [
+          { label: 'Compress PDF under 500 KB', href: '/compress-pdf-under-500kb/' },
+          { label: 'Compress PDF under 1 MB', href: '/compress-pdf-under-1mb/' },
+        ],
+      },
+      {
+        heading: '2. Crop Desk Background First',
         summary:
           'Empty wooden tables and desk shadows around a sheet waste up to 40% of your file bytes. Trim tight edges with Crop before exporting.',
       },
       {
-        heading: '2. Optimize JPEG Quality Before Shrinking Pixels',
+        heading: '3. Optimize JPEG Quality Before Shrinking Pixels',
         summary:
           'Blind downscaling turns 10 pt text blurry. ReadyDoc tunes JPEG quality per page toward your exact KB target and only lowers pixel dimensions if required.',
         bullets: [
@@ -218,7 +233,7 @@ export const GUIDES: GuideEntry[] = [
         ],
       },
       {
-        heading: '3. Pick the Exact Size Target',
+        heading: '4. Pick the Exact Size Target',
         summary:
           'Choose the preset that matches the limit printed on the upload form, or type a custom KB value in the Export tab.',
         table: {
@@ -240,7 +255,7 @@ export const GUIDES: GuideEntry[] = [
         ],
       },
       {
-        heading: '4. If the File Still Will Not Fit',
+        heading: '5. If the File Still Will Not Fit',
         summary:
           'When the size target forces pages below a readable size, ReadyDoc warns you. Try these before giving up on clear text.',
         bullets: [

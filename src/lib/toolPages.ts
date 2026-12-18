@@ -77,8 +77,8 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
           'Yes. Open this page in your phone browser, tap Choose files and pick the photo of your card. The steps are the same as on a computer, and the photo stays on your phone.',
       },
     ],
-    relatedGuideSlug: 'cross-line-watermark-id',
-    relatedGuideTitle: 'Cross-Line Corner Watermarks for National IDs',
+    relatedGuideSlug: 'watermark-id-safely',
+    relatedGuideTitle: 'How to Watermark an ID Card Copy Without Hiding Key Fields',
   },
   {
     slug: 'compress-pdf-under-1mb',
@@ -118,9 +118,14 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
         answer:
           'Yes. After loading the page, a registered Service Worker caches core UI scripts and the PDF worker so compression runs directly in browser memory without network uploads.',
       },
+      {
+        question: 'Will the text still be selectable after compressing?',
+        answer:
+          'No. ReadyDoc rebuilds each page as a compressed image to hit the size target, so the text looks the same but can no longer be selected or searched. Keep your original if you need that.',
+      },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'compress-pdf-under-500kb',
@@ -160,9 +165,14 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
         answer:
           'Type any exact KB target (down to 50 KB) into the Custom KB field inside the Export tab.',
       },
+      {
+        question: 'Will the text still be selectable after compressing?',
+        answer:
+          'No. ReadyDoc rebuilds each page as a compressed image to hit the size target, so the text looks the same but can no longer be selected or searched. Keep your original if you need that.',
+      },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'black-out-pdf-permanently',
@@ -451,7 +461,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'reduce-pdf-file-size',
@@ -485,7 +495,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'flatten-pdf',
@@ -553,7 +563,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'watermark-id-safely',
-    relatedGuideTitle: 'Watermark & Redact an ID Copy Without Hiding Key Fields',
+    relatedGuideTitle: 'How to Watermark an ID Card Copy Without Hiding Key Fields',
   },
   {
     slug: 'compress-pdf-to-200kb',
@@ -587,7 +597,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'compress-pdf-to-100kb',
@@ -621,7 +631,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'watermark-photo',
@@ -673,7 +683,7 @@ export const COMPRESS_PRESET_LINKS: ToolPresetLink[] = [
 ];
 
 export const WATERMARK_PRESET_LINKS: ToolPresetLink[] = [
-  { slug: 'watermark-id-online', label: 'Personal ID' },
+  { slug: 'watermark-id-online', label: 'Watermark ID Card' },
   { slug: 'passport-watermark', label: 'Passport MRZ' },
   { slug: 'watermark-pdf', label: 'Any PDF' },
   { slug: 'watermark-photo', label: 'Photos' },
@@ -688,7 +698,8 @@ export const FOOTER_PROTECT_LINKS: Array<{ href: string; label: string }> = [
 ];
 
 export const FOOTER_CONVERT_LINKS: Array<{ href: string; label: string }> = [
-  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF' },
+  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF Under 1 MB' },
+  { href: '/compress-pdf-under-500kb/', label: 'Compress PDF Under 500 KB' },
   { href: '/heic-to-pdf-offline/', label: 'HEIC to PDF' },
   { href: '/png-to-pdf/', label: 'PNG & JPG to PDF' },
   { href: '/combine-id-front-and-back-pdf/', label: 'Combine ID PDF' },
