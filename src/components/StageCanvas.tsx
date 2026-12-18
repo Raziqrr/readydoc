@@ -13,9 +13,12 @@ import {
   ZoomOut,
 } from 'lucide-react';
 import type {
+  BlurVariant,
   CanvasLike,
   DocumentPage,
+  MaskChar,
   NormalizedRect,
+  PatternVariant,
   RedactionBox,
   RedactionMode,
   WatermarkLayer,
@@ -41,6 +44,12 @@ interface StageCanvasProps {
   activeRedactionMode: RedactionMode;
   activeRedactionColor: string;
   activeBlurBlockSize: number;
+  activeBlurVariant: BlurVariant;
+  activePatternVariant: PatternVariant;
+  activeMaskChar: MaskChar;
+  eyedropperActive: boolean;
+  onEyedropperActiveChange: (active: boolean) => void;
+  onSampleColor: (hex: string) => void;
   selectedRedactionIds: string[];
   onSelectRedactions: (ids: string[]) => void;
   onAddRedaction: (box: RedactionBox) => void;
@@ -191,6 +200,12 @@ export function StageCanvas({
   activeRedactionMode,
   activeRedactionColor,
   activeBlurBlockSize,
+  activeBlurVariant,
+  activePatternVariant,
+  activeMaskChar,
+  eyedropperActive,
+  onEyedropperActiveChange,
+  onSampleColor,
   selectedRedactionIds,
   onSelectRedactions,
   onAddRedaction,
@@ -271,17 +286,19 @@ export function StageCanvas({
 
   useEffect(() => {
     setHoverCursor(
-      toolMode === 'inspect'
-        ? 'default'
-        : toolMode === 'preview'
-          ? canDragWatermarkHere
-            ? 'grab'
-            : 'default'
-          : toolMode === 'redact' && redactPointerTool === 'select'
-            ? 'default'
-            : 'crosshair'
+      eyedropperActive
+        ? 'crosshair'
+        : toolMode === 'inspect'
+          ? 'default'
+          : toolMode === 'preview'
+            ? canDragWatermarkHere
+              ? 'grab'
+              : 'default'
+            : toolMode === 'redact' && redactPointerTool === 'select'
+              ? 'default'
+              : 'crosshair'
     );
-  }, [toolMode, canDragWatermarkHere, redactPointerTool]);
+  }, [toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive]);
 
   useEffect(() => {
     return () => {
@@ -386,6 +403,21 @@ export function StageCanvas({
 
     if (toolMode === 'inspect') {
       showCanvasHint('Export preview locked — click Watermark above to move or adjust it.');
+      return;
+    }
+
+    if (eyedropperActive && toolMode === 'redact') {
+      const canvas = displayCanvasRef.current;
+      const ctx = canvas?.getContext('2d');
+      if (canvas && ctx && canvas.width > 0 && canvas.height > 0) {
+        const px = Math.min(canvas.width - 1, Math.max(0, Math.floor(nx * canvas.width)));
+        const py = Math.min(canvas.height - 1, Math.max(0, Math.floor(ny * canvas.height)));
+        const data = ctx.getImageData(px, py, 1, 1).data;
+        const toHex = (n: number) => n.toString(16).padStart(2, '0');
+        onSampleColor(`#${toHex(data[0])}${toHex(data[1])}${toHex(data[2])}`);
+      } else {
+        onEyedropperActiveChange(false);
+      }
       return;
     }
 
@@ -541,6 +573,10 @@ export function StageCanvas({
     const drag = dragStateRef.current;
 
     if (!drag) {
+      if (eyedropperActive) {
+        setHoverCursor('crosshair');
+        return;
+      }
       if (toolMode === 'preview') {
         setHoverCursor(activeLayer && activeLayer.style !== 'tiled' ? 'grab' : 'default');
         return;
@@ -651,12 +687,19 @@ export function StageCanvas({
     if (drag.kind === 'draw' && draftBox) {
       if (draftBox.width >= MIN_BOX_SIZE && draftBox.height >= MIN_BOX_SIZE) {
         const id = `red-${Math.random().toString(36).slice(2, 9)}`;
+        const useColor =
+          activeRedactionMode === 'solid-black' ||
+          activeRedactionMode === 'solid-white' ||
+          activeRedactionMode === 'pattern';
         onAddRedaction({
           id,
           ...draftBox,
           mode: activeRedactionMode,
-          color: activeRedactionMode === 'pixelate' ? undefined : activeRedactionColor,
+          color: useColor ? activeRedactionColor : undefined,
           blurBlockSize: activeRedactionMode === 'pixelate' ? activeBlurBlockSize : undefined,
+          blurVariant: activeRedactionMode === 'pixelate' ? activeBlurVariant : undefined,
+          patternVariant: activeRedactionMode === 'pattern' ? activePatternVariant : undefined,
+          maskChar: activeRedactionMode === 'mask-stars' ? activeMaskChar : undefined,
         });
         onSelectRedactions([id]);
       } else if (draftBox.width > 0.002 || draftBox.height > 0.002) {
@@ -681,6 +724,12 @@ export function StageCanvas({
       return;
     }
     if (toolMode !== 'redact') return;
+
+    if (e.key === 'Escape' && eyedropperActive) {
+      e.preventDefault();
+      onEyedropperActiveChange(false);
+      return;
+    }
 
     if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
       e.preventDefault();
@@ -1123,17 +1172,52 @@ export function StageCanvas({
                   type="button"
                   onClick={() =>
                     onUpdateRedactions(selectedRedactionIds, {
-                      mode: 'pixelate',
-                      blurBlockSize: primarySelectedBox?.blurBlockSize ?? activeBlurBlockSize,
+                      mode: 'auto-bg',
+                      color: undefined,
                     })
                   }
                   className={`ml-0.5 cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
+                    selectedBoxes.every((b) => b.mode === 'auto-bg')
+                      ? 'bg-[#55abff] text-slate-950'
+                      : 'text-slate-200 hover:bg-white/15'
+                  }`}
+                >
+                  Erase
+                </button>
+                <button
+                  type="button"
+                  onClick={() =>
+                    onUpdateRedactions(selectedRedactionIds, {
+                      mode: 'pixelate',
+                      blurBlockSize: primarySelectedBox?.blurBlockSize ?? activeBlurBlockSize,
+                      blurVariant: primarySelectedBox?.blurVariant ?? activeBlurVariant,
+                    })
+                  }
+                  className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
                     selectedBoxes.every((b) => b.mode === 'pixelate')
                       ? 'bg-[#55abff] text-slate-950'
                       : 'text-slate-200 hover:bg-white/15'
                   }`}
                 >
                   Blur
+                </button>
+                <button
+                  type="button"
+                  aria-label="Mask selected boxes with asterisks"
+                  onClick={() =>
+                    onUpdateRedactions(selectedRedactionIds, {
+                      mode: 'mask-stars',
+                      color: undefined,
+                      maskChar: primarySelectedBox?.maskChar ?? activeMaskChar,
+                    })
+                  }
+                  className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
+                    selectedBoxes.every((b) => b.mode === 'mask-stars')
+                      ? 'bg-[#55abff] text-slate-950'
+                      : 'text-slate-200 hover:bg-white/15'
+                  }`}
+                >
+                  ****
                 </button>
                 <button
                   type="button"
@@ -1204,18 +1288,29 @@ export function StageCanvas({
         </div>
       )}
 
-      {(canvasHint || watermarkSuppressionReason || toolMode === 'inspect') && !decodeError && (
+      {(eyedropperActive || canvasHint || watermarkSuppressionReason || toolMode === 'inspect') && !decodeError && (
         <div
           role="status"
           aria-live="polite"
           className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#dcebfa] bg-[#f5f9ff] px-3 py-1.5 text-[11px] font-semibold text-slate-700"
         >
           <span>
-            {canvasHint ??
-              watermarkSuppressionReason?.text ??
-              'Export preview locked — switch to Watermark to adjust.'}
+            {eyedropperActive
+              ? 'Eyedropper active — click any pixel on the document to sample its color.'
+              : canvasHint ??
+                watermarkSuppressionReason?.text ??
+                'Export preview locked — switch to Watermark to adjust.'}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
+            {eyedropperActive && (
+              <button
+                type="button"
+                onClick={() => onEyedropperActiveChange(false)}
+                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-[#e4efff]"
+              >
+                Cancel
+              </button>
+            )}
             {!canvasHint && watermarkSuppressionReason?.action === 'unmute' && onUnmutePageWatermark && (
               <button
                 type="button"

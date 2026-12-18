@@ -38,14 +38,16 @@ function renderSpecimenCardContent(portraitUrl: string) {
       </svg>
 
       {/* Top official header bar */}
-      <div className="relative flex items-center justify-between border-b border-slate-200 pb-2">
-        <div className="flex items-center gap-2">
-          <div className="h-4 w-4 rounded-sm bg-[#155ec2]" />
-          <span className="font-display text-[10px] font-bold tracking-[0.14em] text-[#155ec2] sm:text-[11px]">
+      <div className="relative flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <div className="flex min-w-0 items-center gap-2">
+          <div className="h-3.5 w-3.5 shrink-0 rounded-sm bg-[#155ec2]" />
+          <span className="font-display truncate text-[11px] font-bold tracking-[0.06em] text-[#155ec2]">
             SPECIMEN IDENTITY CARD
           </span>
         </div>
-        <span className="font-mono text-[9px] font-semibold text-slate-500">NON-PII SAMPLE</span>
+        <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-slate-600">
+          NON-PII SAMPLE
+        </span>
       </div>
 
       {/* Middle body: real portrait + EMV chip + card fields */}
@@ -63,8 +65,8 @@ function renderSpecimenCardContent(portraitUrl: string) {
         <div className="min-w-0 flex-1 space-y-1.5">
           <div className="flex items-center justify-between gap-2">
             <div>
-              <div className="text-[8px] font-semibold tracking-wider text-slate-400">CARD NUMBER</div>
-              <div className="font-mono text-xs font-bold tracking-tight text-slate-900 sm:text-sm">
+              <div className="text-[10px] font-semibold tracking-wide text-slate-600">CARD NUMBER</div>
+              <div className="tabular-nums text-xs font-bold tracking-tight text-slate-900 sm:text-sm">
                 RD-8492-0194
               </div>
             </div>
@@ -79,24 +81,24 @@ function renderSpecimenCardContent(portraitUrl: string) {
 
           <div className="grid grid-cols-2 gap-2">
             <div>
-              <div className="text-[8px] font-semibold tracking-wider text-slate-400">HOLDER NAME</div>
+              <div className="text-[10px] font-semibold tracking-wide text-slate-600">HOLDER NAME</div>
               <div className="truncate text-[11px] font-bold text-slate-800 sm:text-xs">HANNAH TAN</div>
             </div>
             <div>
-              <div className="text-[8px] font-semibold tracking-wider text-slate-400">VALID THRU</div>
-              <div className="font-mono text-[11px] font-semibold text-slate-700">14 AUG 2031</div>
+              <div className="text-[10px] font-semibold tracking-wide text-slate-600">VALID THRU</div>
+              <div className="tabular-nums text-[11px] font-semibold text-slate-700">14 AUG 2031</div>
             </div>
           </div>
 
           <div>
-            <div className="text-[8px] font-semibold tracking-wider text-slate-400">ADDRESS</div>
-            <div className="truncate text-[10px] font-medium text-slate-600">42 SAMPLE AVENUE · DISTRICT 04</div>
+            <div className="text-[10px] font-semibold tracking-wide text-slate-600">ADDRESS</div>
+            <div className="truncate text-[11px] font-medium text-slate-600">42 SAMPLE AVENUE · DISTRICT 04</div>
           </div>
         </div>
       </div>
 
       {/* Bottom OCR-B Machine-Readable Strip */}
-      <div className="relative rounded border border-slate-200 bg-slate-100/80 px-2 py-1 font-mono text-[8.5px] tracking-[0.14em] text-slate-500 sm:text-[9px]">
+      <div className="tabular-nums relative truncate rounded border border-slate-200 bg-slate-100/80 px-2 py-1 text-[10px] font-semibold tracking-[0.12em] text-slate-600">
         IDMYS880412145921&lt;&lt;&lt;&lt;&lt;TAN&lt;&lt;HANNAH&lt;&lt;&lt;&lt;&lt;
       </div>
     </div>
@@ -129,36 +131,40 @@ function renderStatementContent(redactBarStyle: 'none' | 'solid' | 'pixelate', r
 
   return (
     <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border border-slate-300 bg-white p-3.5 text-slate-900 shadow-sm sm:p-4">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
-        <div>
-          <div className="text-[10px] font-bold tracking-wider text-slate-800">METRO TRUST STATEMENT</div>
-          <div className="text-[9px] text-slate-400">Monthly Summary · Specimen</div>
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-2">
+        <div className="min-w-0">
+          <div className="font-display truncate text-[11px] font-bold tracking-wide text-slate-900">
+            METRO TRUST
+          </div>
+          <div className="truncate text-[10px] font-medium text-slate-600">
+            Monthly Summary · Specimen
+          </div>
         </div>
         <span
-          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+          className={`w-[92px] shrink-0 whitespace-nowrap rounded-lg px-2 py-0.5 text-center text-[10px] font-bold ${
             showMask ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
           }`}
         >
-          {showMask ? '0 text layer' : 'Selectable text'}
+          {showMask ? 'Pixels only' : 'Selectable'}
         </span>
       </div>
 
-      <div className="my-2 space-y-2 text-[11px]">
+      <div className="my-2.5 space-y-2 text-xs">
         <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <span className="font-medium text-slate-500">Account</span>
-          {showMask ? maskBox('w-32') : <span className="font-mono font-bold text-slate-900">4829-7710-9012</span>}
+          <span className="font-medium text-slate-600">Account</span>
+          {showMask ? maskBox('w-28 sm:w-32') : <span className="tabular-nums font-bold text-slate-900">4829-7710-9012</span>}
         </div>
         <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <span className="font-medium text-slate-500">Routing</span>
-          {showMask ? maskBox('w-24') : <span className="font-mono font-semibold text-slate-900">0210-000-21</span>}
+          <span className="font-medium text-slate-600">Routing</span>
+          {showMask ? maskBox('w-20 sm:w-24') : <span className="tabular-nums font-semibold text-slate-900">0210-000-21</span>}
         </div>
         <div className="flex items-center justify-between px-2.5 py-0.5">
-          <span className="font-medium text-slate-500">Balance</span>
-          <span className="font-mono font-bold text-slate-900">$14,820.50</span>
+          <span className="font-medium text-slate-600">Balance</span>
+          <span className="tabular-nums font-bold text-slate-900">$14,820.50</span>
         </div>
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-[9px] text-slate-500">
+      <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-[10px] font-medium text-slate-600">
         <span>Page 1 of 1</span>
         <span>{showMask ? '0 text layer' : 'Raw PDF'}</span>
       </div>
@@ -179,28 +185,30 @@ function renderCompressPackContent(
 
   return (
     <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border border-slate-300 bg-white p-3 text-slate-900 shadow-sm sm:p-3.5">
-      <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
-        <div>
-          <div className="text-[10px] font-bold tracking-wider text-slate-800">PORTAL PDF PACK</div>
-          <div className="text-[9px] text-slate-400">
+      <div className="flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5">
+        <div className="min-w-0">
+          <div className="font-display truncate text-[11px] font-bold tracking-wide text-slate-900">
+            PORTAL PDF PACK
+          </div>
+          <div className="tabular-nums truncate text-[10px] font-medium text-slate-600">
             {isCompressed ? `${metrics.cap} · ${metrics.reduction}` : '300 DPI Camera Scans'}
           </div>
         </div>
         <span
-          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+          className={`w-[96px] shrink-0 whitespace-nowrap rounded-lg px-2 py-0.5 text-center text-[10px] font-bold ${
             isCompressed ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'
           }`}
         >
-          {isCompressed ? `${metrics.out} · Accepted` : '8.4 MB · Too large'}
+          {isCompressed ? `${metrics.out} · OK` : '8.4 MB · Cap'}
         </span>
       </div>
 
-      <div className="my-1 space-y-1 text-[10px]">
+      <div className="my-1.5 space-y-1.5 text-[11px]">
         {rows.map((r) => (
-          <div key={r.name} className="rounded-md bg-slate-50 px-2 py-1">
-            <div className="flex items-center justify-between font-medium">
-              <span className="text-slate-700">{r.name}</span>
-              <span className={`font-mono font-bold ${isCompressed ? 'text-[#155ec2]' : 'text-red-700'}`}>
+          <div key={r.name} className="rounded-lg bg-slate-50 px-2 py-1">
+            <div className="flex items-center justify-between gap-2 font-medium">
+              <span className="truncate text-slate-700">{r.name}</span>
+              <span className={`tabular-nums shrink-0 font-bold ${isCompressed ? 'text-[#155ec2]' : 'text-red-700'}`}>
                 {isCompressed ? r.optSize : r.rawSize}
               </span>
             </div>
@@ -216,9 +224,9 @@ function renderCompressPackContent(
         ))}
       </div>
 
-      <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[9px] text-slate-500">
+      <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[10px] font-medium text-slate-600">
         <span>3 pages merged</span>
-        <span>{isCompressed ? 'EXIF stripped · Crisp text' : 'GPS EXIF + Raw RGB'}</span>
+        <span>{isCompressed ? 'EXIF stripped · Crisp' : 'GPS EXIF + Raw RGB'}</span>
       </div>
     </div>
   );
@@ -260,27 +268,28 @@ export function IntakeSpecimenPreview({
 
   return (
     <div className="flex flex-col justify-between rounded-2xl border border-[#cfe2fb] bg-[#e8f2ff] bg-[radial-gradient(#b6d4fb_1px,transparent_1px)] [background-size:14px_14px] p-3.5 sm:p-4">
-      <div className="mb-2.5 flex items-center justify-between gap-2">
-        <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white/95 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+      <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+        <span className="inline-flex shrink-0 items-center gap-1.5 whitespace-nowrap rounded-lg border border-emerald-300 bg-white/95 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
           <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
           0 bytes uploaded
         </span>
-        <span className="font-mono text-[10px] font-semibold text-[#155ec2]">
-          Drag line to compare
+        <span className="whitespace-nowrap text-[11px] font-semibold text-[#155ec2]">
+          <span className="sm:hidden">Drag to compare</span>
+          <span className="hidden sm:inline">Drag line to compare</span>
         </span>
       </div>
 
       {/* Label strip outside clip container so pills never truncate */}
-      <div className="mb-1.5 flex items-center justify-between px-3.5 text-[9px] font-bold">
+      <div className="mb-1.5 flex items-center justify-between px-1.5 text-[10px] font-bold sm:px-3.5">
         <span
-          className={`rounded border border-slate-300 bg-white px-1.5 py-0.5 text-slate-700 shadow-xs transition-opacity ${
+          className={`rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-slate-700 shadow-xs transition-opacity ${
             splitPct <= 5 ? 'opacity-40' : 'opacity-100'
           }`}
         >
           Original
         </span>
         <span
-          className={`rounded border border-[#0f172a] bg-[#0f172a] px-1.5 py-0.5 text-white shadow-xs transition-opacity ${
+          className={`rounded-lg border border-[#0f172a] bg-[#0f172a] px-2 py-0.5 text-white shadow-xs transition-opacity ${
             splitPct >= 95 ? 'opacity-40' : 'opacity-100'
           }`}
         >
@@ -289,10 +298,10 @@ export function IntakeSpecimenPreview({
       </div>
 
       {/* Interactive Before / After Proof Card Stage with end-to-end scan overtravel */}
-      <div className="relative px-3.5 select-none">
-        <div className="relative aspect-[16/10] w-full">
+      <div className="relative px-1.5 select-none sm:px-3.5">
+        <div className="relative min-h-[252px] w-full sm:aspect-[16/10] sm:min-h-[228px]">
           {/* Layer 1 (Base): Protected / Processed Output (After) */}
-          <div className="absolute inset-0">
+          <div className="relative h-full min-h-[252px] w-full sm:absolute sm:inset-0 sm:min-h-0">
             {activeTab === 'redact'
               ? renderStatementContent(redactMode, redactionColor)
               : activeTab === 'export'
@@ -313,6 +322,7 @@ export function IntakeSpecimenPreview({
                   fill="#155ec2"
                   textAnchor="middle"
                   letterSpacing="1.2"
+                  style={{ fontFamily: '"Sora", "Work Sans", sans-serif' }}
                 >
                   BANK KYC ONLY
                 </text>
@@ -342,6 +352,7 @@ export function IntakeSpecimenPreview({
                     fillOpacity="0.46"
                     textAnchor="middle"
                     letterSpacing="0.9"
+                    style={{ fontFamily: '"Sora", "Work Sans", sans-serif' }}
                   >
                     BANK KYC · 18 DEC
                   </text>
@@ -362,6 +373,7 @@ export function IntakeSpecimenPreview({
                     fillOpacity="0.86"
                     textAnchor="middle"
                     letterSpacing="1.8"
+                    style={{ fontFamily: '"Sora", "Work Sans", sans-serif' }}
                   >
                     FOR VERIFICATION ONLY
                   </text>
@@ -371,10 +383,10 @@ export function IntakeSpecimenPreview({
 
             {activeTab === 'watermark' && watermarkStyle === 'stamp' && (
               <div className="pointer-events-none absolute right-3 bottom-8 rotate-[-4deg] rounded-lg border-2 border-[#155ec2] bg-white/90 px-2.5 py-1 text-center shadow-xs">
-                <div className="font-mono text-[9.5px] font-extrabold tracking-wider text-[#155ec2]">
+                <div className="font-display text-[10px] font-bold tracking-wide text-[#155ec2]">
                   VERIFIED · BANK KYC
                 </div>
-                <div className="font-mono text-[8px] font-semibold text-slate-600">18 DEC 2026</div>
+                <div className="tabular-nums text-[10px] font-semibold text-slate-600">18 DEC 2026</div>
               </div>
             )}
 

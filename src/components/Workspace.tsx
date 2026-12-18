@@ -15,11 +15,14 @@ import {
   X,
 } from 'lucide-react';
 import type {
+  BlurVariant,
   CanvasLike,
   DocumentPage,
   ExportArtifact,
   ExportFormat,
+  MaskChar,
   NormalizedRect,
+  PatternVariant,
   RedactionBox,
   RedactionMode,
   WatermarkLayer,
@@ -196,6 +199,10 @@ export function Workspace({
   const [activeRedactionMode, setActiveRedactionMode] = useState<RedactionMode>('solid-black');
   const [activeRedactionColor, setActiveRedactionColor] = useState<string>('#000000');
   const [activeBlurBlockSize, setActiveBlurBlockSize] = useState<number>(18);
+  const [activeBlurVariant, setActiveBlurVariant] = useState<BlurVariant>('mosaic');
+  const [activePatternVariant, setActivePatternVariant] = useState<PatternVariant>('hatch');
+  const [activeMaskChar, setActiveMaskChar] = useState<MaskChar>('*');
+  const [eyedropperActive, setEyedropperActive] = useState<boolean>(false);
   const [selectedRedactionIds, setSelectedRedactionIds] = useState<string[]>([]);
 
   const [exportFormat, setExportFormat] = useState<Exclude<ExportFormat, 'zip'>>(initialExportFormat);
@@ -376,6 +383,7 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
+    setEyedropperActive(false);
     setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
     showStatusToast('Undid last change');
@@ -395,6 +403,7 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
+    setEyedropperActive(false);
     setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
     showStatusToast('Redid change');
@@ -442,6 +451,7 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
+    setEyedropperActive(false);
     setSelectedRedactionIds([]);
     setLastExportSummary(null);
     setPendingBlockedExport(null);
@@ -660,6 +670,7 @@ export function Workspace({
   }
 
   function changeToolMode(nextMode: StageToolMode) {
+    if (nextMode !== 'redact') setEyedropperActive(false);
     if (toolMode === 'crop') {
       if (cropDirty && cropDraft) {
         applyActiveCrop(cropDraft);
@@ -713,19 +724,51 @@ export function Workspace({
     suggestion: ProjectedPiiSuggestion,
     customLabel?: string
   ): RedactionBox {
+    const mode: RedactionMode =
+      activeRedactionMode === 'pixelate' ||
+      activeRedactionMode === 'auto-bg' ||
+      activeRedactionMode === 'pattern' ||
+      activeRedactionMode === 'mask-stars'
+        ? activeRedactionMode
+        : activeRedactionColor.toLowerCase() === '#ffffff'
+          ? 'solid-white'
+          : 'solid-black';
+    const includeColor =
+      mode === 'solid-black' || mode === 'solid-white' || mode === 'pattern';
     return {
       id: `box-${Math.random().toString(36).slice(2, 9)}`,
       ...suggestion.stageRect,
-      mode:
-        activeRedactionMode === 'pixelate'
-          ? 'pixelate'
-          : activeRedactionColor.toLowerCase() === '#ffffff'
-            ? 'solid-white'
-            : 'solid-black',
-      color: activeRedactionMode === 'pixelate' ? undefined : activeRedactionColor,
-      blurBlockSize: activeRedactionMode === 'pixelate' ? activeBlurBlockSize : undefined,
+      mode,
+      color: includeColor ? activeRedactionColor : undefined,
+      blurBlockSize: mode === 'pixelate' ? activeBlurBlockSize : undefined,
+      blurVariant: mode === 'pixelate' ? activeBlurVariant : undefined,
+      patternVariant: mode === 'pattern' ? activePatternVariant : undefined,
+      maskChar: mode === 'mask-stars' ? activeMaskChar : undefined,
       label: customLabel ?? `${suggestion.label} · ${suggestion.maskedPreview}`,
     };
+  }
+
+  function handleSampleColorFromDocument(hex: string) {
+    const normalized = hex.toLowerCase();
+    setActiveRedactionColor(normalized);
+    const usesColorFill =
+      activeRedactionMode === 'solid-black' ||
+      activeRedactionMode === 'solid-white' ||
+      activeRedactionMode === 'pattern';
+    const nextMode: RedactionMode =
+      activeRedactionMode === 'pattern'
+        ? 'pattern'
+        : normalized === '#ffffff'
+          ? 'solid-white'
+          : 'solid-black';
+    if (!usesColorFill) {
+      setActiveRedactionMode(nextMode);
+    }
+    if (activeSelectedRedactionIds.length > 0) {
+      handleUpdateRedactions(activeSelectedRedactionIds, { mode: nextMode, color: normalized });
+    }
+    setEyedropperActive(false);
+    showStatusToast(`Sampled ${normalized.toUpperCase()} from page`);
   }
 
   async function handleScanActivePagePii() {
@@ -1144,14 +1187,14 @@ export function Workspace({
               </h1>
             </div>
 
-            <div role="tablist" aria-label="Choose starting tool" className="flex flex-wrap rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1 sm:inline-flex">
+            <div role="tablist" aria-label="Choose starting tool" className="grid w-full grid-cols-3 gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1 sm:inline-flex sm:w-auto sm:gap-0">
               {(
                 [
-                  { id: 'watermark', label: 'Watermark', mode: 'preview', Icon: Layers },
-                  { id: 'redact', label: 'Black-out Redact', mode: 'redact', Icon: EyeOff },
-                  { id: 'export', label: 'Compress', mode: 'preview', Icon: Minimize2 },
+                  { id: 'watermark', label: 'Watermark', shortLabel: 'Watermark', mode: 'preview', Icon: Layers },
+                  { id: 'redact', label: 'Black-out Redact', shortLabel: 'Redact', mode: 'redact', Icon: EyeOff },
+                  { id: 'export', label: 'Compress', shortLabel: 'Compress', mode: 'preview', Icon: Minimize2 },
                 ] as const
-              ).map(({ id, label, mode, Icon }) => {
+              ).map(({ id, label, shortLabel, mode, Icon }) => {
                 const active = activeTab === id;
                 return (
                   <button
@@ -1163,14 +1206,15 @@ export function Workspace({
                       setActiveTab(id);
                       setToolMode(mode);
                     }}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-2.5 py-2 text-xs font-bold transition-[background-color,color,border-color,box-shadow] sm:px-3 sm:py-1.5 ${
+                    className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-bold transition-[background-color,color,border-color,box-shadow] sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-xs ${
                       active
                         ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
                         : 'text-slate-600 hover:text-slate-950'
                     }`}
                   >
-                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                    {label}
+                    <Icon className="hidden min-[360px]:block h-3 w-3 shrink-0 sm:h-3.5 sm:w-3.5" aria-hidden="true" />
+                    <span className="whitespace-nowrap sm:hidden">{shortLabel}</span>
+                    <span className="hidden sm:inline">{label}</span>
                   </button>
                 );
               })}
@@ -1180,7 +1224,7 @@ export function Workspace({
           <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-stretch">
             <div className="flex flex-col justify-between gap-4">
               {activeTab === 'redact' ? (
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2">
                   {INTAKE_REDACT_STYLES.map((rs) => {
                     const selected =
                       activeRedactionMode === rs.mode &&
@@ -1206,7 +1250,7 @@ export function Workspace({
                   })}
                 </div>
               ) : activeTab === 'export' ? (
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2">
                   {INTAKE_SIZE_PRESETS.map((sp) => {
                     const selected = targetBytes === sp.bytes;
                     return (
@@ -1226,7 +1270,7 @@ export function Workspace({
                   })}
                 </div>
               ) : (
-                <div className="grid grid-cols-2 gap-2.5">
+                <div className="grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2">
                   {WATERMARK_TYPES.map((wt) => {
                     const selected = primaryType === wt.style && layers[0]?.enabled !== false;
                     return (
@@ -1530,6 +1574,12 @@ export function Workspace({
                   activeRedactionMode={activeRedactionMode}
                   activeRedactionColor={activeRedactionColor}
                   activeBlurBlockSize={activeBlurBlockSize}
+                  activeBlurVariant={activeBlurVariant}
+                  activePatternVariant={activePatternVariant}
+                  activeMaskChar={activeMaskChar}
+                  eyedropperActive={eyedropperActive}
+                  onEyedropperActiveChange={setEyedropperActive}
+                  onSampleColor={handleSampleColorFromDocument}
                   selectedRedactionIds={activeSelectedRedactionIds}
                   onSelectRedactions={setSelectedRedactionIds}
                   onAddRedaction={(box) =>
@@ -1658,6 +1708,14 @@ export function Workspace({
               onRedactionColorChange={setActiveRedactionColor}
               activeBlurBlockSize={activeBlurBlockSize}
               onBlurBlockSizeChange={setActiveBlurBlockSize}
+              activeBlurVariant={activeBlurVariant}
+              onBlurVariantChange={setActiveBlurVariant}
+              activePatternVariant={activePatternVariant}
+              onPatternVariantChange={setActivePatternVariant}
+              activeMaskChar={activeMaskChar}
+              onMaskCharChange={setActiveMaskChar}
+              eyedropperActive={eyedropperActive}
+              onEyedropperActiveChange={setEyedropperActive}
               selectedRedactionIds={activeSelectedRedactionIds}
               onSelectRedactions={setSelectedRedactionIds}
               onUpdateRedactions={handleUpdateRedactions}

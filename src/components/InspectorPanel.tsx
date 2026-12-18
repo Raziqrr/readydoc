@@ -22,6 +22,7 @@ import {
   Layers,
   Move,
   Palette,
+  Pipette,
   Plus,
   RotateCcw,
   RotateCw,
@@ -35,10 +36,13 @@ import {
 } from 'lucide-react';
 import { parsePageRange } from '../lib/compositor';
 import type {
+  BlurVariant,
   DocumentPage,
   ExportFormat,
   ExportVerificationReport,
+  MaskChar,
   NormalizedRect,
+  PatternVariant,
   RedactionBox,
   RedactionMode,
   WatermarkAnchor,
@@ -86,6 +90,14 @@ interface InspectorPanelProps {
   onRedactionColorChange: (color: string) => void;
   activeBlurBlockSize: number;
   onBlurBlockSizeChange: (blockSize: number) => void;
+  activeBlurVariant: BlurVariant;
+  onBlurVariantChange: (variant: BlurVariant) => void;
+  activePatternVariant: PatternVariant;
+  onPatternVariantChange: (variant: PatternVariant) => void;
+  activeMaskChar: MaskChar;
+  onMaskCharChange: (char: MaskChar) => void;
+  eyedropperActive: boolean;
+  onEyedropperActiveChange: (active: boolean) => void;
   selectedRedactionIds: string[];
   onSelectRedactions: (ids: string[]) => void;
   onUpdateRedactions: (ids: string[], patch: Partial<RedactionBox>) => void;
@@ -241,6 +253,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onRedactionColorChange,
     activeBlurBlockSize,
     onBlurBlockSizeChange,
+    activeBlurVariant,
+    onBlurVariantChange,
+    activePatternVariant,
+    onPatternVariantChange,
+    activeMaskChar,
+    onMaskCharChange,
+    eyedropperActive,
+    onEyedropperActiveChange,
     selectedRedactionIds,
     onSelectRedactions,
     onUpdateRedactions,
@@ -1394,13 +1414,22 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     const focusedBox = selectedOnPage.length === 1 ? selectedOnPage[0] : null;
                     const displayMode = focusedBox ? focusedBox.mode : activeRedactionMode;
                     const displayColor =
-                      focusedBox && focusedBox.mode !== 'pixelate'
-                        ? (focusedBox.color ?? (focusedBox.mode === 'solid-white' ? '#ffffff' : '#000000'))
-                        : activeRedactionColor;
+                      focusedBox && focusedBox.color
+                        ? focusedBox.color
+                        : focusedBox?.mode === 'solid-white'
+                          ? '#ffffff'
+                          : activeRedactionColor;
                     const displayBlur =
                       focusedBox && focusedBox.mode === 'pixelate'
                         ? (focusedBox.blurBlockSize ?? activeBlurBlockSize)
                         : activeBlurBlockSize;
+                    const displayBlurVariant: BlurVariant =
+                      focusedBox?.blurVariant ?? activeBlurVariant;
+                    const displayPatternVariant: PatternVariant =
+                      focusedBox?.patternVariant ?? activePatternVariant;
+                    const displayMaskChar: MaskChar =
+                      focusedBox?.maskChar ?? activeMaskChar;
+                    const isColorTab = displayMode === 'solid-black' || displayMode === 'solid-white';
 
                     const applyBoxPatch = (patch: Partial<RedactionBox>) => {
                       if (activeSelIds.length > 0) {
@@ -1409,90 +1438,212 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       onToolModeChange('redact');
                     };
 
+                    const FILL_OPTIONS: Array<{
+                      id: 'color' | 'auto-bg' | 'pixelate' | 'pattern' | 'mask-stars';
+                      label: string;
+                      active: boolean;
+                      onClick: () => void;
+                    }> = [
+                      {
+                        id: 'color',
+                        label: 'Color',
+                        active: isColorTab,
+                        onClick: () => {
+                          const mode: RedactionMode =
+                            displayColor.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black';
+                          onEyedropperActiveChange(false);
+                          onRedactionModeChange(mode);
+                          applyBoxPatch({ mode, color: displayColor });
+                        },
+                      },
+                      {
+                        id: 'auto-bg',
+                        label: 'Erase',
+                        active: displayMode === 'auto-bg',
+                        onClick: () => {
+                          onEyedropperActiveChange(false);
+                          onRedactionModeChange('auto-bg');
+                          applyBoxPatch({ mode: 'auto-bg', color: undefined });
+                        },
+                      },
+                      {
+                        id: 'pixelate',
+                        label: 'Blur',
+                        active: displayMode === 'pixelate',
+                        onClick: () => {
+                          onEyedropperActiveChange(false);
+                          onRedactionModeChange('pixelate');
+                          applyBoxPatch({
+                            mode: 'pixelate',
+                            blurBlockSize: displayBlur,
+                            blurVariant: displayBlurVariant,
+                          });
+                        },
+                      },
+                      {
+                        id: 'pattern',
+                        label: 'Pattern',
+                        active: displayMode === 'pattern',
+                        onClick: () => {
+                          onEyedropperActiveChange(false);
+                          onRedactionModeChange('pattern');
+                          applyBoxPatch({
+                            mode: 'pattern',
+                            patternVariant: displayPatternVariant,
+                            color: displayColor,
+                          });
+                        },
+                      },
+                      {
+                        id: 'mask-stars',
+                        label: '* Mask',
+                        active: displayMode === 'mask-stars',
+                        onClick: () => {
+                          onEyedropperActiveChange(false);
+                          onRedactionModeChange('mask-stars');
+                          applyBoxPatch({
+                            mode: 'mask-stars',
+                            maskChar: displayMaskChar,
+                            color: focusedBox?.color,
+                          });
+                        },
+                      },
+                    ];
+
+                    const renderColorControls = (targetMode: RedactionMode) => (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {BOX_COLORS.map((c) => (
+                          <button
+                            key={c.value}
+                            type="button"
+                            aria-label={`Box color ${c.label}`}
+                            onClick={() => {
+                              const resolvedMode: RedactionMode =
+                                targetMode === 'pattern'
+                                  ? 'pattern'
+                                  : c.value === '#ffffff'
+                                    ? 'solid-white'
+                                    : 'solid-black';
+                              onRedactionColorChange(c.value);
+                              onRedactionModeChange(resolvedMode);
+                              applyBoxPatch({ mode: resolvedMode, color: c.value });
+                            }}
+                            style={{ backgroundColor: c.value }}
+                            className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
+                              displayColor.toLowerCase() === c.value
+                                ? 'ring-2 ring-[#155ec2] ring-offset-1'
+                                : 'border-slate-300'
+                            }`}
+                          />
+                        ))}
+                        <label className="sr-only" htmlFor="box-hex">
+                          Custom box color
+                        </label>
+                        <input
+                          id="box-hex"
+                          type="color"
+                          aria-label="Custom box color"
+                          value={displayColor}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            const resolvedMode: RedactionMode =
+                              targetMode === 'pattern'
+                                ? 'pattern'
+                                : val.toLowerCase() === '#ffffff'
+                                  ? 'solid-white'
+                                  : 'solid-black';
+                            onRedactionColorChange(val);
+                            onRedactionModeChange(resolvedMode);
+                            applyBoxPatch({ mode: resolvedMode, color: val });
+                          }}
+                          className="h-7 w-9 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white p-0.5"
+                        />
+                        <button
+                          type="button"
+                          aria-pressed={eyedropperActive}
+                          aria-label="Pick color from document"
+                          title="Sample exact paper or ink color from document"
+                          onClick={() => {
+                            onToolModeChange('redact');
+                            onEyedropperActiveChange(!eyedropperActive);
+                          }}
+                          className={`inline-flex h-7 cursor-pointer items-center gap-1 rounded-lg border px-2 text-[11px] font-bold transition-colors ${
+                            eyedropperActive
+                              ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                              : 'border-[#cfe2fb] bg-white text-slate-700 hover:border-[#55abff] hover:text-[#155ec2]'
+                          }`}
+                        >
+                          <Pipette className="h-3.5 w-3.5" aria-hidden="true" />
+                          <span>Pick</span>
+                        </button>
+                        <span className="tabular-nums ml-auto text-[11px] font-semibold uppercase text-slate-600">
+                          {displayColor}
+                        </span>
+                      </div>
+                    );
+
                     return (
                       <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
-                        <div className="flex items-center justify-between">
-                          <span className="text-xs font-semibold text-slate-800">Fill</span>
-                          <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                        <div className="grid grid-cols-5 gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                          {FILL_OPTIONS.map((opt) => (
                             <button
+                              key={opt.id}
                               type="button"
-                              onClick={() => {
-                                const mode: RedactionMode =
-                                  displayColor.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black';
-                                onRedactionModeChange(mode);
-                                applyBoxPatch({ mode, color: displayColor });
-                              }}
-                              className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                                displayMode !== 'pixelate'
+                              onClick={opt.onClick}
+                              className={`cursor-pointer rounded-lg px-1 py-1 text-[11px] font-bold transition-colors ${
+                                opt.active
                                   ? 'bg-[#55abff] text-slate-950'
-                                  : 'text-slate-600'
+                                  : 'text-slate-600 hover:bg-[#f5f9ff]'
                               }`}
                             >
-                              Color
+                              {opt.label}
                             </button>
-                            <button
-                              type="button"
-                              onClick={() => {
-                                onRedactionModeChange('pixelate');
-                                applyBoxPatch({ mode: 'pixelate', blurBlockSize: displayBlur });
-                              }}
-                              className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
-                                displayMode === 'pixelate'
-                                  ? 'bg-[#55abff] text-slate-950'
-                                  : 'text-slate-600'
-                              }`}
-                            >
-                              Blur
-                            </button>
-                          </div>
+                          ))}
                         </div>
 
-                        {displayMode !== 'pixelate' ? (
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            {BOX_COLORS.map((c) => (
-                              <button
-                                key={c.value}
-                                type="button"
-                                aria-label={`Box color ${c.label}`}
-                                onClick={() => {
-                                  const mode: RedactionMode =
-                                    c.value === '#ffffff' ? 'solid-white' : 'solid-black';
-                                  onRedactionColorChange(c.value);
-                                  onRedactionModeChange(mode);
-                                  applyBoxPatch({ mode, color: c.value });
-                                }}
-                                style={{ backgroundColor: c.value }}
-                                className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
-                                  displayColor.toLowerCase() === c.value
-                                    ? 'ring-2 ring-[#155ec2] ring-offset-1'
-                                    : 'border-slate-300'
-                                }`}
-                              />
-                            ))}
-                            <label className="sr-only" htmlFor="box-hex">
-                              Custom box color
-                            </label>
-                            <input
-                              id="box-hex"
-                              type="color"
-                              aria-label="Custom box color"
-                              value={displayColor}
-                              onChange={(e) => {
-                                const val = e.target.value;
-                                const mode: RedactionMode =
-                                  val.toLowerCase() === '#ffffff' ? 'solid-white' : 'solid-black';
-                                onRedactionColorChange(val);
-                                onRedactionModeChange(mode);
-                                applyBoxPatch({ mode, color: val });
-                              }}
-                              className="h-7 w-9 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white p-0.5"
-                            />
-                            <span className="ml-auto font-mono text-[11px] font-semibold uppercase text-slate-600">
-                              {displayColor}
-                            </span>
+                        {isColorTab && renderColorControls(displayMode)}
+
+                        {displayMode === 'auto-bg' && (
+                          <div className="space-y-1.5 rounded-lg bg-white/80 px-2.5 py-2 text-[11px] leading-snug text-slate-700">
+                            <p className="font-semibold text-slate-900">Match background paper</p>
+                            <p className="text-slate-600">
+                              Samples the border outside each box and blends over the covered area as if erased.
+                            </p>
                           </div>
-                        ) : (
+                        )}
+
+                        {displayMode === 'pixelate' && (
                           <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-1">
+                              {(
+                                [
+                                  { id: 'mosaic', label: 'Mosaic' },
+                                  { id: 'smooth', label: 'Smooth' },
+                                  { id: 'bars', label: 'Scanlines' },
+                                ] as const
+                              ).map((bv) => (
+                                <button
+                                  key={bv.id}
+                                  type="button"
+                                  onClick={() => {
+                                    onBlurVariantChange(bv.id);
+                                    onRedactionModeChange('pixelate');
+                                    applyBoxPatch({
+                                      mode: 'pixelate',
+                                      blurVariant: bv.id,
+                                      blurBlockSize: displayBlur,
+                                    });
+                                  }}
+                                  className={`cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
+                                    displayBlurVariant === bv.id
+                                      ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                      : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                                  }`}
+                                >
+                                  {bv.label}
+                                </button>
+                              ))}
+                            </div>
                             <div className="flex items-center justify-between text-xs">
                               <label htmlFor="blur-strength" className="font-semibold text-slate-800">
                                 Blur strength
@@ -1509,7 +1660,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               onChange={(e) => {
                                 const size = Number(e.target.value);
                                 onBlurBlockSizeChange(size);
-                                applyBoxPatch({ mode: 'pixelate', blurBlockSize: size });
+                                applyBoxPatch({
+                                  mode: 'pixelate',
+                                  blurBlockSize: size,
+                                  blurVariant: displayBlurVariant,
+                                });
                               }}
                               className="w-full cursor-pointer accent-[#155ec2]"
                             />
@@ -1527,7 +1682,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   onClick={() => {
                                     onBlurBlockSizeChange(preset.val);
                                     onRedactionModeChange('pixelate');
-                                    applyBoxPatch({ mode: 'pixelate', blurBlockSize: preset.val });
+                                    applyBoxPatch({
+                                      mode: 'pixelate',
+                                      blurBlockSize: preset.val,
+                                      blurVariant: displayBlurVariant,
+                                    });
                                   }}
                                   className={`cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
                                     displayBlur === preset.val
@@ -1540,7 +1699,81 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               ))}
                             </div>
                             <p className="text-[11px] leading-snug text-slate-600">
-                              Use solid Color for ID numbers and signatures; reserve Blur for backgrounds.
+                              Use solid Color, Erase, or Pattern for ID numbers; reserve Blur for backgrounds.
+                            </p>
+                          </div>
+                        )}
+
+                        {displayMode === 'pattern' && (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-1">
+                              {(
+                                [
+                                  { id: 'hatch', label: 'Hatch' },
+                                  { id: 'grid', label: 'Grid' },
+                                  { id: 'noise', label: 'Grain' },
+                                ] as const
+                              ).map((pv) => (
+                                <button
+                                  key={pv.id}
+                                  type="button"
+                                  onClick={() => {
+                                    onPatternVariantChange(pv.id);
+                                    onRedactionModeChange('pattern');
+                                    applyBoxPatch({
+                                      mode: 'pattern',
+                                      patternVariant: pv.id,
+                                      color: displayColor,
+                                    });
+                                  }}
+                                  className={`cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
+                                    displayPatternVariant === pv.id
+                                      ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                      : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                                  }`}
+                                >
+                                  {pv.label}
+                                </button>
+                              ))}
+                            </div>
+                            {renderColorControls('pattern')}
+                          </div>
+                        )}
+
+                        {displayMode === 'mask-stars' && (
+                          <div className="space-y-2">
+                            <div className="grid grid-cols-3 gap-1">
+                              {(
+                                [
+                                  { ch: '*', label: '****' },
+                                  { ch: 'X', label: 'XXXX' },
+                                  { ch: '•', label: '••••' },
+                                ] as const
+                              ).map((mc) => (
+                                <button
+                                  key={mc.ch}
+                                  type="button"
+                                  onClick={() => {
+                                    onMaskCharChange(mc.ch);
+                                    onRedactionModeChange('mask-stars');
+                                    applyBoxPatch({
+                                      mode: 'mask-stars',
+                                      maskChar: mc.ch,
+                                      color: focusedBox?.color,
+                                    });
+                                  }}
+                                  className={`cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
+                                    displayMaskChar === mc.ch
+                                      ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                      : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                                  }`}
+                                >
+                                  {mc.label}
+                                </button>
+                              ))}
+                            </div>
+                            <p className="text-[11px] leading-snug text-slate-600">
+                              Erases original pixels to match paper color, then stamps flattened mask characters (0 text left).
                             </p>
                           </div>
                         )}
@@ -1608,9 +1841,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 const fillColor =
                                   box.color ?? (box.mode === 'solid-white' ? '#ffffff' : '#000000');
                                 const boxLabel = box.label ?? `Box ${idx + 1}`;
-                                const styleMeta = isBlur
-                                  ? `Blur · ${box.blurBlockSize ?? 18}px`
-                                  : fillColor.toUpperCase();
+                                const styleMeta =
+                                  box.mode === 'pixelate'
+                                    ? `Blur (${box.blurVariant ?? 'mosaic'}) · ${box.blurBlockSize ?? 18}px`
+                                    : box.mode === 'auto-bg'
+                                      ? 'Erase · Match paper'
+                                      : box.mode === 'pattern'
+                                        ? `Pattern (${box.patternVariant ?? 'hatch'}) · ${fillColor.toUpperCase()}`
+                                        : box.mode === 'mask-stars'
+                                          ? `Mask · ${(box.maskChar ?? '*').repeat(4)}`
+                                          : fillColor.toUpperCase();
 
                                 return (
                                   <li
@@ -1669,7 +1909,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                         <span className="block truncate font-semibold text-slate-900">
                                           {boxLabel}
                                         </span>
-                                        <span className="tabular-nums block truncate font-mono text-[10px] text-slate-500">
+                                        <span className="tabular-nums block truncate text-[11px] text-slate-500">
                                           {styleMeta}
                                         </span>
                                       </button>

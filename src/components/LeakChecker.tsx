@@ -142,22 +142,17 @@ export function LeakChecker() {
         />
 
         <div className="mb-5">
-          <span className="inline-block rounded-lg border border-slate-900 bg-[#55abff] px-2.5 py-0.5 text-[11px] font-bold text-slate-950">
-            LEAK CHECKER
-          </span>
-          <h1 className="font-display mt-2 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
+          <p className="text-xs font-semibold text-[#155ec2]">Leak Checker</p>
+          <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
             Check if a redacted PDF still leaks text or GPS tags.
           </h1>
-          <p className="mt-2 max-w-2xl text-sm text-slate-600">
+          <p className="mt-2 max-w-[65ch] text-sm text-slate-600 sm:text-base">
             Inspects hidden selectable text layers, PDF overlay annotations, Author/Creator fields, and JPEG EXIF GPS headers locally in your browser. Zero files upload anywhere.
           </p>
         </div>
 
         <div
-          onClick={() => {
-            if (!checking) fileInputRef.current?.click();
-          }}
-          className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors ${
+          className={`flex flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-9 text-center transition-colors ${
             dragOver
               ? 'border-[#155ec2] bg-[#e2efff]'
               : 'border-[#bdd8fc] bg-[#f5f9ff] hover:border-[#55abff]'
@@ -180,22 +175,16 @@ export function LeakChecker() {
             <button
               type="button"
               disabled={checking}
-              onClick={(e) => {
-                e.stopPropagation();
-                fileInputRef.current?.click();
-              }}
-              className="pop-pill-btn inline-flex cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+              onClick={() => fileInputRef.current?.click()}
+              className="pop-pill-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
             >
               {checking ? 'Checking…' : 'Choose file'}
             </button>
             <button
               type="button"
               disabled={checking}
-              onClick={(e) => {
-                e.stopPropagation();
-                void handleRunLeakySample();
-              }}
-              className="inline-flex cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:bg-[#eef5ff] disabled:opacity-60"
+              onClick={() => void handleRunLeakySample()}
+              className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:bg-[#eef5ff] disabled:opacity-60"
             >
               Test with leaky sample PDF
             </button>

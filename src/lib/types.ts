@@ -1,6 +1,18 @@
 export type WatermarkStyle = 'palang' | 'tiled' | 'diagonal' | 'stamp';
 
-export type RedactionMode = 'solid-black' | 'solid-white' | 'pixelate';
+export type RedactionMode =
+  | 'solid-black'
+  | 'solid-white'
+  | 'pixelate'
+  | 'auto-bg'
+  | 'pattern'
+  | 'mask-stars';
+
+export type BlurVariant = 'mosaic' | 'smooth' | 'bars';
+
+export type PatternVariant = 'hatch' | 'grid' | 'noise';
+
+export type MaskChar = '*' | 'X' | '•';
 
 export type ExportFormat = 'pdf' | 'jpg' | 'png' | 'zip';
 
@@ -54,6 +66,9 @@ export interface RedactionBox extends NormalizedRect {
   mode: RedactionMode;
   color?: string;
   blurBlockSize?: number; // 8 - 36 px scale relative to 1000px longest edge
+  blurVariant?: BlurVariant;
+  patternVariant?: PatternVariant;
+  maskChar?: MaskChar;
   label?: string;
 }
 
@@ -106,6 +121,7 @@ export interface Canvas2DLike {
   fillRect(x: number, y: number, w: number, h: number): void;
   strokeRect(x: number, y: number, w: number, h: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
+  clip?(): void;
   fillText(text: string, x: number, y: number, maxWidth?: number): void;
   measureText(text: string): { width: number };
   drawImage(image: unknown, ...args: number[]): void;
