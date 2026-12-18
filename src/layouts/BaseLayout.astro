@@ -61,6 +61,27 @@ const googleTagBootstrap =
     {measurementId && <link rel="preconnect" href="https://www.googletagmanager.com" crossorigin />}
     {headScriptUrl && <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin />}
     <script is:inline>
+      document.addEventListener(
+        'click',
+        function (ev) {
+          var t = ev.target && ev.target.closest ? ev.target.closest('[data-rd-sample-trigger]') : null;
+          if (!t) return;
+          var kind = t.getAttribute('data-rd-sample-trigger');
+          if (kind === 'leak-check' && window.__rdLeakHydrated) return;
+          if ((kind === 'dropzone' || kind === 'specimen') && window.__rdWorkspaceHydrated) return;
+          window.__rdPendingSample = kind;
+          t.style.opacity = '0.7';
+        },
+        true
+      );
+      window.addEventListener('vite:preloadError', function () {
+        try {
+          if (!sessionStorage.getItem('rd_chunk_reloaded')) {
+            sessionStorage.setItem('rd_chunk_reloaded', '1');
+            window.location.reload();
+          }
+        } catch {}
+      });
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
           var reg = function () {

@@ -168,6 +168,8 @@ export function Workspace({
   leakNotice = null,
 }: WorkspaceProps = {}) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const errorAlertRef = useRef<HTMLDivElement | null>(null);
+  const handleTrySampleRef = useRef<() => void>(() => {});
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
   const consumedInitialFilesRef = useRef<File[] | null>(null);
@@ -458,6 +460,25 @@ export function Workspace({
     setEyedropperActive(false);
   }, [activePageId]);
 
+  useEffect(() => {
+    if (errors.length > 0 && errorAlertRef.current) {
+      errorAlertRef.current.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    }
+  }, [errors]);
+
+  useEffect(() => {
+    const win = window as Window & {
+      __rdWorkspaceHydrated?: boolean;
+      __rdPendingSample?: string | null;
+    };
+    win.__rdWorkspaceHydrated = true;
+    const pending = win.__rdPendingSample;
+    if (pending === 'dropzone' || pending === 'specimen') {
+      win.__rdPendingSample = null;
+      handleTrySampleRef.current();
+    }
+  }, []);
+
   function handleResetToHome() {
     for (const url of createdThumbUrlsRef.current) URL.revokeObjectURL(url);
     createdThumbUrlsRef.current.clear();
@@ -601,6 +622,10 @@ export function Workspace({
       setIngestMessage(null);
     }
   }
+
+  handleTrySampleRef.current = () => {
+    void handleTrySample();
+  };
 
   const handleIncomingFiles = useCallback(
     (fileList: FileList | File[]) => {
@@ -1101,6 +1126,7 @@ export function Workspace({
 
       {errors.length > 0 && (
         <div
+          ref={errorAlertRef}
           role="alert"
           className="flex items-start justify-between gap-3 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900"
         >
@@ -1363,6 +1389,7 @@ export function Workspace({
                   </button>
                   <button
                     type="button"
+                    data-rd-sample-trigger="dropzone"
                     disabled={ingesting}
                     onClick={() => void handleTrySample()}
                     className="inline-flex min-h-[44px] cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
@@ -1372,7 +1399,11 @@ export function Workspace({
                     ) : (
                       <CreditCard className="h-4 w-4 shrink-0 text-[#155ec2]" aria-hidden="true" />
                     )}
-                    {activeTab === 'redact' ? 'Try sample PDF' : 'Try sample ID'}
+                    {ingesting
+                      ? 'Opening…'
+                      : activeTab === 'redact'
+                        ? 'Try sample PDF'
+                        : 'Try sample ID'}
                   </button>
                 </div>
                 <p
@@ -1391,6 +1422,7 @@ export function Workspace({
               redactionColor={activeRedactionColor}
               targetBytes={targetBytes}
               ingesting={ingesting}
+              ingestMessage={ingestMessage}
               onTrySample={() => void handleTrySample()}
             />
           </div>

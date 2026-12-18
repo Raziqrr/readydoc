@@ -1,4 +1,4 @@
-import type { CanvasFactory, CanvasLike, DocumentPage } from './types';
+import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage } from './types';
 import { browserCanvasFactory, canvasToBlob, purgeCanvas } from './canvasLifecycle';
 import { scaleDimensionsToMaxEdge } from './geometry';
 
@@ -61,20 +61,55 @@ function makePageId(): string {
   return `pg-${Math.random().toString(36).slice(2, 10)}`;
 }
 
-async function createThumbnailFromBitmap(
-  bitmap: ImageBitmap,
-  factory: CanvasFactory = browserCanvasFactory
-): Promise<string> {
-  const scaled = scaleDimensionsToMaxEdge(bitmap.width, bitmap.height, 360);
-  const canvas = factory.create(scaled.width, scaled.height);
+async function decodeDrawableImage(
+  blob: Blob
+): Promise<{
+  width: number;
+  height: number;
+  drawTo: (ctx: CanvasRenderingContext2D | Canvas2DLike, w: number, h: number) => void;
+  close: () => void;
+}> {
+  if (typeof createImageBitmap === 'function') {
+    try {
+      const bitmap = await createImageBitmap(blob, { imageOrientation: 'from-image' });
+      return {
+        width: bitmap.width,
+        height: bitmap.height,
+        drawTo: (ctx, w, h) => ctx.drawImage(bitmap, 0, 0, w, h),
+        close: () => bitmap.close(),
+      };
+    } catch {
+      try {
+        const bitmap = await createImageBitmap(blob);
+        return {
+          width: bitmap.width,
+          height: bitmap.height,
+          drawTo: (ctx, w, h) => ctx.drawImage(bitmap, 0, 0, w, h),
+          close: () => bitmap.close(),
+        };
+      } catch {
+        // Fall through to HTMLImageElement decode for older mobile browsers/WebViews.
+      }
+    }
+  }
+
+  const url = URL.createObjectURL(blob);
   try {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) throw new Error('Unable to initialize thumbnail canvas.');
-    ctx.drawImage(bitmap, 0, 0, scaled.width, scaled.height);
-    const thumbBlob = await canvasToBlob(canvas, 'image/jpeg', 0.72);
-    return URL.createObjectURL(thumbBlob);
-  } finally {
-    purgeCanvas(canvas);
+    const img = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const el = new Image();
+      el.onload = () => resolve(el);
+      el.onerror = () => reject(new Error('Unable to decode image in browser memory.'));
+      el.src = url;
+    });
+    return {
+      width: img.naturalWidth || img.width,
+      height: img.naturalHeight || img.height,
+      drawTo: (ctx, w, h) => ctx.drawImage(img, 0, 0, w, h),
+      close: () => URL.revokeObjectURL(url),
+    };
+  } catch (err) {
+    URL.revokeObjectURL(url);
+    throw err;
   }
 }
 
@@ -179,25 +214,34 @@ export async function ingestFiles(
       } else {
         onProgress?.(`Decoding ${file.name}…`);
         const normalizedBlob = kind === 'heic' ? await decodeHeicBlob(file) : file;
-        const bitmap = await createImageBitmap(normalizedBlob, {
-          imageOrientation: 'from-image',
-        });
+        const decoded = await decodeDrawableImage(normalizedBlob);
         try {
-          const thumbnailUrl = await createThumbnailFromBitmap(bitmap);
+          const scaled = scaleDimensionsToMaxEdge(decoded.width, decoded.height, 360);
+          const thumbCanvas = browserCanvasFactory.create(scaled.width, scaled.height);
+          let thumbnailUrl: string;
+          try {
+            const tCtx = thumbCanvas.getContext('2d');
+            if (!tCtx) throw new Error('Unable to initialize thumbnail canvas.');
+            decoded.drawTo(tCtx, scaled.width, scaled.height);
+            const thumbBlob = await canvasToBlob(thumbCanvas, 'image/jpeg', 0.72);
+            thumbnailUrl = URL.createObjectURL(thumbBlob);
+          } finally {
+            purgeCanvas(thumbCanvas);
+          }
           pages.push({
             id: makePageId(),
             sourceName: file.name,
             sourceType: 'image',
             sourceBlob: normalizedBlob,
-            width: bitmap.width,
-            height: bitmap.height,
+            width: decoded.width,
+            height: decoded.height,
             thumbnailUrl,
             prep: { rotation: 0, crop: null },
             redactions: [],
             applyWatermark: true,
           });
         } finally {
-          bitmap.close();
+          decoded.close();
         }
       }
     } catch (error) {
@@ -258,22 +302,20 @@ export async function decodePageSourceToCanvas(
     }
   }
 
-  const bitmap = await createImageBitmap(page.sourceBlob, {
-    imageOrientation: 'from-image',
-  });
+  const decoded = await decodeDrawableImage(page.sourceBlob);
   try {
-    const scaled = scaleDimensionsToMaxEdge(bitmap.width, bitmap.height, maxEdge);
+    const scaled = scaleDimensionsToMaxEdge(decoded.width, decoded.height, maxEdge);
     const canvas = factory.create(scaled.width, scaled.height);
     try {
       const ctx = canvas.getContext('2d');
       if (!ctx) throw new Error('Unable to create 2D context for source decode.');
-      ctx.drawImage(bitmap, 0, 0, scaled.width, scaled.height);
+      decoded.drawTo(ctx, scaled.width, scaled.height);
       return canvas;
     } catch (err) {
       purgeCanvas(canvas);
       throw err;
     }
   } finally {
-    bitmap.close();
+    decoded.close();
   }
 }

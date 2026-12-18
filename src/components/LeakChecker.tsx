@@ -1,4 +1,4 @@
-import { Suspense, lazy, useRef, useState } from 'react';
+import { Suspense, lazy, useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -15,11 +15,24 @@ const Workspace = lazy(() => import('./Workspace').then((m) => ({ default: m.Wor
 
 export function LeakChecker() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const runLeakyRef = useRef<() => void>(() => {});
   const [checking, setChecking] = useState(false);
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<LeakCheckReport | null>(null);
   const [fixInStudio, setFixInStudio] = useState(false);
+
+  useEffect(() => {
+    const win = window as Window & {
+      __rdLeakHydrated?: boolean;
+      __rdPendingSample?: string | null;
+    };
+    win.__rdLeakHydrated = true;
+    if (win.__rdPendingSample === 'leak-check') {
+      win.__rdPendingSample = null;
+      runLeakyRef.current();
+    }
+  }, []);
 
   async function handleFileSelect(fileList: FileList | File[]) {
     const first = Array.from(fileList)[0];
@@ -39,6 +52,10 @@ export function LeakChecker() {
       setChecking(false);
     }
   }
+
+  runLeakyRef.current = () => {
+    void handleRunLeakySample();
+  };
 
   async function handleRunLeakySample() {
     setChecking(true);
@@ -61,6 +78,10 @@ export function LeakChecker() {
       setChecking(false);
     }
   }
+
+  runLeakyRef.current = () => {
+    void handleRunLeakySample();
+  };
 
   if (fixInStudio && report) {
     return (
@@ -182,11 +203,12 @@ export function LeakChecker() {
             </button>
             <button
               type="button"
+              data-rd-sample-trigger="leak-check"
               disabled={checking}
               onClick={() => void handleRunLeakySample()}
               className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:bg-[#eef5ff] disabled:opacity-60"
             >
-              Test with leaky sample PDF
+              {checking ? 'Checking sample…' : 'Test with leaky sample PDF'}
             </button>
           </div>
         </div>

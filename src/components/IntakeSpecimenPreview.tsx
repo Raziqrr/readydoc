@@ -10,6 +10,7 @@ interface IntakeSpecimenPreviewProps {
   redactionColor: string;
   targetBytes: number | null;
   ingesting: boolean;
+  ingestMessage?: string | null;
   onTrySample: () => void;
 }
 
@@ -239,6 +240,7 @@ export function IntakeSpecimenPreview({
   redactionColor,
   targetBytes,
   ingesting,
+  ingestMessage = null,
   onTrySample,
 }: IntakeSpecimenPreviewProps) {
   const defaultSplitForTab = (tab: InspectorTab) => (tab === 'redact' ? 72 : tab === 'export' ? 46 : 17);
@@ -507,15 +509,18 @@ export function IntakeSpecimenPreview({
         <p className="text-[11px] font-semibold text-slate-700">{statusLine}</p>
         <button
           type="button"
+          data-rd-sample-trigger="specimen"
           disabled={ingesting}
           onClick={onTrySample}
           className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900 bg-white px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_2px_0_#0f172a] transition-colors hover:bg-[#ffde59] disabled:opacity-60"
         >
-          {activeTab === 'redact'
-            ? 'Edit sample statement'
-            : activeTab === 'export'
-              ? 'Compress sample'
-              : 'Edit sample ID'}
+          {ingesting
+            ? ingestMessage ?? 'Opening sample…'
+            : activeTab === 'redact'
+              ? 'Edit sample statement'
+              : activeTab === 'export'
+                ? 'Compress sample'
+                : 'Edit sample ID'}
           <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
         </button>
       </div>

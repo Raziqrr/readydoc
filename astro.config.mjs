@@ -44,7 +44,7 @@ export default defineConfig({
             handler: 'NetworkFirst',
             options: {
               cacheName: 'readydoc-pages',
-              networkTimeoutSeconds: 2,
+              networkTimeoutSeconds: 4,
               expiration: { maxEntries: 50, maxAgeSeconds: 604800 },
             },
           },
