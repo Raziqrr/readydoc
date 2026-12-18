@@ -3,6 +3,7 @@ import {
   Check,
   Crop,
   Eye,
+  Hand,
   MousePointer,
   Move,
   RotateCcw,
@@ -36,6 +37,21 @@ import {
 } from '../lib/redact/fill';
 
 export type StageToolMode = 'preview' | 'redact' | 'crop' | 'inspect';
+
+type RedactPointerTool = 'draw' | 'select' | 'pan';
+
+function getIdleCursor(
+  toolMode: StageToolMode,
+  canDragWatermarkHere: boolean,
+  redactPointerTool: RedactPointerTool,
+  eyedropperActive = false
+): string {
+  if (eyedropperActive) return 'crosshair';
+  if (toolMode === 'inspect') return 'default';
+  if (toolMode === 'preview') return canDragWatermarkHere ? 'grab' : 'default';
+  if (toolMode === 'redact') return redactPointerTool === 'draw' ? 'crosshair' : 'default';
+  return 'crosshair';
+}
 
 type DragHandle = 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
 
@@ -270,7 +286,8 @@ export function StageCanvas({
               : null
       : null;
 
-  const [redactPointerTool, setRedactPointerTool] = useState<'draw' | 'select'>('draw');
+  const [redactPointerTool, setRedactPointerTool] = useState<RedactPointerTool>('draw');
+  const [watermarkTouchDrag, setWatermarkTouchDrag] = useState<boolean>(false);
   const [draftBox, setDraftBox] = useState<NormalizedRect | null>(null);
   const [marqueeRect, setMarqueeRect] = useState<NormalizedRect | null>(null);
   const dragStateRef = useRef<{
@@ -291,18 +308,12 @@ export function StageCanvas({
     cropDraft ?? page.prep.crop ?? { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
 
   useEffect(() => {
+    if (toolMode !== 'preview') setWatermarkTouchDrag(false);
+  }, [toolMode]);
+
+  useEffect(() => {
     setHoverCursor(
-      eyedropperActive
-        ? 'crosshair'
-        : toolMode === 'inspect'
-          ? 'default'
-          : toolMode === 'preview'
-            ? canDragWatermarkHere
-              ? 'grab'
-              : 'default'
-            : toolMode === 'redact' && redactPointerTool === 'select'
-              ? 'default'
-              : 'crosshair'
+      getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive)
     );
   }, [toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive]);
 
@@ -477,6 +488,10 @@ export function StageCanvas({
         if (watermarkSuppressionReason) showCanvasHint(watermarkSuppressionReason.text);
         return;
       }
+      if (e.pointerType !== 'mouse' && !watermarkTouchDrag) {
+        showCanvasHint('Tap Move mark above to drag watermark with touch.');
+        return;
+      }
       e.currentTarget.setPointerCapture(e.pointerId);
       const startPos = getDefaultWatermarkPos(activeLayer);
       dragStateRef.current = {
@@ -488,6 +503,10 @@ export function StageCanvas({
         initialPos: startPos,
       };
       setHoverCursor('grabbing');
+      return;
+    }
+
+    if (toolMode === 'redact' && redactPointerTool === 'pan') {
       return;
     }
 
@@ -636,6 +655,10 @@ export function StageCanvas({
         const hit = hitTestBoxHandle(cropRect, nx, ny, w, h);
         setHoverCursor(getCursorForHandle(hit, 'crop', false));
       } else if (toolMode === 'redact') {
+        if (redactPointerTool === 'pan') {
+          setHoverCursor('default');
+          return;
+        }
         const singleSelected =
           selectedRedactionIds.length === 1
             ? page.redactions.find((b) => b.id === selectedRedactionIds[0]) ?? null
@@ -654,7 +677,7 @@ export function StageCanvas({
           const hKind = hitTestBoxHandle(anyHit, nx, ny, w, h);
           setHoverCursor(getCursorForHandle(hKind, 'redact', false));
         } else {
-          setHoverCursor(redactPointerTool === 'select' ? 'default' : 'crosshair');
+          setHoverCursor(getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool));
         }
       }
       return;
@@ -718,6 +741,18 @@ export function StageCanvas({
     }
   }
 
+  function handlePointerCancel(e: React.PointerEvent<HTMLDivElement>) {
+    dragStateRef.current = null;
+    setDraftBox(null);
+    setMarqueeRect(null);
+    if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+      e.currentTarget.releasePointerCapture(e.pointerId);
+    }
+    setHoverCursor(
+      getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive)
+    );
+  }
+
   function handlePointerUp(e: React.PointerEvent<HTMLDivElement>) {
     const drag = dragStateRef.current;
     if (!drag) return;
@@ -726,13 +761,7 @@ export function StageCanvas({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     setHoverCursor(
-      toolMode === 'preview'
-        ? activeLayer && activeLayer.style !== 'tiled'
-          ? 'grab'
-          : 'default'
-        : toolMode === 'redact' && redactPointerTool === 'select'
-          ? 'default'
-          : 'crosshair'
+      getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive)
     );
 
     if (drag.kind === 'draw' && draftBox) {
@@ -843,7 +872,7 @@ export function StageCanvas({
   const primarySelectedBox = selectedBoxes.length === 1 ? selectedBoxes[0] : null;
 
   return (
-    <div className="pop-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-3 lg:min-h-[calc(100vh-140px)]">
+    <div className="pop-card flex min-w-0 flex-col gap-2.5 overflow-x-clip rounded-2xl p-3 lg:min-h-[calc(100vh-140px)]">
       {/* Canvas Integrated Toolbar */}
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2edfc] pb-2">
         <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
@@ -913,12 +942,46 @@ export function StageCanvas({
             </button>
           </div>
 
+          {toolMode === 'preview' && canDragWatermarkHere && (
+            <button
+              type="button"
+              aria-pressed={watermarkTouchDrag}
+              onClick={() => setWatermarkTouchDrag((cur) => !cur)}
+              title="Toggle touch dragging watermark on mobile screens"
+              className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-bold transition-colors ${
+                watermarkTouchDrag
+                  ? 'border-slate-900 bg-[#ffde59] text-slate-950'
+                  : 'border-[#cfe2fb] bg-[#f7faff] text-slate-700 hover:bg-white hover:text-slate-950'
+              }`}
+            >
+              <Move className="h-3.5 w-3.5" aria-hidden="true" />
+              <span>Move mark</span>
+            </button>
+          )}
+
           {toolMode === 'redact' && (
             <div
               role="group"
               aria-label="Hide pointer tool"
               className="flex items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5"
             >
+              <button
+                type="button"
+                aria-pressed={redactPointerTool === 'pan'}
+                onClick={() => {
+                  onEyedropperActiveChange(false);
+                  setRedactPointerTool('pan');
+                }}
+                title="Scroll page smoothly without drawing boxes on touch"
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                  redactPointerTool === 'pan'
+                    ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
+                    : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                }`}
+              >
+                <Hand className="h-3.5 w-3.5" aria-hidden="true" />
+                Scroll
+              </button>
               <button
                 type="button"
                 aria-pressed={redactPointerTool === 'draw'}
@@ -1062,7 +1125,13 @@ export function StageCanvas({
           </div>
         </div>
       ) : (
-        <div className="sky-scrollbar relative flex flex-1 max-h-[72vh] min-h-[300px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:min-h-[340px] sm:p-6 lg:min-h-[calc(100vh-225px)]">
+        <div
+          className={
+            zoom > 1
+              ? 'sky-scrollbar relative flex flex-1 max-h-[72vh] min-h-[300px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:min-h-[340px] sm:p-6 lg:min-h-[calc(100vh-225px)]'
+              : 'sky-scrollbar relative flex flex-1 min-h-[300px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] px-3 py-7 sm:min-h-[340px] sm:p-6 lg:max-h-[72vh] lg:min-h-[calc(100vh-225px)] lg:overflow-auto'
+          }
+        >
           <div
             ref={overlayRef}
             role={toolMode === 'redact' || toolMode === 'crop' ? 'application' : undefined}
@@ -1079,6 +1148,7 @@ export function StageCanvas({
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
+            onPointerCancel={handlePointerCancel}
             onPointerLeave={() => {
               if (!dragStateRef.current) setHoverCursor('default');
             }}
@@ -1087,9 +1157,12 @@ export function StageCanvas({
               transform: `scale(${zoom})`,
               transformOrigin: 'center center',
               touchAction:
-                toolMode === 'redact' || toolMode === 'crop' || canDragWatermarkHere
+                eyedropperActive ||
+                toolMode === 'crop' ||
+                (toolMode === 'redact' && redactPointerTool !== 'pan') ||
+                (toolMode === 'preview' && canDragWatermarkHere && watermarkTouchDrag)
                   ? 'none'
-                  : 'auto',
+                  : 'pan-y',
               cursor: hoverCursor,
             }}
             className="relative inline-block select-none shadow-[0_18px_44px_rgba(15,23,42,0.16)]"

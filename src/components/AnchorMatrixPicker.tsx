@@ -68,7 +68,7 @@ export function AnchorMatrixPicker({
         if ((e.target as HTMLElement).closest('button')) return;
         updateFromPointer(e.clientX, e.clientY);
       }}
-      className="relative h-[78px] w-[96px] shrink-0 cursor-crosshair select-none rounded-xl border border-slate-300 bg-[#f5f9ff] p-2 shadow-inner"
+      className="relative h-[78px] w-[96px] shrink-0 touch-none cursor-crosshair select-none rounded-xl border border-slate-300 bg-[#f5f9ff] p-2 shadow-inner"
     >
       {/* Blueprint alignment crosshairs */}
       <div aria-hidden="true" className="pointer-events-none absolute inset-2">

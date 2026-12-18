@@ -1,4 +1,4 @@
-import { useId, useState } from 'react';
+import { useId, useRef, useState } from 'react';
 import { ArrowRight, MoveHorizontal, ShieldCheck } from 'lucide-react';
 import type { RedactionMode, WatermarkStyle } from '../lib/types';
 import type { InspectorTab } from './InspectorPanel';
@@ -249,6 +249,18 @@ export function IntakeSpecimenPreview({
     setSplitPct(defaultSplitForTab(activeTab));
   }
   const sliderId = useId();
+  const stageRef = useRef<HTMLDivElement | null>(null);
+  const scrubModeRef = useRef<'none' | 'mouse' | 'handle'>('none');
+  const [rangeFocusVisible, setRangeFocusVisible] = useState(false);
+
+  const updateSplitFromClientX = (clientX: number) => {
+    const el = stageRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (rect.width <= 0) return;
+    const pct = Math.round(Math.min(100, Math.max(0, ((clientX - rect.left) / rect.width) * 100)));
+    setSplitPct(pct);
+  };
 
   const resolvedSize = SIZE_METRICS[targetBytes ?? 1_000_000] ?? SIZE_METRICS[1_000_000];
   const redactMode: 'solid' | 'pixelate' = redactionMode === 'pixelate' ? 'pixelate' : 'solid';
@@ -298,7 +310,32 @@ export function IntakeSpecimenPreview({
       </div>
 
       {/* Interactive Before / After Proof Card Stage with end-to-end scan overtravel */}
-      <div className="relative px-1.5 select-none sm:px-3.5">
+      <div
+        ref={stageRef}
+        onPointerDown={(e) => {
+          if (e.pointerType !== 'mouse') return;
+          scrubModeRef.current = 'mouse';
+          e.currentTarget.setPointerCapture(e.pointerId);
+          updateSplitFromClientX(e.clientX);
+        }}
+        onPointerMove={(e) => {
+          if (scrubModeRef.current !== 'mouse') return;
+          updateSplitFromClientX(e.clientX);
+        }}
+        onPointerUp={(e) => {
+          scrubModeRef.current = 'none';
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        }}
+        onPointerCancel={(e) => {
+          scrubModeRef.current = 'none';
+          if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+            e.currentTarget.releasePointerCapture(e.pointerId);
+          }
+        }}
+        className="relative touch-pan-y px-1.5 select-none sm:px-3.5"
+      >
         <div className="relative min-h-[252px] w-full sm:aspect-[16/10] sm:min-h-[228px]">
           {/* Layer 1 (Base): Protected / Processed Output (After) */}
           <div className="relative h-full min-h-[252px] w-full sm:absolute sm:inset-0 sm:min-h-0">
@@ -406,18 +443,7 @@ export function IntakeSpecimenPreview({
           </div>
         </div>
 
-        {/* Full-width Divider hairline + handle (travels past both card edges: 0% to 100%) */}
-        <div
-          aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#0f172a]"
-          style={{ left: `${splitPct}%` }}
-        >
-          <div className="absolute top-1/2 left-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0f172a] bg-[#ffde59] text-slate-950 shadow-sm">
-            <MoveHorizontal className="h-3.5 w-3.5" />
-          </div>
-        </div>
-
-        {/* Accessible Full End-to-End Scrub Slider (0–100) */}
+        {/* Accessible Full End-to-End Scrub Slider (0–100); touch swipes pass through */}
         <label htmlFor={sliderId} className="sr-only">
           Compare original specimen with ReadyDoc protected output
         </label>
@@ -428,8 +454,52 @@ export function IntakeSpecimenPreview({
           max={100}
           value={splitPct}
           onChange={(e) => setSplitPct(Number(e.target.value))}
-          className="absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
+          onFocus={(e) => setRangeFocusVisible(e.currentTarget.matches(':focus-visible'))}
+          onBlur={() => setRangeFocusVisible(false)}
+          className="pointer-events-none absolute top-1/2 left-0 h-11 w-full -translate-y-1/2 opacity-0"
         />
+
+        {/* Full-width Divider hairline + 44x44 touch-none handle (travels past both card edges: 0% to 100%) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#0f172a]"
+          style={{ left: `${splitPct}%` }}
+        >
+          <div
+            role="presentation"
+            onPointerDown={(e) => {
+              e.stopPropagation();
+              scrubModeRef.current = 'handle';
+              e.currentTarget.setPointerCapture(e.pointerId);
+              updateSplitFromClientX(e.clientX);
+            }}
+            onPointerMove={(e) => {
+              if (scrubModeRef.current !== 'handle') return;
+              updateSplitFromClientX(e.clientX);
+            }}
+            onPointerUp={(e) => {
+              scrubModeRef.current = 'none';
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            }}
+            onPointerCancel={(e) => {
+              scrubModeRef.current = 'none';
+              if (e.currentTarget.hasPointerCapture(e.pointerId)) {
+                e.currentTarget.releasePointerCapture(e.pointerId);
+              }
+            }}
+            className="pointer-events-auto absolute top-1/2 left-1/2 flex h-11 w-11 -translate-x-1/2 -translate-y-1/2 touch-none cursor-ew-resize items-center justify-center"
+          >
+            <div
+              className={`flex h-7 w-7 items-center justify-center rounded-full border-2 border-[#0f172a] bg-[#ffde59] text-slate-950 shadow-sm ${
+                rangeFocusVisible ? 'ring-2 ring-[#155ec2] ring-offset-2' : ''
+              }`}
+            >
+              <MoveHorizontal className="h-3.5 w-3.5" />
+            </div>
+          </div>
+        </div>
       </div>
 
       {/* Interactive status + 1-click editor launcher */}

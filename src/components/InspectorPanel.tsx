@@ -434,7 +434,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
         })}
       </div>
 
-      <div className="sky-scrollbar min-h-0 flex-1 space-y-3.5 overflow-y-auto overscroll-contain p-4 pb-6">
+      <div className="sky-scrollbar space-y-3.5 p-4 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
         {activeTab === 'watermark' && (
           <>
             <div>
@@ -1357,7 +1357,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             )}
 
                           {piiSuggestions.length > 0 && (
-                            <ul className="sky-scrollbar max-h-44 space-y-1.5 overflow-y-auto pr-0.5">
+                            <ul className="sky-scrollbar space-y-1.5 pr-0.5 lg:max-h-44 lg:overflow-y-auto">
                               {piiSuggestions.map((s) => (
                                 <li
                                   key={s.id}
@@ -1821,7 +1821,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               </button>
                             </div>
 
-                            <ul className="sky-scrollbar max-h-44 space-y-1 overflow-y-auto pr-0.5">
+                            <ul className="sky-scrollbar space-y-1 pr-0.5 lg:max-h-44 lg:overflow-y-auto">
                               {boxes.map((box, idx) => {
                                 const checked = selSet.has(box.id);
                                 const boxLabel = box.label ?? `Box ${idx + 1}`;
@@ -2124,7 +2124,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
       {/* Bottom Sticky Navigation / Proximity Feedback / Download Action */}
       <div className="space-y-2 border-t border-[#dcebfa] bg-[#f7faff] p-3">
         {activeTab === 'export' && (exportProgress || pendingBlockedExport || lastExportSummary) && (
-          <div aria-live="polite" className="sky-scrollbar max-h-52 space-y-2 overflow-y-auto">
+          <div aria-live="polite" className="sky-scrollbar space-y-2 lg:max-h-52 lg:overflow-y-auto">
             {exportProgress && (
               <div className="space-y-1.5 rounded-xl border border-[#93c5fd] bg-[#eef6ff] px-3 py-2 text-xs font-semibold text-[#155ec2]">
                 <div className="flex items-center justify-between gap-2">

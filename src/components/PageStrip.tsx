@@ -204,7 +204,7 @@ export function PageStrip({
           <div
             ref={scrollContainerRef}
             onScroll={syncScrollState}
-            className="sky-scrollbar flex min-h-0 min-w-0 flex-1 gap-2 overflow-x-auto p-0.5 pb-1.5 lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:p-1"
+            className="sky-scrollbar flex min-h-0 min-w-0 flex-1 touch-pan-x overscroll-x-contain gap-2 overflow-x-auto overflow-y-hidden px-1 py-1.5 lg:touch-auto lg:overscroll-auto lg:flex-col lg:overflow-x-hidden lg:overflow-y-auto lg:p-1"
           >
             {visiblePages.map((page, offsetIdx) => {
               const index = windowStart + offsetIdx;
