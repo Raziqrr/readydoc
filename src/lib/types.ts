@@ -53,6 +53,8 @@ export interface RedactionBox extends NormalizedRect {
   id: string;
   mode: RedactionMode;
   color?: string;
+  blurBlockSize?: number; // 8 - 36 px scale relative to 1000px longest edge
+  label?: string;
 }
 
 export interface DocumentPage {

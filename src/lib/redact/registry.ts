@@ -35,9 +35,18 @@ const solidWhiteRenderer: RedactionRenderer = {
 
 const pixelateRenderer: RedactionRenderer = {
   mode: 'pixelate',
-  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: NormalizedRect, bounds: RenderBounds): void {
+  draw(
+    ctx: Canvas2DLike,
+    sourceCanvas: CanvasLike,
+    box: NormalizedRect & { blurBlockSize?: number },
+    bounds: RenderBounds
+  ): void {
     const r = toPixelRect(box, bounds);
-    const blockSize = Math.max(8, Math.round(Math.min(r.w, r.h) * 0.28));
+    const refLongest = Math.max(bounds.width, bounds.height);
+    const blockSize =
+      typeof box.blurBlockSize === 'number' && Number.isFinite(box.blurBlockSize)
+        ? Math.max(4, Math.round((Math.min(48, Math.max(6, box.blurBlockSize)) / 1000) * refLongest))
+        : Math.max(8, Math.round(Math.min(r.w, r.h) * 0.28));
 
     if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') {
       // Fallback for minimal mock contexts

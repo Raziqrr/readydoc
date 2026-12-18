@@ -3,6 +3,7 @@ import {
   Check,
   Crop,
   Eye,
+  MousePointer,
   Move,
   RotateCcw,
   RotateCw,
@@ -22,7 +23,7 @@ import type {
 import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
 import { browserCanvasFactory, purgeCanvas } from '../lib/canvasLifecycle';
 import { doesLayerApplyToPage, renderPageToCanvas } from '../lib/compositor';
-import { clamp01, getOrientedDimensions, normalizeRect } from '../lib/geometry';
+import { clamp01, getOrientedDimensions, normalizeRect, rectsIntersect } from '../lib/geometry';
 import { decodePageSourceToCanvas } from '../lib/ingest';
 
 export type StageToolMode = 'preview' | 'redact' | 'crop' | 'inspect';
@@ -39,11 +40,13 @@ interface StageCanvasProps {
   onToolModeChange: (mode: StageToolMode) => void;
   activeRedactionMode: RedactionMode;
   activeRedactionColor: string;
-  selectedRedactionId: string | null;
-  onSelectRedaction: (id: string | null) => void;
+  activeBlurBlockSize: number;
+  selectedRedactionIds: string[];
+  onSelectRedactions: (ids: string[]) => void;
   onAddRedaction: (box: RedactionBox) => void;
-  onUpdateRedaction: (id: string, patch: Partial<RedactionBox>) => void;
-  onDeleteRedaction: (id: string) => void;
+  onUpdateRedactions: (ids: string[], patch: Partial<RedactionBox>) => void;
+  onMoveRedactionsGroup: (updates: Array<{ id: string; x: number; y: number }>) => void;
+  onDeleteRedactions: (ids: string[]) => void;
   onMoveWatermarkLayer: (layerId: string, posX: number, posY: number) => void;
   cropDraft: NormalizedRect | null;
   onCropDraftChange: (rect: NormalizedRect) => void;
@@ -187,11 +190,13 @@ export function StageCanvas({
   onToolModeChange,
   activeRedactionMode,
   activeRedactionColor,
-  selectedRedactionId,
-  onSelectRedaction,
+  activeBlurBlockSize,
+  selectedRedactionIds,
+  onSelectRedactions,
   onAddRedaction,
-  onUpdateRedaction,
-  onDeleteRedaction,
+  onUpdateRedactions,
+  onMoveRedactionsGroup,
+  onDeleteRedactions,
   onMoveWatermarkLayer,
   cropDraft,
   onCropDraftChange,
@@ -244,14 +249,19 @@ export function StageCanvas({
               : null
       : null;
 
+  const [redactPointerTool, setRedactPointerTool] = useState<'draw' | 'select'>('draw');
   const [draftBox, setDraftBox] = useState<NormalizedRect | null>(null);
+  const [marqueeRect, setMarqueeRect] = useState<NormalizedRect | null>(null);
   const dragStateRef = useRef<{
-    kind: 'draw' | 'handle' | 'crop-handle' | 'crop-draw' | 'wm-move';
+    kind: 'draw' | 'marquee' | 'handle' | 'group-move' | 'crop-handle' | 'crop-draw' | 'wm-move';
     handle?: DragHandle;
     startX: number;
     startY: number;
     boxId?: string;
     initialRect: NormalizedRect;
+    groupInitialBoxes?: Array<{ id: string; x: number; y: number; width: number; height: number }>;
+    marqueeAdditive?: boolean;
+    initialSelectedIds?: string[];
     layerId?: string;
     initialPos?: { x: number; y: number };
   } | null>(null);
@@ -267,9 +277,11 @@ export function StageCanvas({
           ? canDragWatermarkHere
             ? 'grab'
             : 'default'
-          : 'crosshair'
+          : toolMode === 'redact' && redactPointerTool === 'select'
+            ? 'default'
+            : 'crosshair'
     );
-  }, [toolMode, canDragWatermarkHere]);
+  }, [toolMode, canDragWatermarkHere, redactPointerTool]);
 
   useEffect(() => {
     return () => {
@@ -423,23 +435,25 @@ export function StageCanvas({
       return;
     }
 
-    const selectedBox = selectedRedactionId
-      ? page.redactions.find((b) => b.id === selectedRedactionId)
-      : null;
-    if (selectedBox) {
-      const selHit = hitTestBoxHandle(selectedBox, nx, ny, w, h);
+    const selectedSet = new Set(selectedRedactionIds);
+    const singleSelected =
+      selectedRedactionIds.length === 1
+        ? page.redactions.find((b) => b.id === selectedRedactionIds[0]) ?? null
+        : null;
+    if (singleSelected) {
+      const selHit = hitTestBoxHandle(singleSelected, nx, ny, w, h);
       if (selHit) {
         dragStateRef.current = {
           kind: 'handle',
           handle: selHit,
           startX: nx,
           startY: ny,
-          boxId: selectedBox.id,
+          boxId: singleSelected.id,
           initialRect: {
-            x: selectedBox.x,
-            y: selectedBox.y,
-            width: selectedBox.width,
-            height: selectedBox.height,
+            x: singleSelected.x,
+            y: singleSelected.y,
+            width: singleSelected.width,
+            height: singleSelected.height,
           },
         };
         setHoverCursor(getCursorForHandle(selHit, 'redact', true));
@@ -451,8 +465,31 @@ export function StageCanvas({
       (b) => hitTestBoxHandle(b, nx, ny, w, h) !== null
     );
     if (hitBox) {
+      if (e.shiftKey || e.metaKey || e.ctrlKey) {
+        const nextIds = selectedSet.has(hitBox.id)
+          ? selectedRedactionIds.filter((id) => id !== hitBox.id)
+          : [...selectedRedactionIds, hitBox.id];
+        onSelectRedactions(nextIds);
+        return;
+      }
+
+      if (selectedSet.has(hitBox.id) && selectedRedactionIds.length >= 2) {
+        const groupBoxes = page.redactions
+          .filter((b) => selectedSet.has(b.id))
+          .map((b) => ({ id: b.id, x: b.x, y: b.y, width: b.width, height: b.height }));
+        dragStateRef.current = {
+          kind: 'group-move',
+          startX: nx,
+          startY: ny,
+          initialRect: { x: 0, y: 0, width: 0, height: 0 },
+          groupInitialBoxes: groupBoxes,
+        };
+        setHoverCursor('grabbing');
+        return;
+      }
+
       const handle = hitTestBoxHandle(hitBox, nx, ny, w, h) ?? 'move';
-      onSelectRedaction(hitBox.id);
+      onSelectRedactions([hitBox.id]);
       dragStateRef.current = {
         kind: 'handle',
         handle,
@@ -470,7 +507,24 @@ export function StageCanvas({
       return;
     }
 
-    onSelectRedaction(null);
+    if (redactPointerTool === 'select' || e.shiftKey) {
+      const startSel = e.shiftKey ? selectedRedactionIds : [];
+      if (!e.shiftKey) onSelectRedactions([]);
+      const mRect = { x: nx, y: ny, width: 0.005, height: 0.005 };
+      dragStateRef.current = {
+        kind: 'marquee',
+        startX: nx,
+        startY: ny,
+        initialRect: mRect,
+        marqueeAdditive: e.shiftKey,
+        initialSelectedIds: startSel,
+      };
+      setMarqueeRect(mRect);
+      setHoverCursor('crosshair');
+      return;
+    }
+
+    onSelectRedactions([]);
     const draft = { x: nx, y: ny, width: 0.01, height: 0.01 };
     dragStateRef.current = {
       kind: 'draw',
@@ -495,11 +549,12 @@ export function StageCanvas({
         const hit = hitTestBoxHandle(cropRect, nx, ny, w, h);
         setHoverCursor(getCursorForHandle(hit, 'crop', false));
       } else if (toolMode === 'redact') {
-        const selectedBox = selectedRedactionId
-          ? page.redactions.find((b) => b.id === selectedRedactionId)
-          : null;
-        if (selectedBox) {
-          const hit = hitTestBoxHandle(selectedBox, nx, ny, w, h);
+        const singleSelected =
+          selectedRedactionIds.length === 1
+            ? page.redactions.find((b) => b.id === selectedRedactionIds[0]) ?? null
+            : null;
+        if (singleSelected) {
+          const hit = hitTestBoxHandle(singleSelected, nx, ny, w, h);
           if (hit) {
             setHoverCursor(getCursorForHandle(hit, 'redact', false));
             return;
@@ -512,7 +567,7 @@ export function StageCanvas({
           const hKind = hitTestBoxHandle(anyHit, nx, ny, w, h);
           setHoverCursor(getCursorForHandle(hKind, 'redact', false));
         } else {
-          setHoverCursor('crosshair');
+          setHoverCursor(redactPointerTool === 'select' ? 'default' : 'crosshair');
         }
       }
       return;
@@ -536,6 +591,27 @@ export function StageCanvas({
           height: dy,
         })
       );
+    } else if (drag.kind === 'marquee') {
+      const m = normalizeRect({
+        x: drag.startX,
+        y: drag.startY,
+        width: dx,
+        height: dy,
+      });
+      setMarqueeRect(m);
+      const hits = page.redactions.filter((b) => rectsIntersect(m, b)).map((b) => b.id);
+      const merged = drag.marqueeAdditive
+        ? Array.from(new Set([...(drag.initialSelectedIds ?? []), ...hits]))
+        : hits;
+      onSelectRedactions(merged);
+    } else if (drag.kind === 'group-move' && drag.groupInitialBoxes) {
+      onMoveRedactionsGroup(
+        drag.groupInitialBoxes.map((b) => ({
+          id: b.id,
+          x: clamp01(Math.min(1 - b.width, b.x + dx)),
+          y: clamp01(Math.min(1 - b.height, b.y + dy)),
+        }))
+      );
     } else if (drag.kind === 'crop-draw') {
       onCropDraftChange(
         normalizeRect({
@@ -548,8 +624,8 @@ export function StageCanvas({
     } else if (drag.kind === 'crop-handle' && drag.handle) {
       onCropDraftChange(resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy));
     } else if (drag.kind === 'handle' && drag.handle && drag.boxId) {
-      onUpdateRedaction(
-        drag.boxId,
+      onUpdateRedactions(
+        [drag.boxId],
         resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy)
       );
     }
@@ -567,7 +643,9 @@ export function StageCanvas({
         ? activeLayer && activeLayer.style !== 'tiled'
           ? 'grab'
           : 'default'
-        : 'crosshair'
+        : toolMode === 'redact' && redactPointerTool === 'select'
+          ? 'default'
+          : 'crosshair'
     );
 
     if (drag.kind === 'draw' && draftBox) {
@@ -578,12 +656,15 @@ export function StageCanvas({
           ...draftBox,
           mode: activeRedactionMode,
           color: activeRedactionMode === 'pixelate' ? undefined : activeRedactionColor,
+          blurBlockSize: activeRedactionMode === 'pixelate' ? activeBlurBlockSize : undefined,
         });
-        onSelectRedaction(id);
+        onSelectRedactions([id]);
       } else if (draftBox.width > 0.002 || draftBox.height > 0.002) {
         showCanvasHint('Drag slightly wider to place a cover box (use Zoom + for small text).');
       }
       setDraftBox(null);
+    } else if (drag.kind === 'marquee') {
+      setMarqueeRect(null);
     }
   }
 
@@ -599,29 +680,45 @@ export function StageCanvas({
       }
       return;
     }
-    if (!selectedRedactionId || toolMode !== 'redact') return;
-    const box = page.redactions.find((b) => b.id === selectedRedactionId);
-    if (!box) return;
+    if (toolMode !== 'redact') return;
+
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault();
+      onSelectRedactions(page.redactions.map((b) => b.id));
+      return;
+    }
+    if (e.key === 'Escape' && selectedRedactionIds.length > 0) {
+      e.preventDefault();
+      onSelectRedactions([]);
+      return;
+    }
+    if (selectedRedactionIds.length === 0) return;
+    const selectedSet = new Set(selectedRedactionIds);
+    const activeSelection = page.redactions.filter((b) => selectedSet.has(b.id));
+    if (activeSelection.length === 0) return;
 
     if (e.key === 'Delete' || e.key === 'Backspace') {
       e.preventDefault();
-      onDeleteRedaction(box.id);
+      onDeleteRedactions(activeSelection.map((b) => b.id));
       return;
     }
     const step = e.shiftKey ? 0.03 : 0.01;
-    if (e.key === 'ArrowLeft') {
-      e.preventDefault();
-      onUpdateRedaction(box.id, { x: clamp01(box.x - step) });
-    } else if (e.key === 'ArrowRight') {
-      e.preventDefault();
-      onUpdateRedaction(box.id, { x: clamp01(Math.min(1 - box.width, box.x + step)) });
-    } else if (e.key === 'ArrowUp') {
-      e.preventDefault();
-      onUpdateRedaction(box.id, { y: clamp01(box.y - step) });
-    } else if (e.key === 'ArrowDown') {
-      e.preventDefault();
-      onUpdateRedaction(box.id, { y: clamp01(Math.min(1 - box.height, box.y + step)) });
-    }
+    let dx = 0;
+    let dy = 0;
+    if (e.key === 'ArrowLeft') dx = -step;
+    else if (e.key === 'ArrowRight') dx = step;
+    else if (e.key === 'ArrowUp') dy = -step;
+    else if (e.key === 'ArrowDown') dy = step;
+    else return;
+
+    e.preventDefault();
+    onMoveRedactionsGroup(
+      activeSelection.map((box) => ({
+        id: box.id,
+        x: clamp01(Math.min(1 - box.width, box.x + dx)),
+        y: clamp01(Math.min(1 - box.height, box.y + dy)),
+      }))
+    );
   }
 
   const safeTitle = page.sourceName.trim() || 'Untitled page';
@@ -630,10 +727,24 @@ export function StageCanvas({
     toolMode === 'crop'
       ? getOrientedDimensions(page.width, page.height, { ...page.prep, crop: cropRect })
       : orientedDims;
-  const selectedBox =
-    toolMode === 'redact' && selectedRedactionId
-      ? page.redactions.find((b) => b.id === selectedRedactionId) ?? null
-      : null;
+  const selectedIdSet = new Set(selectedRedactionIds);
+  const selectedBoxes =
+    toolMode === 'redact' && selectedRedactionIds.length > 0
+      ? page.redactions.filter((b) => selectedIdSet.has(b.id))
+      : [];
+  const selectedBounds: NormalizedRect | null =
+    selectedBoxes.length === 0
+      ? null
+      : selectedBoxes.length === 1
+        ? selectedBoxes[0]
+        : (() => {
+            const minX = Math.min(...selectedBoxes.map((b) => b.x));
+            const minY = Math.min(...selectedBoxes.map((b) => b.y));
+            const maxX = Math.max(...selectedBoxes.map((b) => b.x + b.width));
+            const maxY = Math.max(...selectedBoxes.map((b) => b.y + b.height));
+            return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+          })();
+  const primarySelectedBox = selectedBoxes.length === 1 ? selectedBoxes[0] : null;
 
   return (
     <div className="pop-card flex min-w-0 flex-col gap-2.5 rounded-2xl p-3 lg:min-h-[calc(100vh-140px)]">
@@ -705,6 +816,43 @@ export function StageCanvas({
               Crop
             </button>
           </div>
+
+          {toolMode === 'redact' && (
+            <div
+              role="group"
+              aria-label="Hide pointer tool"
+              className="flex items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5"
+            >
+              <button
+                type="button"
+                aria-pressed={redactPointerTool === 'draw'}
+                onClick={() => setRedactPointerTool('draw')}
+                title="Draw new cover box (hold Shift + drag to marquee select)"
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                  redactPointerTool === 'draw'
+                    ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
+                    : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                }`}
+              >
+                <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
+                Draw
+              </button>
+              <button
+                type="button"
+                aria-pressed={redactPointerTool === 'select'}
+                onClick={() => setRedactPointerTool('select')}
+                title="Drag to multi-select boxes or drag selected group"
+                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                  redactPointerTool === 'select'
+                    ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
+                    : 'text-slate-600 hover:bg-white hover:text-slate-900'
+                }`}
+              >
+                <MousePointer className="h-3.5 w-3.5" aria-hidden="true" />
+                Select
+              </button>
+            </div>
+          )}
 
           {toolMode === 'crop' && (
             <div className="flex items-center gap-1">
@@ -883,7 +1031,7 @@ export function StageCanvas({
             {/* 8-Handle Resizable Cover Boxes */}
             {toolMode === 'redact' &&
               page.redactions.map((box) => {
-                const isSelected = box.id === selectedRedactionId;
+                const isSelected = selectedIdSet.has(box.id);
                 return (
                   <div
                     key={box.id}
@@ -900,6 +1048,7 @@ export function StageCanvas({
                     }`}
                   >
                     {isSelected &&
+                      selectedBoxes.length === 1 &&
                       HANDLE_POINTS.map((hp) => (
                         <span
                           key={hp.handle}
@@ -914,35 +1063,51 @@ export function StageCanvas({
                 );
               })}
 
-            {/* Selected Box Custom Color / Pixelate Mini Bar */}
-            {selectedBox && (
+            {toolMode === 'redact' && selectedBoxes.length > 1 && selectedBounds && (
+              <div
+                style={{
+                  left: `${selectedBounds.x * 100}%`,
+                  top: `${selectedBounds.y * 100}%`,
+                  width: `${selectedBounds.width * 100}%`,
+                  height: `${selectedBounds.height * 100}%`,
+                }}
+                className="pointer-events-none absolute border-2 border-dashed border-[#155ec2] bg-[#55abff]/10"
+              />
+            )}
+
+            {/* Selected Box(es) Custom Color / Blur Mini Bar */}
+            {selectedBounds && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
                 style={{
-                  left: `${Math.min(72, Math.max(0, selectedBox.x * 100))}%`,
+                  left: `${Math.min(68, Math.max(0, selectedBounds.x * 100))}%`,
                   top:
-                    selectedBox.y > 0.14
-                      ? `${selectedBox.y * 100}%`
-                      : `${(selectedBox.y + selectedBox.height) * 100}%`,
+                    selectedBounds.y > 0.14
+                      ? `${selectedBounds.y * 100}%`
+                      : `${(selectedBounds.y + selectedBounds.height) * 100}%`,
                 }}
                 className={`absolute z-20 flex items-center gap-1 rounded-full border border-slate-900 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg ${
-                  selectedBox.y > 0.14 ? '-translate-y-[calc(100%+6px)]' : 'translate-y-1.5'
+                  selectedBounds.y > 0.14 ? '-translate-y-[calc(100%+6px)]' : 'translate-y-1.5'
                 }`}
               >
+                {selectedBoxes.length > 1 && (
+                  <span className="tabular-nums mr-0.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-[#93c5fd]">
+                    {selectedBoxes.length}
+                  </span>
+                )}
                 {QUICK_COVER_COLORS.map((c) => {
-                  const selected =
-                    selectedBox.mode !== 'pixelate' &&
-                    (
-                      selectedBox.color ??
-                      (selectedBox.mode === 'solid-white' ? '#ffffff' : '#000000')
-                    ).toLowerCase() === c.color;
+                  const selected = selectedBoxes.every(
+                    (b) =>
+                      b.mode !== 'pixelate' &&
+                      (b.color ?? (b.mode === 'solid-white' ? '#ffffff' : '#000000')).toLowerCase() === c.color
+                  );
                   return (
                     <button
                       key={c.color}
                       type="button"
                       aria-label={`Box color ${c.label}`}
                       onClick={() =>
-                        onUpdateRedaction(selectedBox.id, {
+                        onUpdateRedactions(selectedRedactionIds, {
                           mode: c.color === '#ffffff' ? 'solid-white' : 'solid-black',
                           color: c.color,
                         })
@@ -956,9 +1121,14 @@ export function StageCanvas({
                 })}
                 <button
                   type="button"
-                  onClick={() => onUpdateRedaction(selectedBox.id, { mode: 'pixelate' })}
+                  onClick={() =>
+                    onUpdateRedactions(selectedRedactionIds, {
+                      mode: 'pixelate',
+                      blurBlockSize: primarySelectedBox?.blurBlockSize ?? activeBlurBlockSize,
+                    })
+                  }
                   className={`ml-0.5 cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
-                    selectedBox.mode === 'pixelate'
+                    selectedBoxes.every((b) => b.mode === 'pixelate')
                       ? 'bg-[#55abff] text-slate-950'
                       : 'text-slate-200 hover:bg-white/15'
                   }`}
@@ -967,8 +1137,12 @@ export function StageCanvas({
                 </button>
                 <button
                   type="button"
-                  onClick={() => onDeleteRedaction(selectedBox.id)}
-                  aria-label="Delete selected box"
+                  onClick={() => onDeleteRedactions(selectedRedactionIds)}
+                  aria-label={
+                    selectedBoxes.length > 1
+                      ? `Delete ${selectedBoxes.length} selected boxes`
+                      : 'Delete selected box'
+                  }
                   className="ml-0.5 cursor-pointer rounded-full p-0.5 text-red-300 hover:bg-red-500/30 hover:text-white"
                 >
                   <Trash2 className="h-3 w-3" aria-hidden="true" />
@@ -985,6 +1159,18 @@ export function StageCanvas({
                   height: `${draftBox.height * 100}%`,
                 }}
                 className="pointer-events-none absolute border-2 border-dashed border-[#3898ff] bg-[#3898ff]/20"
+              />
+            )}
+
+            {marqueeRect && (
+              <div
+                style={{
+                  left: `${marqueeRect.x * 100}%`,
+                  top: `${marqueeRect.y * 100}%`,
+                  width: `${marqueeRect.width * 100}%`,
+                  height: `${marqueeRect.height * 100}%`,
+                }}
+                className="pointer-events-none absolute border-2 border-[#155ec2] bg-[#55abff]/20"
               />
             )}
 

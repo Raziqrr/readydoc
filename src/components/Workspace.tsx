@@ -195,7 +195,8 @@ export function Workspace({
   );
   const [activeRedactionMode, setActiveRedactionMode] = useState<RedactionMode>('solid-black');
   const [activeRedactionColor, setActiveRedactionColor] = useState<string>('#000000');
-  const [selectedRedactionId, setSelectedRedactionId] = useState<string | null>(null);
+  const [activeBlurBlockSize, setActiveBlurBlockSize] = useState<number>(18);
+  const [selectedRedactionIds, setSelectedRedactionIds] = useState<string[]>([]);
 
   const [exportFormat, setExportFormat] = useState<Exclude<ExportFormat, 'zip'>>(initialExportFormat);
   const [formatTouched, setFormatTouched] = useState<boolean>(false);
@@ -235,6 +236,11 @@ export function Workspace({
   const activeLayer = layers.find((l) => l.id === activeLayerId) ?? layers[0] ?? null;
 
   const ignoredPiiSet = useMemo(() => new Set(ignoredPiiIds), [ignoredPiiIds]);
+  const activeSelectedRedactionIds = useMemo(() => {
+    if (!activePage || selectedRedactionIds.length === 0) return [];
+    const ids = new Set(activePage.redactions.map((b) => b.id));
+    return selectedRedactionIds.filter((id) => ids.has(id));
+  }, [activePage, selectedRedactionIds]);
   const activePiiScan = activePage ? piiScansByPage[activePage.id] ?? null : null;
   const activePiiSuggestions = useMemo(
     () => projectPiiSuggestions(activePiiScan?.matches, activePage, ignoredPiiSet),
@@ -370,7 +376,7 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
-    setSelectedRedactionId(null);
+    setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
     showStatusToast('Undid last change');
   }, [history.past.length, showStatusToast]);
@@ -389,7 +395,7 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
-    setSelectedRedactionId(null);
+    setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
     showStatusToast('Redid change');
   }, [history.future.length, showStatusToast]);
@@ -436,7 +442,7 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
-    setSelectedRedactionId(null);
+    setSelectedRedactionIds([]);
     setLastExportSummary(null);
     setPendingBlockedExport(null);
     setConfirmResetOpen(false);
@@ -703,7 +709,10 @@ export function Workspace({
     }));
   }
 
-  function buildRedactionBoxFromSuggestion(suggestion: ProjectedPiiSuggestion): RedactionBox {
+  function buildRedactionBoxFromSuggestion(
+    suggestion: ProjectedPiiSuggestion,
+    customLabel?: string
+  ): RedactionBox {
     return {
       id: `box-${Math.random().toString(36).slice(2, 9)}`,
       ...suggestion.stageRect,
@@ -714,6 +723,8 @@ export function Workspace({
             ? 'solid-white'
             : 'solid-black',
       color: activeRedactionMode === 'pixelate' ? undefined : activeRedactionColor,
+      blurBlockSize: activeRedactionMode === 'pixelate' ? activeBlurBlockSize : undefined,
+      label: customLabel ?? `${suggestion.label} · ${suggestion.maskedPreview}`,
     };
   }
 
@@ -739,21 +750,76 @@ export function Workspace({
       undefined,
       true
     );
-    setSelectedRedactionId(newBox.id);
+    setSelectedRedactionIds([newBox.id]);
     setToolMode('redact');
   }
 
   function handleApplyAllPii() {
     if (!activePage || activePiiSuggestions.length === 0) return;
-    const newBoxes = activePiiSuggestions.map(buildRedactionBoxFromSuggestion);
+    const newBoxes = activePiiSuggestions.map((s) => buildRedactionBoxFromSuggestion(s));
     updateActivePage(
       (p) => ({ ...p, redactions: [...p.redactions, ...newBoxes] }),
       undefined,
       true
     );
-    setSelectedRedactionId(newBoxes[newBoxes.length - 1]?.id ?? null);
+    setSelectedRedactionIds(newBoxes.map((b) => b.id));
     setToolMode('redact');
   }
+
+  const handleUpdateRedactions = useCallback(
+    (ids: string[], patch: Partial<RedactionBox>) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      const coalesce = ids.length === 1 ? `redaction-${ids[0]}` : `redaction-batch-${ids.length}`;
+      updateActivePage(
+        (p) => ({
+          ...p,
+          redactions: p.redactions.map((b) => (idSet.has(b.id) ? { ...b, ...patch } : b)),
+        }),
+        coalesce,
+        true
+      );
+    },
+    [updateActivePage]
+  );
+
+  const handleMoveRedactionsGroup = useCallback(
+    (updates: Array<{ id: string; x: number; y: number }>) => {
+      if (updates.length === 0) return;
+      const byId = new Map(updates.map((u) => [u.id, u]));
+      updateActivePage(
+        (p) => ({
+          ...p,
+          redactions: p.redactions.map((b) => {
+            const next = byId.get(b.id);
+            return next ? { ...b, x: next.x, y: next.y } : b;
+          }),
+        }),
+        `redaction-group-move-${updates.length}`
+      );
+    },
+    [updateActivePage]
+  );
+
+  const handleDeleteRedactions = useCallback(
+    (ids: string[]) => {
+      if (ids.length === 0) return;
+      const idSet = new Set(ids);
+      updateActivePage(
+        (p) => ({
+          ...p,
+          redactions: p.redactions.filter((b) => !idSet.has(b.id)),
+        }),
+        undefined,
+        true
+      );
+      setSelectedRedactionIds((cur) => cur.filter((id) => !idSet.has(id)));
+      if (ids.length > 1) {
+        showStatusToast(`Removed ${ids.length} boxes · Ctrl+Z to undo`);
+      }
+    },
+    [showStatusToast, updateActivePage]
+  );
 
   async function handleKeywordRedactAll(query: string): Promise<{ boxCount: number; pageCount: number }> {
     const pdfPages = pagesRef.current.filter((p) => p.sourceType === 'pdf');
@@ -766,6 +832,7 @@ export function Workspace({
       let boxCount = 0;
       let pageCount = 0;
       const boxesByPageId = new Map<string, RedactionBox[]>();
+      const keywordLabel = `Match: ${query.trim()}`;
 
       for (const page of pdfPages) {
         const rawMatches = matchesByPage[page.id];
@@ -774,7 +841,10 @@ export function Workspace({
         if (projected.length === 0) continue;
         pageCount += 1;
         boxCount += projected.length;
-        boxesByPageId.set(page.id, projected.map(buildRedactionBoxFromSuggestion));
+        boxesByPageId.set(
+          page.id,
+          projected.map((s) => buildRedactionBoxFromSuggestion(s, keywordLabel))
+        );
       }
 
       if (boxCount > 0) {
@@ -785,6 +855,10 @@ export function Workspace({
             return extra ? { ...p, redactions: [...p.redactions, ...extra] } : p;
           }),
         }));
+        const activeExtras = activePage ? boxesByPageId.get(activePage.id) : undefined;
+        if (activeExtras?.length) {
+          setSelectedRedactionIds(activeExtras.map((b) => b.id));
+        }
         setToolMode('redact');
       }
 
@@ -1401,7 +1475,7 @@ export function Workspace({
               onSelect={(id) => {
                 if (toolMode === 'crop') changeToolMode('preview');
                 updatePresent((cur) => ({ ...cur, activePageId: id }));
-                setSelectedRedactionId(null);
+                setSelectedRedactionIds([]);
               }}
               onMove={handleMovePage}
               onDelete={handleDeletePage}
@@ -1455,8 +1529,9 @@ export function Workspace({
                   }}
                   activeRedactionMode={activeRedactionMode}
                   activeRedactionColor={activeRedactionColor}
-                  selectedRedactionId={selectedRedactionId}
-                  onSelectRedaction={setSelectedRedactionId}
+                  activeBlurBlockSize={activeBlurBlockSize}
+                  selectedRedactionIds={activeSelectedRedactionIds}
+                  onSelectRedactions={setSelectedRedactionIds}
                   onAddRedaction={(box) =>
                     updateActivePage(
                       (p) => ({ ...p, redactions: [...p.redactions, box] }),
@@ -1464,26 +1539,9 @@ export function Workspace({
                       true
                     )
                   }
-                  onUpdateRedaction={(id, patch) =>
-                    updateActivePage(
-                      (p) => ({
-                        ...p,
-                        redactions: p.redactions.map((b) => (b.id === id ? { ...b, ...patch } : b)),
-                      }),
-                      `redaction-${id}`
-                    )
-                  }
-                  onDeleteRedaction={(id) => {
-                    updateActivePage(
-                      (p) => ({
-                        ...p,
-                        redactions: p.redactions.filter((b) => b.id !== id),
-                      }),
-                      undefined,
-                      true
-                    );
-                    if (selectedRedactionId === id) setSelectedRedactionId(null);
-                  }}
+                  onUpdateRedactions={handleUpdateRedactions}
+                  onMoveRedactionsGroup={handleMoveRedactionsGroup}
+                  onDeleteRedactions={handleDeleteRedactions}
                   onMoveWatermarkLayer={(layerId, posX, posY) =>
                     applyStudioEdit(
                       (cur) => ({
@@ -1598,6 +1656,12 @@ export function Workspace({
               onRedactionModeChange={setActiveRedactionMode}
               activeRedactionColor={activeRedactionColor}
               onRedactionColorChange={setActiveRedactionColor}
+              activeBlurBlockSize={activeBlurBlockSize}
+              onBlurBlockSizeChange={setActiveBlurBlockSize}
+              selectedRedactionIds={activeSelectedRedactionIds}
+              onSelectRedactions={setSelectedRedactionIds}
+              onUpdateRedactions={handleUpdateRedactions}
+              onDeleteRedactions={handleDeleteRedactions}
               onRotatePage={(delta) =>
                 updateActivePage(
                   (p) => ({
@@ -1611,7 +1675,7 @@ export function Workspace({
               onClearPageRedactions={() => {
                 const count = activePage?.redactions.length ?? 0;
                 updateActivePage((p) => ({ ...p, redactions: [] }), undefined, true);
-                setSelectedRedactionId(null);
+                setSelectedRedactionIds([]);
                 if (count > 0) {
                   showStatusToast(`Cleared ${count} ${count === 1 ? 'box' : 'boxes'} · Ctrl+Z to undo`);
                 }

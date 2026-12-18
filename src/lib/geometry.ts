@@ -18,6 +18,15 @@ export function normalizeRect(rect: NormalizedRect): NormalizedRect {
   };
 }
 
+export function rectsIntersect(a: NormalizedRect, b: NormalizedRect): boolean {
+  return (
+    a.x < b.x + b.width &&
+    a.x + a.width > b.x &&
+    a.y < b.y + b.height &&
+    a.y + a.height > b.y
+  );
+}
+
 export function rotateStep(current: RotationDeg, delta: 90 | -90): RotationDeg {
   const next = (current + delta + 360) % 360;
   return next as RotationDeg;

@@ -3,6 +3,7 @@ import {
   clamp01,
   getOrientedDimensions,
   normalizeRect,
+  rectsIntersect,
   rotateStep,
   sanitizeFilename,
   transformRawRectToStage,
@@ -72,5 +73,12 @@ describe('Geometry & stage coordinate transforms', () => {
       height: 1200,
     });
     expect(sanitizeFilename('../secret/id card.png')).toBe('secret-id-card');
+  });
+
+  it('detects marquee rectangle intersections accurately', () => {
+    const marquee = { x: 0.2, y: 0.2, width: 0.3, height: 0.25 };
+    expect(rectsIntersect(marquee, { x: 0.4, y: 0.3, width: 0.2, height: 0.2 })).toBe(true);
+    expect(rectsIntersect(marquee, { x: 0.55, y: 0.3, width: 0.2, height: 0.2 })).toBe(false);
+    expect(rectsIntersect(marquee, { x: 0.1, y: 0.5, width: 0.3, height: 0.1 })).toBe(false);
   });
 });
