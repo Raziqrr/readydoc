@@ -15,13 +15,13 @@ import {
 const featuredGuides = GUIDES.slice(0, 4);
 
 const homeToolLinks = [
-  { href: '/watermark-id-online/', label: 'Watermark ID card' },
-  { href: '/passport-watermark/', label: 'Watermark passport copy' },
-  { href: '/black-out-pdf-permanently/', label: 'Redact PDF permanently' },
-  { href: '/check-pdf-redaction/', label: 'Check PDF redaction' },
-  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF under 1 MB' },
-  { href: '/compress-pdf-under-500kb/', label: 'Compress PDF under 500 KB' },
-  { href: '/heic-to-pdf-offline/', label: 'HEIC to PDF' },
+  { href: '/watermark-id-online/', label: 'Watermark ID card', tone: 'bg-[#e8f2ff] text-[#155ec2]' },
+  { href: '/passport-watermark/', label: 'Watermark passport copy', tone: 'bg-[#e8f2ff] text-[#155ec2]' },
+  { href: '/black-out-pdf-permanently/', label: 'Redact PDF permanently', tone: 'bg-amber-50 text-amber-900' },
+  { href: '/check-pdf-redaction/', label: 'Check PDF redaction', tone: 'bg-amber-50 text-amber-900' },
+  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF under 1 MB', tone: 'bg-emerald-50 text-emerald-800' },
+  { href: '/compress-pdf-under-500kb/', label: 'Compress PDF under 500 KB', tone: 'bg-emerald-50 text-emerald-800' },
+  { href: '/heic-to-pdf-offline/', label: 'HEIC to PDF', tone: 'bg-slate-100 text-slate-800' },
 ];
 
 const provider = import.meta.env.PUBLIC_AD_PROVIDER;
@@ -52,11 +52,11 @@ const appJsonLd = {
       description:
         'ReadyDoc (readydoc.dev) watermarks IDs and PDFs, flattens permanent cover boxes, strips EXIF/GPS tags, crops pages, and shrinks documents to target file sizes completely in your browser.',
       featureList: [
-        'Diagonal cross-line, tiled grid, diagonal banner, and corner seal watermarks',
-        'Permanent pixel-flattened solid cover boxes and block pixelation',
-        'Client-side PDF redaction and EXIF/GPS metadata leak checker',
-        'Interactive crop, 90-degree rotation, and multi-page reordering',
-        'Exact KB/MB PDF, JPG, and PNG compression in browser memory',
+        'Dynamic watermark templates ("FOR [RECIPIENT] USE ONLY" + today\'s auto-date): cross-line, tiled grid, diagonal banner, and corner seal',
+        'Permanent pixel-flattened solid cover boxes, block pixelation, and PDF keyword search-and-redact',
+        'Client-side PDF redaction auto PII detection and EXIF/GPS metadata leak checker',
+        'Multi-document application pack merging with per-page watermark control, crop, and rotation',
+        'Exact KB/MB PDF, JPG, and PNG compression in browser memory + offline-capable PWA',
       ],
     }),
   ],
@@ -70,20 +70,70 @@ const appJsonLd = {
 >
   <Workspace client:load />
 
-  <section aria-labelledby="about-readydoc" class="pop-card mt-8 space-y-3 rounded-2xl p-5 sm:p-6">
-    <h2 id="about-readydoc" class="font-display text-lg font-bold text-slate-950">What is ReadyDoc?</h2>
-    <p class="text-sm leading-relaxed text-slate-700">
-      ReadyDoc (readydoc.dev) is a free, open-source document tool that runs entirely in your browser.
-      Watermark an ID card or passport copy with the recipient and date, black out account numbers
-      permanently, crop and rotate pages, and compress PDFs to an exact size such as 500 KB or 1 MB.
-      Your files are processed on your own device and are never uploaded.
-    </p>
+  <section aria-labelledby="about-readydoc" class="pop-card mt-8 space-y-4 rounded-2xl p-5 sm:p-6">
+    <div class="flex flex-wrap items-center justify-between gap-2">
+      <h2 id="about-readydoc" class="font-display text-lg font-bold text-slate-950">Why ReadyDoc?</h2>
+      <span class="rounded-lg border border-emerald-300 bg-emerald-50 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+        0 bytes uploaded · Offline PWA
+      </span>
+    </div>
+
+    <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      <div class="rounded-xl border border-[#cfe2fb] bg-[#f7fbff] p-3.5">
+        <div class="mb-2 inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-900 bg-[#55abff] text-slate-950">
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
+          </svg>
+        </div>
+        <h3 class="font-display text-sm font-bold text-slate-950">Dynamic ID Stamps</h3>
+        <p class="mt-1 text-xs leading-relaxed text-slate-600">
+          Auto-fill <strong class="text-slate-900">"FOR [RECIPIENT] USE ONLY"</strong> + today's date in cross-line, grid, or seal styles.
+        </p>
+      </div>
+
+      <div class="rounded-xl border border-amber-200 bg-amber-50/50 p-3.5">
+        <div class="mb-2 inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-900 bg-[#ffde59] text-slate-950">
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M1 1l22 22" />
+          </svg>
+        </div>
+        <h3 class="font-display text-sm font-bold text-slate-950">True Pixel Black-Out</h3>
+        <p class="mt-1 text-xs leading-relaxed text-slate-600">
+          <strong class="text-slate-900">Find &amp; redact keywords</strong> or auto-scan PII, then flatten pages with zero copyable text.
+        </p>
+      </div>
+
+      <div class="rounded-xl border border-[#cfe2fb] bg-[#f7fbff] p-3.5">
+        <div class="mb-2 inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-900 bg-white text-[#155ec2]">
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5M12 15V3" />
+          </svg>
+        </div>
+        <h3 class="font-display text-sm font-bold text-slate-950">Strict Size Caps</h3>
+        <p class="mt-1 text-xs leading-relaxed text-slate-600">
+          Bundle IDs &amp; statements and compress strictly under <strong class="text-slate-900">500 KB or 1 MB</strong> for portals.
+        </p>
+      </div>
+
+      <div class="rounded-xl border border-emerald-200 bg-emerald-50/50 p-3.5">
+        <div class="mb-2 inline-flex h-7 w-7 items-center justify-center rounded-lg border border-emerald-700 bg-emerald-600 text-white">
+          <svg viewBox="0 0 24 24" class="h-4 w-4" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          </svg>
+        </div>
+        <h3 class="font-display text-sm font-bold text-slate-950">Private Browser RAM</h3>
+        <p class="mt-1 text-xs leading-relaxed text-slate-600">
+          Strips <strong class="text-slate-900">EXIF &amp; GPS tags</strong> locally with <strong class="text-emerald-800">zero uploads</strong>, even offline after load.
+        </p>
+      </div>
+    </div>
+
     <ul class="flex flex-wrap gap-2 text-xs">
       {homeToolLinks.map((link) => (
         <li>
           <a
             href={link.href}
-            class="inline-block rounded-lg bg-[#f5f9ff] px-2.5 py-1 font-semibold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-[#155ec2]"
+            class={`inline-block rounded-lg border border-slate-200/80 px-2.5 py-1 font-semibold transition-colors hover:border-[#155ec2] ${link.tone}`}
           >
             {link.label}
           </a>

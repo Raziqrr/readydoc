@@ -14,7 +14,9 @@
 - Execution environment: 100% browser RAM (WebAssembly / Canvas / PDF.js / pdf-lib).
 - Network uploads during file processing: 0 bytes (verifiable offline via Service Worker PWA cache or Chrome DevTools Network tab).
 - Redaction permanence: Pixel-flattened solid Cover Boxes overwrite Canvas pixels and export without Author/Creator metadata or selectable text layers.
-- Auto PII detection & self-verification: Client-side ReDoS-safe scanner suggests emails, phone numbers, Luhn-validated cards, MOD-97 IBANs, and ID strings locally; post-export verifier checks PDF/JPG/PNG/ZIP outputs before download.
+- Dynamic watermark templates: Built-in "FOR [RECIPIENT] USE ONLY" stamps with auto-filled dates and 1-tap purpose presets (Bank KYC, Landlord / Tenant, HR Onboarding, Govt Portal).
+- Auto PII & keyword search-and-redact: Client-side ReDoS-safe scanner suggests emails, phone numbers, Luhn-validated cards, MOD-97 IBANs, and ID strings locally, plus keyword search-and-redact across multi-page PDFs; post-export verifier checks PDF/JPG/PNG/ZIP outputs before download.
+- Multi-document application packs & installable offline PWA: Combine IDs, payslips, and statements with per-page watermark control into one size-capped PDF, and run offline once cached (`/offline/`).
 - Strict KB / MB compression targets: Targets strictly under decimal byte limits (e.g., 100,000 B, 200,000 B, 500,000 B, 1,000,000 B) for government, visa, university, and banking upload forms.
 
 ## Core Tools

@@ -1,11 +1,15 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  CreditCard,
   Crop,
   Download,
   EyeOff,
+  FileText,
   FileUp,
+  FolderOpen,
   Layers,
+  Minimize2,
   Redo2,
   Undo2,
 } from 'lucide-react';
@@ -31,6 +35,8 @@ import {
   WATERMARK_TYPES,
 } from '../lib/presets';
 import type { InspectorTab } from './InspectorPanel';
+import { IntakeSpecimenPreview } from './IntakeSpecimenPreview';
+import { PresetThumb, type PresetThumbKind } from './PresetThumb';
 import type { StageToolMode } from './StageCanvas';
 
 const InspectorPanel = lazy(() =>
@@ -38,6 +44,20 @@ const InspectorPanel = lazy(() =>
 );
 const PageStrip = lazy(() => import('./PageStrip').then((m) => ({ default: m.PageStrip })));
 const StageCanvas = lazy(() => import('./StageCanvas').then((m) => ({ default: m.StageCanvas })));
+
+let studioPreloadPromise: Promise<unknown> | null = null;
+function preloadStudioChunks() {
+  if (!studioPreloadPromise) {
+    studioPreloadPromise = Promise.all([
+      import('./InspectorPanel'),
+      import('./PageStrip'),
+      import('./StageCanvas'),
+      import('../lib/sample'),
+    ]).catch(() => {
+      studioPreloadPromise = null;
+    });
+  }
+}
 
 function deriveBaseName(sourceName: string): string {
   const clean = sourceName.trim().replace(/\.[^.]+$/, '');
@@ -84,7 +104,7 @@ export interface WorkspaceProps {
 const MAX_HISTORY = 40;
 const DEFAULT_CROP_RECT: NormalizedRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
 const INTAKE_REDACT_STYLES: Array<{
-  id: string;
+  id: Extract<PresetThumbKind, 'solid-black' | 'solid-white' | 'slate' | 'pixelate'>;
   label: string;
   hint: string;
   mode: RedactionMode;
@@ -95,12 +115,25 @@ const INTAKE_REDACT_STYLES: Array<{
   { id: 'slate', label: 'Dark Slate', hint: 'High-contrast ink box', mode: 'solid-black', color: '#0f172a' },
   { id: 'pixelate', label: 'Block Blur', hint: 'Pixelate visual details', mode: 'pixelate', color: '#000000' },
 ];
-const INTAKE_SIZE_PRESETS: Array<{ label: string; hint: string; bytes: number }> = [
-  { label: 'Under 500 KB', hint: 'Strict scholarship / HR forms', bytes: 500_000 },
-  { label: 'Under 1 MB', hint: 'Tax, bank & govt portals', bytes: 1_000_000 },
-  { label: 'Under 2 MB', hint: 'Visa & university portals', bytes: 2_000_000 },
-  { label: 'Under 5 MB', hint: 'High-detail multi-page pack', bytes: 5_000_000 },
+const INTAKE_SIZE_PRESETS: Array<{
+  thumb: Extract<PresetThumbKind, 'size-500kb' | 'size-1mb' | 'size-2mb' | 'size-5mb'>;
+  label: string;
+  hint: string;
+  bytes: number;
+}> = [
+  { thumb: 'size-500kb', label: 'Under 500 KB', hint: 'Strict scholarship / HR forms', bytes: 500_000 },
+  { thumb: 'size-1mb', label: 'Under 1 MB', hint: 'Tax, bank & govt portals', bytes: 1_000_000 },
+  { thumb: 'size-2mb', label: 'Under 2 MB', hint: 'Visa & university portals', bytes: 2_000_000 },
+  { thumb: 'size-5mb', label: 'Under 5 MB', hint: 'High-detail multi-page pack', bytes: 5_000_000 },
 ];
+
+function presetTileClass(selected: boolean): string {
+  return `flex cursor-pointer items-center gap-2.5 rounded-xl border p-2.5 text-left transition-all sm:p-3 ${
+    selected
+      ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
+      : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
+  }`;
+}
 
 export function Workspace({
   initialTab = 'watermark',
@@ -199,6 +232,16 @@ export function Workspace({
       urls.clear();
     };
   }, []);
+
+  useEffect(() => {
+    if (pages.length > 0 || typeof window === 'undefined') return;
+    if (typeof window.requestIdleCallback === 'function') {
+      const id = window.requestIdleCallback(() => preloadStudioChunks(), { timeout: 1800 });
+      return () => window.cancelIdleCallback(id);
+    }
+    const t = globalThis.setTimeout(() => preloadStudioChunks(), 700);
+    return () => globalThis.clearTimeout(t);
+  }, [pages.length]);
 
   const updatePresent = useCallback(
     (updater: (cur: StudioSnapshot) => StudioSnapshot) => {
@@ -657,6 +700,41 @@ export function Workspace({
     setToolMode('redact');
   }
 
+  async function handleKeywordRedactAll(query: string): Promise<{ boxCount: number; pageCount: number }> {
+    const pdfPages = pagesRef.current.filter((p) => p.sourceType === 'pdf');
+    if (pdfPages.length === 0 || !query.trim()) return { boxCount: 0, pageCount: 0 };
+
+    const { searchDocumentPagesForKeyword } = await import('../lib/pii/pdfTextScanner');
+    const matchesByPage = await searchDocumentPagesForKeyword(pdfPages, query);
+
+    let boxCount = 0;
+    let pageCount = 0;
+    const boxesByPageId = new Map<string, RedactionBox[]>();
+
+    for (const page of pdfPages) {
+      const rawMatches = matchesByPage[page.id];
+      if (!rawMatches || rawMatches.length === 0) continue;
+      const projected = projectPiiSuggestions(rawMatches, page, ignoredPiiSet);
+      if (projected.length === 0) continue;
+      pageCount += 1;
+      boxCount += projected.length;
+      boxesByPageId.set(page.id, projected.map(buildRedactionBoxFromSuggestion));
+    }
+
+    if (boxCount > 0) {
+      applyStudioEdit((cur) => ({
+        ...cur,
+        pages: cur.pages.map((p) => {
+          const extra = boxesByPageId.get(p.id);
+          return extra ? { ...p, redactions: [...p.redactions, ...extra] } : p;
+        }),
+      }));
+      setToolMode('redact');
+    }
+
+    return { boxCount, pageCount };
+  }
+
   async function handleExport() {
     if (pages.length === 0) return;
     setExporting(true);
@@ -794,6 +872,8 @@ export function Workspace({
       {pages.length === 0 ? (
         /* Pop-Collectible Sky Studio Intake */
         <section
+          onMouseEnter={preloadStudioChunks}
+          onFocus={preloadStudioChunks}
           onDragOver={(e) => {
             e.preventDefault();
             setDragOver(true);
@@ -819,177 +899,191 @@ export function Workspace({
             <div role="tablist" aria-label="Choose starting tool" className="inline-flex rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1">
               {(
                 [
-                  { id: 'watermark', label: 'Watermark', mode: 'preview' },
-                  { id: 'redact', label: 'Black-out Redact', mode: 'redact' },
-                  { id: 'export', label: 'Compress', mode: 'preview' },
+                  { id: 'watermark', label: 'Watermark', mode: 'preview', Icon: Layers },
+                  { id: 'redact', label: 'Black-out Redact', mode: 'redact', Icon: EyeOff },
+                  { id: 'export', label: 'Compress', mode: 'preview', Icon: Minimize2 },
                 ] as const
-              ).map((tab) => {
-                const active = activeTab === tab.id;
+              ).map(({ id, label, mode, Icon }) => {
+                const active = activeTab === id;
                 return (
                   <button
-                    key={tab.id}
+                    key={id}
                     type="button"
                     role="tab"
                     aria-selected={active}
                     onClick={() => {
-                      setActiveTab(tab.id);
-                      setToolMode(tab.mode);
+                      setActiveTab(id);
+                      setToolMode(mode);
                     }}
-                    className={`cursor-pointer rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
+                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition-all ${
                       active
                         ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
                         : 'text-slate-600 hover:text-slate-950'
                     }`}
                   >
-                    {tab.label}
+                    <Icon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    {label}
                   </button>
                 );
               })}
             </div>
           </div>
 
-          {activeTab === 'redact' ? (
-            <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {INTAKE_REDACT_STYLES.map((rs) => {
-                const selected =
-                  activeRedactionMode === rs.mode &&
-                  (rs.mode === 'pixelate' || activeRedactionColor.toLowerCase() === rs.color);
-                return (
-                  <button
-                    key={rs.id}
-                    type="button"
-                    onClick={() => {
-                      setActiveRedactionMode(rs.mode);
-                      setActiveRedactionColor(rs.color);
-                      setToolMode('redact');
-                    }}
-                    className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
-                      selected
-                        ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                        : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
-                    }`}
-                  >
-                    <div className="font-display text-sm font-bold">{rs.label}</div>
-                    <div className="mt-0.5 text-[11px] opacity-80">{rs.hint}</div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : activeTab === 'export' ? (
-            <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {INTAKE_SIZE_PRESETS.map((sp) => {
-                const selected = targetBytes === sp.bytes;
-                return (
-                  <button
-                    key={sp.bytes}
-                    type="button"
-                    onClick={() => setTargetBytes(sp.bytes)}
-                    className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
-                      selected
-                        ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                        : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
-                    }`}
-                  >
-                    <div className="font-display text-sm font-bold">{sp.label}</div>
-                    <div className="mt-0.5 text-[11px] opacity-80">{sp.hint}</div>
-                  </button>
-                );
-              })}
-            </div>
-          ) : (
-            <div className="mb-5 grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-              {WATERMARK_TYPES.map((wt) => {
-                const selected = primaryType === wt.style && layers[0]?.enabled !== false;
-                return (
-                  <button
-                    key={wt.style}
-                    type="button"
-                    onClick={() => {
-                      const next = buildLayerForStyle(wt.style, formatDefaultDate());
-                      updatePresent((cur) => ({
-                        ...cur,
-                        layers: [next],
-                        activeLayerId: next.id,
-                      }));
-                    }}
-                    className={`cursor-pointer rounded-xl border p-3 text-left transition-all ${
-                      selected
-                        ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                        : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:border-[#55abff] hover:bg-[#eaf2ff]'
-                    }`}
-                  >
-                    <div className="font-display text-sm font-bold">{wt.label}</div>
-                    <div className="mt-0.5 text-[11px] opacity-80">{wt.hint}</div>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-stretch">
+            <div className="flex flex-col justify-between gap-4">
+              {activeTab === 'redact' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {INTAKE_REDACT_STYLES.map((rs) => {
+                    const selected =
+                      activeRedactionMode === rs.mode &&
+                      (rs.mode === 'pixelate' || activeRedactionColor.toLowerCase() === rs.color);
+                    return (
+                      <button
+                        key={rs.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveRedactionMode(rs.mode);
+                          setActiveRedactionColor(rs.color);
+                          setToolMode('redact');
+                        }}
+                        className={presetTileClass(selected)}
+                      >
+                        <PresetThumb kind={rs.id} active={selected} />
+                        <div className="min-w-0">
+                          <div className="font-display text-xs font-bold sm:text-sm">{rs.label}</div>
+                          <div className="mt-0.5 truncate text-[10px] opacity-80 sm:text-[11px]">{rs.hint}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : activeTab === 'export' ? (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {INTAKE_SIZE_PRESETS.map((sp) => {
+                    const selected = targetBytes === sp.bytes;
+                    return (
+                      <button
+                        key={sp.bytes}
+                        type="button"
+                        onClick={() => setTargetBytes(sp.bytes)}
+                        className={presetTileClass(selected)}
+                      >
+                        <PresetThumb kind={sp.thumb} active={selected} />
+                        <div className="min-w-0">
+                          <div className="font-display text-xs font-bold sm:text-sm">{sp.label}</div>
+                          <div className="mt-0.5 truncate text-[10px] opacity-80 sm:text-[11px]">{sp.hint}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              ) : (
+                <div className="grid grid-cols-2 gap-2.5">
+                  {WATERMARK_TYPES.map((wt) => {
+                    const selected = primaryType === wt.style && layers[0]?.enabled !== false;
+                    return (
+                      <button
+                        key={wt.style}
+                        type="button"
+                        onClick={() => {
+                          const next = buildLayerForStyle(wt.style, formatDefaultDate());
+                          updatePresent((cur) => ({
+                            ...cur,
+                            layers: [next],
+                            activeLayerId: next.id,
+                          }));
+                        }}
+                        className={presetTileClass(selected)}
+                      >
+                        <PresetThumb kind={wt.style} active={selected} />
+                        <div className="min-w-0">
+                          <div className="font-display text-xs font-bold sm:text-sm">{wt.label}</div>
+                          <div className="mt-0.5 truncate text-[10px] opacity-80 sm:text-[11px]">{wt.hint}</div>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
 
-          <div
-            onClick={() => {
-              if (!ingesting) fileInputRef.current?.click();
-            }}
-            className={`flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-6 py-10 text-center transition-colors ${
-              dragOver
-                ? 'border-[#155ec2] bg-[#e2efff]'
-                : 'border-[#bdd8fc] bg-[#f5f9ff] hover:border-[#55abff]'
-            }`}
-          >
-            <div className="mb-3 rounded-xl border border-[#cfe2fb] bg-white p-3 text-[#155ec2]">
-              <FileUp className="h-5 w-5" aria-hidden="true" />
-            </div>
-            <h2 className="font-display text-lg font-bold text-slate-950">
-              Drop JPG, PNG, HEIC, or PDF
-            </h2>
-            <p className="mt-1 text-xs font-medium text-slate-600">
-              Files stay on this device. Nothing is uploaded.{' '}
-              <a
-                href="https://github.com/Raziqrr/readydoc"
-                target="_blank"
-                rel="noopener"
-                onClick={(e) => e.stopPropagation()}
-                className="font-semibold text-[#155ec2] underline hover:text-slate-950"
+              <div
+                onClick={() => {
+                  if (!ingesting) fileInputRef.current?.click();
+                }}
+                className={`flex flex-1 cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-7 text-center transition-colors ${
+                  dragOver
+                    ? 'border-[#155ec2] bg-[#e2efff]'
+                    : 'border-[#bdd8fc] bg-[#f5f9ff] hover:border-[#55abff]'
+                }`}
               >
-                MIT open source on GitHub ↗
-              </a>
-            </p>
+                <div className="mb-2.5 rounded-xl border border-[#cfe2fb] bg-white p-2.5 text-[#155ec2]">
+                  <FileUp className="h-5 w-5" aria-hidden="true" />
+                </div>
+                <h2 className="font-display text-base font-bold text-slate-950 sm:text-lg">
+                  Drop JPG, PNG, HEIC, or PDF
+                </h2>
+                <p className="mt-1 text-xs font-medium text-slate-600">
+                  Files stay in <strong className="font-bold text-slate-900">browser RAM</strong>.{' '}
+                  <span className="font-bold text-emerald-700">Never uploaded.</span>{' '}
+                  <a
+                    href="https://github.com/Raziqrr/readydoc"
+                    target="_blank"
+                    rel="noopener"
+                    onClick={(e) => e.stopPropagation()}
+                    className="font-semibold text-[#155ec2] underline hover:text-slate-950"
+                  >
+                    MIT source ↗
+                  </a>
+                </p>
 
-            <div className="mt-5 flex flex-wrap items-center justify-center gap-3">
-              <button
-                type="button"
-                disabled={ingesting}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  fileInputRef.current?.click();
-                }}
-                className="pop-pill-btn inline-flex min-w-[144px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
-              >
-                Choose files
-              </button>
-              <button
-                type="button"
-                disabled={ingesting}
-                onClick={(e) => {
-                  e.stopPropagation();
-                  void handleTrySample();
-                }}
-                className="inline-flex cursor-pointer items-center whitespace-nowrap rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
-              >
-                {activeTab === 'redact'
-                  ? 'Try sample PDF (no file needed)'
-                  : 'Try sample ID (no file needed)'}
-              </button>
+                <div className="mt-4 flex flex-wrap items-center justify-center gap-2.5">
+                  <button
+                    type="button"
+                    disabled={ingesting}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      fileInputRef.current?.click();
+                    }}
+                    className="pop-pill-btn inline-flex min-w-[146px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+                  >
+                    <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
+                    Choose files
+                  </button>
+                  <button
+                    type="button"
+                    disabled={ingesting}
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      void handleTrySample();
+                    }}
+                    className="inline-flex cursor-pointer items-center gap-1.5 whitespace-nowrap rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:border-[#55abff] hover:bg-[#eef5ff] disabled:opacity-60 sm:text-sm"
+                  >
+                    {activeTab === 'redact' ? (
+                      <FileText className="h-4 w-4 shrink-0 text-[#155ec2]" aria-hidden="true" />
+                    ) : (
+                      <CreditCard className="h-4 w-4 shrink-0 text-[#155ec2]" aria-hidden="true" />
+                    )}
+                    {activeTab === 'redact' ? 'Try sample PDF' : 'Try sample ID'}
+                  </button>
+                </div>
+                <p
+                  aria-live="polite"
+                  className="mt-2 min-h-[18px] text-[11px] font-semibold text-[#155ec2]"
+                >
+                  {ingesting ? ingestMessage ?? 'Opening…' : ''}
+                </p>
+              </div>
             </div>
-            <p className="mt-3 text-[11px] font-medium text-slate-500">
-              1. Pick task or drop file · 2. Watermark, mask &amp; shrink in RAM · 3. Download verified file
-            </p>
-            <p
-              aria-live="polite"
-              className="mt-2 min-h-[18px] text-[11px] font-semibold text-[#155ec2]"
-            >
-              {ingesting ? ingestMessage ?? 'Opening…' : ''}
-            </p>
+
+            <IntakeSpecimenPreview
+              activeTab={activeTab}
+              watermarkStyle={primaryType}
+              redactionMode={activeRedactionMode}
+              redactionColor={activeRedactionColor}
+              targetBytes={targetBytes}
+              ingesting={ingesting}
+              onTrySample={() => void handleTrySample()}
+            />
           </div>
         </section>
       ) : (
@@ -1159,6 +1253,15 @@ export function Workspace({
                   pages: cur.pages.map((p) =>
                     p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p
                   ),
+                }))
+              }
+              onToggleFirstPageOnlyWatermark={(firstOnly) =>
+                applyStudioEdit((cur) => ({
+                  ...cur,
+                  pages: cur.pages.map((p, idx) => ({
+                    ...p,
+                    applyWatermark: idx === 0 ? true : !firstOnly,
+                  })),
                 }))
               }
               onAddMore={() => fileInputRef.current?.click()}
@@ -1341,6 +1444,7 @@ export function Workspace({
               onScanPii={() => void handleScanActivePagePii()}
               onApplyPiiSuggestion={handleApplyPiiSuggestion}
               onApplyAllPii={handleApplyAllPii}
+              onKeywordRedactAll={handleKeywordRedactAll}
               onIgnorePii={(id) => setIgnoredPiiIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
               onResetIgnoredPii={() => setIgnoredPiiIds([])}
               leakNotice={leakNotice}

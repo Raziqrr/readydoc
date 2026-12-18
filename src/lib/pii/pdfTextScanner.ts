@@ -87,6 +87,56 @@ function rectsOverlap(
   return inter / minArea >= 0.4;
 }
 
+function indexLineSegments(line: TextLineGroup): { lineText: string; segments: IndexedRunSegment[] } {
+  const segments: IndexedRunSegment[] = [];
+  let lineText = '';
+
+  for (let i = 0; i < line.runs.length; i += 1) {
+    const run = line.runs[i];
+    if (i > 0 && lineText.length < MAX_SCAN_LINE_LENGTH) {
+      const prev = line.runs[i - 1];
+      const gap = run.rawRect.x - (prev.rawRect.x + prev.rawRect.width);
+      // Add space separator when spans are visually separated horizontally
+      if (gap > Math.max(0.002, run.rawRect.height * 0.16) && !lineText.endsWith(' ') && !run.text.startsWith(' ')) {
+        lineText += ' ';
+      }
+    }
+    if (lineText.length >= MAX_SCAN_LINE_LENGTH) break;
+    const room = MAX_SCAN_LINE_LENGTH - lineText.length;
+    const sliced = run.text.slice(0, room);
+    const start = lineText.length;
+    lineText += sliced;
+    segments.push({ run, start, end: start + sliced.length });
+  }
+
+  return { lineText, segments };
+}
+
+function buildSpanRect(segments: IndexedRunSegment[], spanStart: number, spanEnd: number) {
+  const boxes = segments
+    .filter((seg) => seg.end > spanStart && seg.start < spanEnd)
+    .map((seg) =>
+      sliceRunSubRect(
+        seg.run,
+        Math.max(0, spanStart - seg.start),
+        Math.min(seg.end - seg.start, spanEnd - seg.start)
+      )
+    );
+  if (boxes.length === 0) return null;
+
+  const minX = clamp01(Math.min(...boxes.map((b) => b.x)) - 0.005);
+  const minY = clamp01(Math.min(...boxes.map((b) => b.y)) - 0.003);
+  const maxX = clamp01(Math.max(...boxes.map((b) => b.x2)) + 0.006);
+  const maxY = clamp01(Math.max(...boxes.map((b) => b.y2)) + 0.003);
+
+  return normalizeRect({
+    x: minX,
+    y: minY,
+    width: maxX - minX,
+    height: maxY - minY,
+  });
+}
+
 /**
  * Pure line-reconstruction & ReDoS-bounded regex PII scanner over normalized PDF text runs.
  */
@@ -95,26 +145,7 @@ export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
   const candidates: Array<PiiMatch & { priority: number; spanStart: number; spanEnd: number; lineIdx: number }> = [];
 
   lines.forEach((line, lineIdx) => {
-    const segments: IndexedRunSegment[] = [];
-    let lineText = '';
-
-    for (let i = 0; i < line.runs.length; i += 1) {
-      const run = line.runs[i];
-      if (i > 0 && lineText.length < MAX_SCAN_LINE_LENGTH) {
-        const prev = line.runs[i - 1];
-        const gap = run.rawRect.x - (prev.rawRect.x + prev.rawRect.width);
-        // Add space separator when spans are visually separated horizontally
-        if (gap > Math.max(0.002, run.rawRect.height * 0.16) && !lineText.endsWith(' ') && !run.text.startsWith(' ')) {
-          lineText += ' ';
-        }
-      }
-      if (lineText.length >= MAX_SCAN_LINE_LENGTH) break;
-      const room = MAX_SCAN_LINE_LENGTH - lineText.length;
-      const sliced = run.text.slice(0, room);
-      const start = lineText.length;
-      lineText += sliced;
-      segments.push({ run, start, end: start + sliced.length });
-    }
+    const { lineText, segments } = indexLineSegments(line);
 
     for (const rule of PII_RULES) {
       for (const pattern of rule.patterns) {
@@ -144,29 +175,8 @@ export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
             continue;
           }
 
-          const boxes = segments
-            .filter((seg) => seg.end > spanStart && seg.start < spanEnd)
-            .map((seg) =>
-              sliceRunSubRect(
-                seg.run,
-                Math.max(0, spanStart - seg.start),
-                Math.min(seg.end - seg.start, spanEnd - seg.start)
-              )
-            );
-
-          if (boxes.length === 0) continue;
-
-          const minX = clamp01(Math.min(...boxes.map((b) => b.x)) - 0.005);
-          const minY = clamp01(Math.min(...boxes.map((b) => b.y)) - 0.003);
-          const maxX = clamp01(Math.max(...boxes.map((b) => b.x2)) + 0.006);
-          const maxY = clamp01(Math.max(...boxes.map((b) => b.y2)) + 0.003);
-
-          const rawRect = normalizeRect({
-            x: minX,
-            y: minY,
-            width: maxX - minX,
-            height: maxY - minY,
-          });
+          const rawRect = buildSpanRect(segments, spanStart, spanEnd);
+          if (!rawRect) continue;
 
           candidates.push({
             id: makeMatchId(rule.category, rawRect),
@@ -275,18 +285,54 @@ async function extractRunsFromPdfPage(
 }
 
 /**
- * Scans selected studio DocumentPages (grouping by underlying PDF Blob so each PDF opens once).
+ * Searches normalized PDF text lines for exact case-insensitive literal occurrences
+ * so users can redact names, employers, or addresses across long documents.
  */
-export async function scanDocumentPagesForPii(
+export function buildKeywordMatchesFromRuns(runs: PdfTextRun[], query: string): PiiMatch[] {
+  const clean = query.trim().toLowerCase();
+  if (!clean) return [];
+
+  const lines = groupRunsIntoLines(runs);
+  const matches: PiiMatch[] = [];
+
+  for (const line of lines) {
+    const { lineText, segments } = indexLineSegments(line);
+    const lower = lineText.toLowerCase();
+    let offset = 0;
+    let guard = 0;
+    while (guard < 200) {
+      const idx = lower.indexOf(clean, offset);
+      if (idx < 0) break;
+      guard += 1;
+      const spanEnd = idx + clean.length;
+      const rawRect = buildSpanRect(segments, idx, spanEnd);
+      if (rawRect) {
+        matches.push({
+          id: makeMatchId('keyword', rawRect),
+          category: 'national-id',
+          label: 'Keyword match',
+          maskedPreview: lineText.slice(idx, spanEnd),
+          rawRect,
+        });
+      }
+      offset = spanEnd;
+    }
+  }
+
+  return matches.sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x);
+}
+
+async function visitPdfPageRuns(
   pages: DocumentPage[],
-  pdfjsLoader?: () => Promise<PdfJsModule>
-): Promise<Record<string, PiiPageScanResult>> {
-  const results: Record<string, PiiPageScanResult> = {};
+  pdfjsLoader: (() => Promise<PdfJsModule>) | undefined,
+  onPageRuns: (page: DocumentPage, runs: PdfTextRun[], textItemCount: number) => void,
+  onNonPdfOrMissing?: (page: DocumentPage) => void
+): Promise<void> {
   const pdfGroups = new Map<Blob, DocumentPage[]>();
 
   for (const page of pages) {
     if (page.sourceType !== 'pdf') {
-      results[page.id] = { hasTextLayer: false, textItemCount: 0, matches: [] };
+      onNonPdfOrMissing?.(page);
       continue;
     }
     const list = pdfGroups.get(page.sourceBlob) ?? [];
@@ -294,7 +340,7 @@ export async function scanDocumentPagesForPii(
     pdfGroups.set(page.sourceBlob, list);
   }
 
-  if (pdfGroups.size === 0) return results;
+  if (pdfGroups.size === 0) return;
 
   const pdfjs = await loadPdfJs(pdfjsLoader);
   for (const [blob, groupPages] of pdfGroups.entries()) {
@@ -306,17 +352,13 @@ export async function scanDocumentPagesForPii(
       for (const page of groupPages) {
         const pageNum = page.pdfPageNumber ?? 1;
         if (pageNum < 1 || pageNum > pdfDoc.numPages) {
-          results[page.id] = { hasTextLayer: false, textItemCount: 0, matches: [] };
+          onNonPdfOrMissing?.(page);
           continue;
         }
         const pdfPage = await pdfDoc.getPage(pageNum);
         try {
           const { textItemCount, runs } = await extractRunsFromPdfPage(pdfPage, pdfjs.Util);
-          results[page.id] = {
-            hasTextLayer: textItemCount > 0,
-            textItemCount,
-            matches: buildPiiMatchesFromRuns(runs),
-          };
+          onPageRuns(page, runs, textItemCount);
         } finally {
           pdfPage.cleanup();
         }
@@ -326,6 +368,46 @@ export async function scanDocumentPagesForPii(
       await loadingTask.destroy();
     }
   }
+}
 
+/**
+ * Scans selected studio DocumentPages (grouping by underlying PDF Blob so each PDF opens once).
+ */
+export async function scanDocumentPagesForPii(
+  pages: DocumentPage[],
+  pdfjsLoader?: () => Promise<PdfJsModule>
+): Promise<Record<string, PiiPageScanResult>> {
+  const results: Record<string, PiiPageScanResult> = {};
+  await visitPdfPageRuns(
+    pages,
+    pdfjsLoader,
+    (page, runs, textItemCount) => {
+      results[page.id] = {
+        hasTextLayer: textItemCount > 0,
+        textItemCount,
+        matches: buildPiiMatchesFromRuns(runs),
+      };
+    },
+    (page) => {
+      results[page.id] = { hasTextLayer: false, textItemCount: 0, matches: [] };
+    }
+  );
+  return results;
+}
+
+/**
+ * Finds all case-insensitive literal occurrences of `query` across loaded PDF pages.
+ */
+export async function searchDocumentPagesForKeyword(
+  pages: DocumentPage[],
+  query: string,
+  pdfjsLoader?: () => Promise<PdfJsModule>
+): Promise<Record<string, PiiMatch[]>> {
+  const results: Record<string, PiiMatch[]> = {};
+  if (!query.trim()) return results;
+  await visitPdfPageRuns(pages, pdfjsLoader, (page, runs) => {
+    const matches = buildKeywordMatchesFromRuns(runs, query);
+    if (matches.length > 0) results[page.id] = matches;
+  });
   return results;
 }

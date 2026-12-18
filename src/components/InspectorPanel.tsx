@@ -2,6 +2,8 @@ import { useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Briefcase,
+  Building2,
   Check,
   ChevronDown,
   ChevronUp,
@@ -14,7 +16,9 @@ import {
   FileText,
   FolderArchive,
   HardDrive,
+  Home,
   Image,
+  Landmark,
   Layers,
   Move,
   Palette,
@@ -22,6 +26,7 @@ import {
   RotateCcw,
   RotateCw,
   ScanSearch,
+  Search,
   ShieldCheck,
   SlidersHorizontal,
   SquarePen,
@@ -96,6 +101,7 @@ interface InspectorPanelProps {
   onScanPii: () => void;
   onApplyPiiSuggestion: (suggestion: ProjectedPiiSuggestion) => void;
   onApplyAllPii: () => void;
+  onKeywordRedactAll?: (query: string) => Promise<{ boxCount: number; pageCount: number }>;
   onIgnorePii: (id: string) => void;
   onResetIgnoredPii: () => void;
   leakNotice?: string | null;
@@ -239,6 +245,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onScanPii,
     onApplyPiiSuggestion,
     onApplyAllPii,
+    onKeywordRedactAll,
     onIgnorePii,
     onResetIgnoredPii,
     leakNotice = null,
@@ -251,6 +258,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
     placement: true,
   });
   const [showRecipientField, setShowRecipientField] = useState<boolean>(false);
+  const [keywordQuery, setKeywordQuery] = useState<string>('');
+  const [keywordSearching, setKeywordSearching] = useState<boolean>(false);
+  const [keywordStatus, setKeywordStatus] = useState<string | null>(null);
 
   const toggleModule = (key: string) =>
     setOpenModules((prev) => ({ ...prev, [key]: !prev[key] }));
@@ -582,7 +592,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   )}
 
                   <div className="flex flex-wrap gap-1">
-                    {['Bank KYC', 'Landlord / Tenant', 'HR Onboarding', 'Govt Portal'].map((preset) => (
+                    {(
+                      [
+                        { label: 'Bank KYC', Icon: Landmark },
+                        { label: 'Landlord / Tenant', Icon: Home },
+                        { label: 'HR Onboarding', Icon: Briefcase },
+                        { label: 'Govt Portal', Icon: Building2 },
+                      ] as const
+                    ).map(({ label: preset, Icon }) => (
                       <button
                         key={preset}
                         type="button"
@@ -590,12 +607,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           setShowRecipientField(true);
                           onUpdateLayer(activeLayer.id, { recipient: preset });
                         }}
-                        className={`cursor-pointer rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
+                        className={`inline-flex cursor-pointer items-center gap-1 rounded-md border px-2 py-0.5 text-[10px] font-semibold transition-colors ${
                           activeLayer.recipient === preset
                             ? 'border-[#155ec2] bg-[#e2efff] text-[#155ec2]'
                             : 'border-[#cfe2fb] bg-[#f7fbff] text-slate-600 hover:border-[#55abff] hover:text-slate-900'
                         }`}
                       >
+                        <Icon className="h-3 w-3 shrink-0" aria-hidden="true" />
                         {preset}
                       </button>
                     ))}
@@ -1123,6 +1141,60 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       </p>
                     ) : (
                       <>
+                        {onKeywordRedactAll && (
+                          <form
+                            onSubmit={async (e) => {
+                              e.preventDefault();
+                              const clean = keywordQuery.trim();
+                              if (!clean || keywordSearching) return;
+                              setKeywordSearching(true);
+                              setKeywordStatus(null);
+                              try {
+                                const res = await onKeywordRedactAll(clean);
+                                setKeywordStatus(
+                                  res.boxCount > 0
+                                    ? `Covered ${res.boxCount} match${res.boxCount === 1 ? '' : 'es'} across ${res.pageCount} page${res.pageCount === 1 ? '' : 's'}.`
+                                    : `No matches found for "${clean}" in PDF text.`
+                                );
+                              } finally {
+                                setKeywordSearching(false);
+                              }
+                            }}
+                            className="space-y-1.5"
+                          >
+                            <div className="flex items-center gap-1.5">
+                              <div className="relative min-w-0 flex-1">
+                                <Search
+                                  className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-400"
+                                  aria-hidden="true"
+                                />
+                                <input
+                                  type="search"
+                                  value={keywordQuery}
+                                  onChange={(e) => {
+                                    setKeywordQuery(e.target.value);
+                                    if (keywordStatus) setKeywordStatus(null);
+                                  }}
+                                  aria-label="Find and redact phrase across PDF pages"
+                                  placeholder="Find & redact word, name, ID…"
+                                  className="w-full rounded-xl border border-[#cfe2fb] bg-white py-1.5 pr-2.5 pl-8 text-xs text-slate-900"
+                                />
+                              </div>
+                              <button
+                                type="submit"
+                                disabled={!keywordQuery.trim() || keywordSearching}
+                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-slate-900 bg-[#55abff] px-2.5 py-1.5 text-xs font-bold text-slate-950 shadow-[0_1.5px_0_#0f172a] hover:bg-[#70b9ff] disabled:cursor-default disabled:opacity-50"
+                              >
+                                <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                {keywordSearching ? 'Finding…' : 'Redact all'}
+                              </button>
+                            </div>
+                            {keywordStatus && (
+                              <p className="text-[11px] font-semibold text-[#155ec2]">{keywordStatus}</p>
+                            )}
+                          </form>
+                        )}
+
                         <div className="flex items-center justify-between gap-2">
                           <button
                             type="button"

@@ -1,0 +1,442 @@
+import { useId, useState } from 'react';
+import { ArrowRight, MoveHorizontal, ShieldCheck } from 'lucide-react';
+import type { RedactionMode, WatermarkStyle } from '../lib/types';
+import type { InspectorTab } from './InspectorPanel';
+
+interface IntakeSpecimenPreviewProps {
+  activeTab: InspectorTab;
+  watermarkStyle: WatermarkStyle;
+  redactionMode: RedactionMode;
+  redactionColor: string;
+  targetBytes: number | null;
+  ingesting: boolean;
+  onTrySample: () => void;
+}
+
+const SIZE_METRICS: Record<number, { cap: string; out: string; ratio: number; reduction: string; pages: [string, string, string] }> = {
+  500_000: { cap: 'Under 500 KB', out: '430 KB', ratio: 14, reduction: '-95%', pages: ['160 KB', '145 KB', '125 KB'] },
+  1_000_000: { cap: 'Under 1 MB', out: '840 KB', ratio: 22, reduction: '-90%', pages: ['310 KB', '290 KB', '240 KB'] },
+  2_000_000: { cap: 'Under 2 MB', out: '1.6 MB', ratio: 38, reduction: '-81%', pages: ['580 KB', '540 KB', '480 KB'] },
+  5_000_000: { cap: 'Under 5 MB', out: '3.1 MB', ratio: 62, reduction: '-63%', pages: ['1.2 MB', '1.0 MB', '900 KB'] },
+};
+
+function renderSpecimenCardContent(portraitUrl: string) {
+  return (
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border border-slate-300 bg-[#f9fbfe] p-3.5 text-slate-900 shadow-sm sm:p-4">
+      {/* Subtle guilloche background lines */}
+      <svg
+        viewBox="0 0 320 200"
+        aria-hidden="true"
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-[0.14]"
+        preserveAspectRatio="none"
+      >
+        <path d="M-20 45 Q 80 10 180 55 T 350 40" fill="none" stroke="#155ec2" strokeWidth="1" />
+        <path d="M-20 70 Q 90 35 190 80 T 350 65" fill="none" stroke="#155ec2" strokeWidth="0.9" />
+        <path d="M-20 140 Q 100 105 210 148 T 350 130" fill="none" stroke="#155ec2" strokeWidth="0.8" />
+        <circle cx="268" cy="64" r="34" fill="none" stroke="#55abff" strokeWidth="0.8" />
+        <circle cx="268" cy="64" r="24" fill="none" stroke="#55abff" strokeWidth="0.8" />
+      </svg>
+
+      {/* Top official header bar */}
+      <div className="relative flex items-center justify-between border-b border-slate-200 pb-2">
+        <div className="flex items-center gap-2">
+          <div className="h-4 w-4 rounded-sm bg-[#155ec2]" />
+          <span className="font-display text-[10px] font-bold tracking-[0.14em] text-[#155ec2] sm:text-[11px]">
+            SPECIMEN IDENTITY CARD
+          </span>
+        </div>
+        <span className="font-mono text-[9px] font-semibold text-slate-500">NON-PII SAMPLE</span>
+      </div>
+
+      {/* Middle body: real portrait + EMV chip + card fields */}
+      <div className="relative my-2 flex items-center gap-3 sm:gap-3.5">
+        <div className="relative h-[86px] w-[68px] shrink-0 overflow-hidden rounded-lg border border-slate-300 bg-[#dce6f2] sm:h-[98px] sm:w-[76px]">
+          <img
+            src={portraitUrl}
+            alt="Synthetic portrait specimen"
+            width={76}
+            height={98}
+            className="h-full w-full object-cover object-top"
+          />
+        </div>
+
+        <div className="min-w-0 flex-1 space-y-1.5">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <div className="text-[8px] font-semibold tracking-wider text-slate-400">CARD NUMBER</div>
+              <div className="font-mono text-xs font-bold tracking-tight text-slate-900 sm:text-sm">
+                RD-8492-0194
+              </div>
+            </div>
+            {/* Metallic EMV contact chip */}
+            <svg viewBox="0 0 28 20" width={26} height={18} aria-hidden="true" className="shrink-0">
+              <rect x="0.5" y="0.5" width="27" height="19" rx="3" fill="#fde68a" stroke="#b45309" strokeWidth="1" />
+              <line x1="9" y1="1" x2="9" y2="19" stroke="#b45309" strokeWidth="0.7" />
+              <line x1="19" y1="1" x2="19" y2="19" stroke="#b45309" strokeWidth="0.7" />
+              <line x1="1" y1="10" x2="27" y2="10" stroke="#b45309" strokeWidth="0.7" />
+            </svg>
+          </div>
+
+          <div className="grid grid-cols-2 gap-2">
+            <div>
+              <div className="text-[8px] font-semibold tracking-wider text-slate-400">HOLDER NAME</div>
+              <div className="truncate text-[11px] font-bold text-slate-800 sm:text-xs">HANNAH TAN</div>
+            </div>
+            <div>
+              <div className="text-[8px] font-semibold tracking-wider text-slate-400">VALID THRU</div>
+              <div className="font-mono text-[11px] font-semibold text-slate-700">14 AUG 2031</div>
+            </div>
+          </div>
+
+          <div>
+            <div className="text-[8px] font-semibold tracking-wider text-slate-400">ADDRESS</div>
+            <div className="truncate text-[10px] font-medium text-slate-600">42 SAMPLE AVENUE · DISTRICT 04</div>
+          </div>
+        </div>
+      </div>
+
+      {/* Bottom OCR-B Machine-Readable Strip */}
+      <div className="relative rounded border border-slate-200 bg-slate-100/80 px-2 py-1 font-mono text-[8.5px] tracking-[0.14em] text-slate-500 sm:text-[9px]">
+        IDMYS880412145921&lt;&lt;&lt;&lt;&lt;TAN&lt;&lt;HANNAH&lt;&lt;&lt;&lt;&lt;
+      </div>
+    </div>
+  );
+}
+
+function renderStatementContent(redactBarStyle: 'none' | 'solid' | 'pixelate', redactionColor: string) {
+  const showMask = redactBarStyle !== 'none';
+  const fillColor = redactionColor.toLowerCase() === '#ffffff' ? '#ffffff' : redactionColor;
+  const barBorder = redactionColor.toLowerCase() === '#ffffff' ? '1px solid #64748b' : 'none';
+
+  const maskBox = (widthClass: string) =>
+    redactBarStyle === 'pixelate' ? (
+      <span
+        aria-hidden="true"
+        className={`inline-block h-3.5 ${widthClass} rounded-[2px] align-middle`}
+        style={{
+          backgroundImage:
+            'repeating-conic-gradient(#334155 0% 25%, #94a3b8 0% 50%, #475569 50% 75%, #cbd5e1 75%)',
+          backgroundSize: '6px 6px',
+        }}
+      />
+    ) : (
+      <span
+        aria-hidden="true"
+        className={`inline-block h-3.5 ${widthClass} rounded-[2px] align-middle`}
+        style={{ backgroundColor: fillColor, border: barBorder }}
+      />
+    );
+
+  return (
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border border-slate-300 bg-white p-3.5 text-slate-900 shadow-sm sm:p-4">
+      <div className="flex items-center justify-between border-b border-slate-200 pb-2">
+        <div>
+          <div className="text-[10px] font-bold tracking-wider text-slate-800">METRO TRUST STATEMENT</div>
+          <div className="text-[9px] text-slate-400">Monthly Summary · Specimen</div>
+        </div>
+        <span
+          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+            showMask ? 'bg-emerald-50 text-emerald-800' : 'bg-amber-50 text-amber-800'
+          }`}
+        >
+          {showMask ? '0 text layer' : 'Selectable text'}
+        </span>
+      </div>
+
+      <div className="my-2 space-y-2 text-[11px]">
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <span className="font-medium text-slate-500">Account</span>
+          {showMask ? maskBox('w-32') : <span className="font-mono font-bold text-slate-900">4829-7710-9012</span>}
+        </div>
+        <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <span className="font-medium text-slate-500">Routing</span>
+          {showMask ? maskBox('w-24') : <span className="font-mono font-semibold text-slate-900">0210-000-21</span>}
+        </div>
+        <div className="flex items-center justify-between px-2.5 py-0.5">
+          <span className="font-medium text-slate-500">Balance</span>
+          <span className="font-mono font-bold text-slate-900">$14,820.50</span>
+        </div>
+      </div>
+
+      <div className="flex items-center justify-between border-t border-slate-200 pt-2 text-[9px] text-slate-500">
+        <span>Page 1 of 1</span>
+        <span>{showMask ? '0 text layer' : 'Raw PDF'}</span>
+      </div>
+    </div>
+  );
+}
+
+function renderCompressPackContent(
+  variant: 'raw' | 'compressed',
+  metrics: { cap: string; out: string; ratio: number; reduction: string; pages: [string, string, string] }
+) {
+  const isCompressed = variant === 'compressed';
+  const rows = [
+    { name: '1. Identity Card', rawSize: '3.6 MB', optSize: metrics.pages[0], rawPct: 92 },
+    { name: '2. Utility Bill', rawSize: '2.7 MB', optSize: metrics.pages[1], rawPct: 72 },
+    { name: '3. Bank Statement', rawSize: '2.1 MB', optSize: metrics.pages[2], rawPct: 58 },
+  ];
+
+  return (
+    <div className="relative flex h-full w-full flex-col justify-between overflow-hidden rounded-xl border border-slate-300 bg-white p-3 text-slate-900 shadow-sm sm:p-3.5">
+      <div className="flex items-center justify-between border-b border-slate-200 pb-1.5">
+        <div>
+          <div className="text-[10px] font-bold tracking-wider text-slate-800">PORTAL PDF PACK</div>
+          <div className="text-[9px] text-slate-400">
+            {isCompressed ? `${metrics.cap} · ${metrics.reduction}` : '300 DPI Camera Scans'}
+          </div>
+        </div>
+        <span
+          className={`rounded px-1.5 py-0.5 font-mono text-[9px] font-bold ${
+            isCompressed ? 'bg-emerald-50 text-emerald-800' : 'bg-red-50 text-red-700'
+          }`}
+        >
+          {isCompressed ? `${metrics.out} · Accepted` : '8.4 MB · Too large'}
+        </span>
+      </div>
+
+      <div className="my-1 space-y-1 text-[10px]">
+        {rows.map((r) => (
+          <div key={r.name} className="rounded-md bg-slate-50 px-2 py-1">
+            <div className="flex items-center justify-between font-medium">
+              <span className="text-slate-700">{r.name}</span>
+              <span className={`font-mono font-bold ${isCompressed ? 'text-[#155ec2]' : 'text-red-700'}`}>
+                {isCompressed ? r.optSize : r.rawSize}
+              </span>
+            </div>
+            <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-slate-200">
+              <div
+                className={`h-full rounded-full transition-all duration-200 ${
+                  isCompressed ? 'bg-[#155ec2]' : 'bg-red-400'
+                }`}
+                style={{ width: `${isCompressed ? metrics.ratio : r.rawPct}%` }}
+              />
+            </div>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center justify-between border-t border-slate-200 pt-1.5 text-[9px] text-slate-500">
+        <span>3 pages merged</span>
+        <span>{isCompressed ? 'EXIF stripped · Crisp text' : 'GPS EXIF + Raw RGB'}</span>
+      </div>
+    </div>
+  );
+}
+
+export function IntakeSpecimenPreview({
+  activeTab,
+  watermarkStyle,
+  redactionMode,
+  redactionColor,
+  targetBytes,
+  ingesting,
+  onTrySample,
+}: IntakeSpecimenPreviewProps) {
+  const defaultSplitForTab = (tab: InspectorTab) => (tab === 'redact' ? 72 : tab === 'export' ? 46 : 17);
+  const [splitPct, setSplitPct] = useState<number>(() => defaultSplitForTab(activeTab));
+  const [prevTab, setPrevTab] = useState<InspectorTab>(activeTab);
+  if (prevTab !== activeTab) {
+    setPrevTab(activeTab);
+    setSplitPct(defaultSplitForTab(activeTab));
+  }
+  const sliderId = useId();
+
+  const resolvedSize = SIZE_METRICS[targetBytes ?? 1_000_000] ?? SIZE_METRICS[1_000_000];
+  const redactMode: 'solid' | 'pixelate' = redactionMode === 'pixelate' ? 'pixelate' : 'solid';
+
+  const statusLine =
+    activeTab === 'redact'
+      ? `${redactMode === 'pixelate' ? 'Block Blur' : 'Flattened Redact'} · 0 digits left`
+      : activeTab === 'export'
+        ? `8.4 MB → ${resolvedSize.out} (${resolvedSize.reduction})`
+        : watermarkStyle === 'palang'
+          ? 'Cross-line corner rails'
+          : watermarkStyle === 'tiled'
+            ? 'Full tiled grid'
+            : watermarkStyle === 'diagonal'
+              ? 'Center diagonal sash'
+              : 'Verified corner stamp';
+
+  return (
+    <div className="flex flex-col justify-between rounded-2xl border border-[#cfe2fb] bg-[#e8f2ff] bg-[radial-gradient(#b6d4fb_1px,transparent_1px)] [background-size:14px_14px] p-3.5 sm:p-4">
+      <div className="mb-2.5 flex items-center justify-between gap-2">
+        <span className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-300 bg-white/95 px-2 py-0.5 text-[11px] font-bold text-emerald-800">
+          <ShieldCheck className="h-3.5 w-3.5 text-emerald-600" aria-hidden="true" />
+          0 bytes uploaded
+        </span>
+        <span className="font-mono text-[10px] font-semibold text-[#155ec2]">
+          Drag line to compare
+        </span>
+      </div>
+
+      {/* Label strip outside clip container so pills never truncate */}
+      <div className="mb-1.5 flex items-center justify-between px-3.5 text-[9px] font-bold">
+        <span
+          className={`rounded border border-slate-300 bg-white px-1.5 py-0.5 text-slate-700 shadow-xs transition-opacity ${
+            splitPct <= 5 ? 'opacity-40' : 'opacity-100'
+          }`}
+        >
+          Original
+        </span>
+        <span
+          className={`rounded border border-[#0f172a] bg-[#0f172a] px-1.5 py-0.5 text-white shadow-xs transition-opacity ${
+            splitPct >= 95 ? 'opacity-40' : 'opacity-100'
+          }`}
+        >
+          After
+        </span>
+      </div>
+
+      {/* Interactive Before / After Proof Card Stage with end-to-end scan overtravel */}
+      <div className="relative px-3.5 select-none">
+        <div className="relative aspect-[16/10] w-full">
+          {/* Layer 1 (Base): Protected / Processed Output (After) */}
+          <div className="absolute inset-0">
+            {activeTab === 'redact'
+              ? renderStatementContent(redactMode, redactionColor)
+              : activeTab === 'export'
+                ? renderCompressPackContent('compressed', resolvedSize)
+                : renderSpecimenCardContent('/specimen-portrait.jpg')}
+
+            {/* Dynamic Watermark Overlays */}
+            {activeTab === 'watermark' && watermarkStyle === 'palang' && (
+              <svg viewBox="0 0 320 200" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
+                <line x1="-8" y1="92" x2="132" y2="-6" stroke="#155ec2" strokeWidth="2.6" strokeOpacity="0.88" />
+                <line x1="-8" y1="128" x2="180" y2="-6" stroke="#155ec2" strokeWidth="2.6" strokeOpacity="0.88" />
+                <text
+                  x="78"
+                  y="49"
+                  transform="rotate(-35 78 49)"
+                  fontSize="10.5"
+                  fontWeight="800"
+                  fill="#155ec2"
+                  textAnchor="middle"
+                  letterSpacing="1.2"
+                >
+                  BANK KYC ONLY
+                </text>
+              </svg>
+            )}
+
+            {activeTab === 'watermark' && watermarkStyle === 'tiled' && (
+              <svg viewBox="0 0 320 200" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
+                {[
+                  [65, 48],
+                  [175, 48],
+                  [270, 48],
+                  [45, 118],
+                  [155, 118],
+                  [255, 118],
+                  [95, 174],
+                  [215, 174],
+                ].map(([x, y], idx) => (
+                  <text
+                    key={idx}
+                    x={x}
+                    y={y}
+                    transform={`rotate(-26 ${x} ${y})`}
+                    fontSize="9.5"
+                    fontWeight="800"
+                    fill="#155ec2"
+                    fillOpacity="0.46"
+                    textAnchor="middle"
+                    letterSpacing="0.9"
+                  >
+                    BANK KYC · 18 DEC
+                  </text>
+                ))}
+              </svg>
+            )}
+
+            {activeTab === 'watermark' && watermarkStyle === 'diagonal' && (
+              <svg viewBox="0 0 320 200" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
+                <g transform="rotate(-31 160 100)">
+                  <rect x="-20" y="84" width="360" height="32" fill="#155ec2" fillOpacity="0.16" />
+                  <text
+                    x="160"
+                    y="104"
+                    fontSize="13"
+                    fontWeight="800"
+                    fill="#155ec2"
+                    fillOpacity="0.86"
+                    textAnchor="middle"
+                    letterSpacing="1.8"
+                  >
+                    FOR VERIFICATION ONLY
+                  </text>
+                </g>
+              </svg>
+            )}
+
+            {activeTab === 'watermark' && watermarkStyle === 'stamp' && (
+              <div className="pointer-events-none absolute right-3 bottom-8 rotate-[-4deg] rounded-lg border-2 border-[#155ec2] bg-white/90 px-2.5 py-1 text-center shadow-xs">
+                <div className="font-mono text-[9.5px] font-extrabold tracking-wider text-[#155ec2]">
+                  VERIFIED · BANK KYC
+                </div>
+                <div className="font-mono text-[8px] font-semibold text-slate-600">18 DEC 2026</div>
+              </div>
+            )}
+
+          </div>
+
+          {/* Layer 2 (Clipped Top): Original Unprotected Specimen (Before) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{ clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, ((splitPct - 4) / 92) * 100))}% 0 0)` }}
+          >
+            {activeTab === 'redact'
+              ? renderStatementContent('none', '#000000')
+              : activeTab === 'export'
+                ? renderCompressPackContent('raw', resolvedSize)
+                : renderSpecimenCardContent('/specimen-portrait.jpg')}
+          </div>
+        </div>
+
+        {/* Full-width Divider hairline + handle (travels past both card edges: 0% to 100%) */}
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#0f172a]"
+          style={{ left: `${splitPct}%` }}
+        >
+          <div className="absolute top-1/2 left-1/2 flex h-7 w-7 -translate-x-1/2 -translate-y-1/2 items-center justify-center rounded-full border-2 border-[#0f172a] bg-[#ffde59] text-slate-950 shadow-sm">
+            <MoveHorizontal className="h-3.5 w-3.5" />
+          </div>
+        </div>
+
+        {/* Accessible Full End-to-End Scrub Slider (0–100) */}
+        <label htmlFor={sliderId} className="sr-only">
+          Compare original specimen with ReadyDoc protected output
+        </label>
+        <input
+          id={sliderId}
+          type="range"
+          min={0}
+          max={100}
+          value={splitPct}
+          onChange={(e) => setSplitPct(Number(e.target.value))}
+          className="absolute inset-0 z-20 h-full w-full cursor-ew-resize opacity-0"
+        />
+      </div>
+
+      {/* Interactive status + 1-click editor launcher */}
+      <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="text-[11px] font-semibold text-slate-700">{statusLine}</p>
+        <button
+          type="button"
+          disabled={ingesting}
+          onClick={onTrySample}
+          className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900 bg-white px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_2px_0_#0f172a] transition-colors hover:bg-[#ffde59] disabled:opacity-60"
+        >
+          {activeTab === 'redact'
+            ? 'Edit sample statement'
+            : activeTab === 'export'
+              ? 'Compress sample'
+              : 'Edit sample ID'}
+          <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
+        </button>
+      </div>
+    </div>
+  );
+}

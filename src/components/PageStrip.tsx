@@ -20,6 +20,7 @@ interface PageStripProps {
   onMove: (id: string, dir: -1 | 1) => void;
   onDelete: (id: string) => void;
   onToggleWatermark: (id: string) => void;
+  onToggleFirstPageOnlyWatermark?: (firstOnly: boolean) => void;
   onAddMore: () => void;
   onDropFiles: (files: FileList) => void;
 }
@@ -47,6 +48,7 @@ export function PageStrip({
   onMove,
   onDelete,
   onToggleWatermark,
+  onToggleFirstPageOnlyWatermark,
   onAddMore,
   onDropFiles,
 }: PageStripProps) {
@@ -121,6 +123,24 @@ export function PageStrip({
             {pages.length}
           </span>
         </div>
+
+        {pages.length > 1 && onToggleFirstPageOnlyWatermark && (() => {
+          const isFirstOnly = Boolean(pages[0]?.applyWatermark) && pages.slice(1).every((p) => !p.applyWatermark);
+          return (
+            <button
+              type="button"
+              onClick={() => onToggleFirstPageOnlyWatermark(!isFirstOnly)}
+              title="Toggle between marking only the first ID page or marking every page in the pack"
+              className={`cursor-pointer rounded-lg border px-2 py-0.5 text-[10px] font-bold transition-colors ${
+                isFirstOnly
+                  ? 'border-[#155ec2] bg-[#e2efff] text-[#155ec2]'
+                  : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-600 hover:border-[#55abff] hover:text-slate-900'
+              }`}
+            >
+              {isFirstOnly ? 'Mark: p.1 only' : 'Mark p.1 only'}
+            </button>
+          );
+        })()}
 
         {pages.length > WINDOW_SIZE && (
           <div className="flex flex-wrap items-center gap-1 text-xs">

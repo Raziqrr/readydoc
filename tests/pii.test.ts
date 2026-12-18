@@ -1,6 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
-import { buildPiiMatchesFromRuns, scanDocumentPagesForPii } from '../src/lib/pii/pdfTextScanner';
+import {
+  buildKeywordMatchesFromRuns,
+  buildPiiMatchesFromRuns,
+  scanDocumentPagesForPii,
+} from '../src/lib/pii/pdfTextScanner';
 import { projectPiiSuggestions } from '../src/lib/pii/projection';
 import { ibanMod97Check, luhnCheck } from '../src/lib/pii/rules';
 import type { DocumentPage } from '../src/lib/types';
@@ -159,5 +163,20 @@ describe('Client-side PII detector (#17)', () => {
       new Set()
     );
     expect(covered.map((s) => s.id)).toEqual(['m-phone']);
+  });
+
+  it('matches case-insensitive literal keywords across PDF runs for custom search-and-redact', () => {
+    const matches = buildKeywordMatchesFromRuns(
+      [
+        { text: 'Employer:', rawRect: { x: 0.1, y: 0.2, width: 0.15, height: 0.03 } },
+        { text: 'Acme Holdings', rawRect: { x: 0.27, y: 0.2, width: 0.25, height: 0.03 } },
+        { text: 'Payee ACME HQ', rawRect: { x: 0.1, y: 0.4, width: 0.3, height: 0.03 } },
+      ],
+      'acme'
+    );
+    expect(matches).toHaveLength(2);
+    expect(matches.map((m) => m.maskedPreview)).toEqual(['Acme', 'ACME']);
+    expect(matches[0].rawRect.x).toBeGreaterThanOrEqual(0.25);
+    expect(buildKeywordMatchesFromRuns([], '   ')).toEqual([]);
   });
 });
