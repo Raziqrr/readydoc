@@ -54,14 +54,13 @@ import type {
   PatternVariant,
   RedactionBox,
   RedactionMode,
-  WatermarkAnchor,
   WatermarkLayer,
   WatermarkStyle,
   WatermarkWeight,
 } from '../lib/types';
 import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
 import type { PiiPageScanResult } from '../lib/pii/types';
-import { WATERMARK_COLORS, WATERMARK_TYPES } from '../lib/presets';
+import { getDefaultWatermarkPos, WATERMARK_COLORS, WATERMARK_TYPES } from '../lib/presets';
 import { sanitizeFilename } from '../lib/geometry';
 import { AnchorMatrixPicker } from './AnchorMatrixPicker';
 import type { StageToolMode } from './StageCanvas';
@@ -157,14 +156,6 @@ const STYLE_LABELS: Record<WatermarkStyle, string> = {
   diagonal: 'Diagonal banner',
   stamp: 'Corner seal',
 };
-
-const ANCHORS: Array<{ id: WatermarkAnchor; label: string; x: number; y: number }> = [
-  { id: 'tl', label: 'Top L', x: 0.32, y: 0.3 },
-  { id: 'tr', label: 'Top R', x: 0.68, y: 0.3 },
-  { id: 'center', label: 'Center', x: 0.5, y: 0.5 },
-  { id: 'bl', label: 'Bot L', x: 0.32, y: 0.7 },
-  { id: 'br', label: 'Bot R', x: 0.68, y: 0.7 },
-];
 
 const BOX_COLORS = [
   { label: 'Black', value: '#000000' },
@@ -363,11 +354,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
   }, [currentLimitKb, editingCustomKb]);
   const hasRecipient = showRecipientField || Boolean(activeLayer?.recipient.trim());
 
-  const defaultAnchor = activeLayer
-    ? ANCHORS.find((a) => a.id === (activeLayer.cornerAnchor ?? (activeLayer.style === 'stamp' ? 'br' : 'tl')))
-    : undefined;
-  const activePosX = activeLayer?.posX ?? (activeLayer?.palangSpan === 'full' || activeLayer?.style === 'diagonal' ? 0.5 : defaultAnchor?.x ?? 0.32);
-  const activePosY = activeLayer?.posY ?? (activeLayer?.palangSpan === 'full' || activeLayer?.style === 'diagonal' ? 0.5 : defaultAnchor?.y ?? 0.3);
+  const resolvedDefaultPos = activeLayer ? getDefaultWatermarkPos(activeLayer) : { x: 0.32, y: 0.3 };
+  const activePosX = resolvedDefaultPos.x;
+  const activePosY = resolvedDefaultPos.y;
 
   const outputFilenamePreview = (() => {
     const clean = sanitizeFilename(baseFilename);
@@ -398,9 +387,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
       >
         {(
           [
-            { id: 'watermark', label: 'Watermark', icon: Layers },
-            { id: 'redact', label: 'Hide & Crop', icon: SquarePen },
-            { id: 'export', label: 'Export', icon: Download },
+            { id: 'watermark', label: 'Watermark', icon: Layers, title: 'Watermark settings (W)' },
+            { id: 'redact', label: 'Hide & Crop', icon: SquarePen, title: 'Hide details & crop (H / C)' },
+            { id: 'export', label: 'Export', icon: Download, title: 'Export & file size options' },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -411,6 +400,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               type="button"
               role="tab"
               aria-selected={selected}
+              title={tab.title}
               onClick={() => {
                 onTabChange(tab.id);
                 if (tab.id === 'redact') {
@@ -1553,7 +1543,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           type="button"
                           aria-pressed={eyedropperActive}
                           aria-label="Pick color from document"
-                          title="Sample exact paper or ink color from document"
+                          title="Sample exact paper or ink color from document (I)"
                           onClick={() => {
                             onToolModeChange('redact');
                             onEyedropperActiveChange(!eyedropperActive);
@@ -1575,13 +1565,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
                     return (
                       <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
-                        <div className="grid grid-cols-5 gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                        <div className="grid grid-cols-[0.95fr_0.95fr_0.75fr_1.35fr_1.05fr] gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5 sm:grid-cols-5">
                           {FILL_OPTIONS.map((opt) => (
                             <button
                               key={opt.id}
                               type="button"
                               onClick={opt.onClick}
-                              className={`cursor-pointer rounded-lg px-1 py-1 text-[11px] font-bold transition-colors ${
+                              className={`min-w-0 whitespace-nowrap cursor-pointer rounded-lg px-0.5 py-1 text-[10px] font-bold transition-colors sm:px-1 sm:text-[11px] ${
                                 opt.active
                                   ? 'bg-[#55abff] text-slate-950'
                                   : 'text-slate-600 hover:bg-[#f5f9ff]'
@@ -2293,6 +2283,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             type="button"
             disabled={exporting}
             onClick={onExport}
+            title="Download exported file (Ctrl+S)"
             className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
           >
             <Download className="h-4 w-4" aria-hidden="true" />

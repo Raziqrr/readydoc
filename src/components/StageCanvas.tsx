@@ -24,11 +24,16 @@ import type {
   RedactionMode,
   WatermarkLayer,
 } from '../lib/types';
-import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
+import {
+  computePiiChipPlacements,
+  type ProjectedPiiSuggestion,
+} from '../lib/pii/projection';
 import { browserCanvasFactory, purgeCanvas } from '../lib/canvasLifecycle';
 import { doesLayerApplyToPage, renderPageToCanvas } from '../lib/compositor';
 import { clamp01, getOrientedDimensions, normalizeRect, rectsIntersect } from '../lib/geometry';
 import { decodePageSourceToCanvas } from '../lib/ingest';
+import { getDefaultWatermarkPos } from '../lib/presets';
+import type { StudioRedactPointerTool, StudioStageMode } from '../lib/shortcuts';
 import {
   buildMaskStarsPatch,
   isColorFillMode,
@@ -36,9 +41,9 @@ import {
   resolveColorSelectionPatch,
 } from '../lib/redact/fill';
 
-export type StageToolMode = 'preview' | 'redact' | 'crop' | 'inspect';
+export type StageToolMode = StudioStageMode;
 
-type RedactPointerTool = 'draw' | 'select' | 'pan';
+type RedactPointerTool = StudioRedactPointerTool;
 
 function getIdleCursor(
   toolMode: StageToolMode,
@@ -49,8 +54,29 @@ function getIdleCursor(
   if (eyedropperActive) return 'crosshair';
   if (toolMode === 'inspect') return 'default';
   if (toolMode === 'preview') return canDragWatermarkHere ? 'grab' : 'default';
-  if (toolMode === 'redact') return redactPointerTool === 'draw' ? 'crosshair' : 'default';
+  if (toolMode === 'redact') {
+    if (redactPointerTool === 'draw') return 'crosshair';
+    if (redactPointerTool === 'pan') return 'grab';
+    return 'default';
+  }
   return 'crosshair';
+}
+
+function computeFallbackBaseStageSize(
+  containerW: number,
+  viewportH: number,
+  docW: number,
+  docH: number
+): { w: number; h: number } {
+  const safeW = Math.max(220, containerW - 32);
+  const maxH = Math.max(240, Math.round(viewportH * 0.65));
+  const safeDocW = Math.max(1, docW);
+  const safeDocH = Math.max(1, docH);
+  const scale = Math.min(safeW / safeDocW, maxH / safeDocH);
+  return {
+    w: Math.max(120, Math.round(safeDocW * scale)),
+    h: Math.max(120, Math.round(safeDocH * scale)),
+  };
 }
 
 type DragHandle = 'move' | 'nw' | 'n' | 'ne' | 'e' | 'se' | 's' | 'sw' | 'w';
@@ -90,6 +116,12 @@ interface StageCanvasProps {
   onShowActiveLayer?: () => void;
   piiSuggestions?: ProjectedPiiSuggestion[];
   onApplyPiiSuggestion?: (suggestion: ProjectedPiiSuggestion) => void;
+  zoom?: number;
+  onZoomChange?: (next: number) => void;
+  redactPointerTool?: RedactPointerTool;
+  onRedactPointerToolChange?: (tool: RedactPointerTool) => void;
+  tempPanActive?: boolean;
+  onPointerCanvasHoverChange?: (hovered: boolean) => void;
 }
 
 const PREVIEW_MAX_EDGE = 1100;
@@ -196,21 +228,6 @@ function getCursorForHandle(handle: DragHandle | null, toolMode: StageToolMode, 
   return match?.cursor ?? 'crosshair';
 }
 
-function getDefaultWatermarkPos(layer: WatermarkLayer): { x: number; y: number } {
-  if (layer.posX !== undefined && layer.posY !== undefined) {
-    return { x: layer.posX, y: layer.posY };
-  }
-  if (layer.style === 'diagonal' || layer.style === 'tiled' || layer.palangSpan === 'full') {
-    return { x: 0.5, y: 0.5 };
-  }
-  const anchor = layer.cornerAnchor ?? (layer.style === 'stamp' ? 'br' : 'tl');
-  if (anchor === 'tr') return { x: 0.68, y: 0.3 };
-  if (anchor === 'bl') return { x: 0.32, y: 0.7 };
-  if (anchor === 'br') return { x: 0.68, y: 0.7 };
-  if (anchor === 'center') return { x: 0.5, y: 0.5 };
-  return { x: 0.32, y: 0.3 };
-}
-
 export function StageCanvas({
   page,
   pageIndex,
@@ -246,12 +263,26 @@ export function StageCanvas({
   onShowActiveLayer,
   piiSuggestions = [],
   onApplyPiiSuggestion,
+  zoom: controlledZoom,
+  onZoomChange,
+  redactPointerTool: controlledRedactTool,
+  onRedactPointerToolChange,
+  tempPanActive = false,
+  onPointerCanvasHoverChange,
 }: StageCanvasProps) {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCacheRef = useRef<{ pageId: string; canvas: CanvasLike } | null>(null);
   const overlayRef = useRef<HTMLDivElement | null>(null);
+  const stageScrollRef = useRef<HTMLDivElement | null>(null);
 
-  const [zoom, setZoom] = useState<number>(1);
+  const [uncontrolledZoom, setUncontrolledZoom] = useState<number>(1);
+  const zoom = controlledZoom ?? uncontrolledZoom;
+  const setZoom = (updater: number | ((prev: number) => number)) => {
+    const next = typeof updater === 'function' ? updater(zoom) : updater;
+    if (onZoomChange) onZoomChange(next);
+    else setUncontrolledZoom(next);
+  };
+  const [baseStageSize, setBaseStageSize] = useState<{ w: number; h: number } | null>(null);
   const [decoding, setDecoding] = useState<boolean>(false);
   const [decodeError, setDecodeError] = useState<string | null>(null);
   const [decodeAttempt, setDecodeAttempt] = useState<number>(0);
@@ -286,15 +317,34 @@ export function StageCanvas({
               : null
       : null;
 
-  const [redactPointerTool, setRedactPointerTool] = useState<RedactPointerTool>('draw');
+  const [uncontrolledRedactTool, setUncontrolledRedactTool] = useState<RedactPointerTool>('draw');
+  const redactPointerTool = controlledRedactTool ?? uncontrolledRedactTool;
+  const setRedactPointerTool = (next: RedactPointerTool) => {
+    if (onRedactPointerToolChange) onRedactPointerToolChange(next);
+    else setUncontrolledRedactTool(next);
+  };
+  const effectiveRedactTool: RedactPointerTool =
+    tempPanActive && toolMode === 'redact' ? 'pan' : redactPointerTool;
   const [watermarkTouchDrag, setWatermarkTouchDrag] = useState<boolean>(false);
   const [draftBox, setDraftBox] = useState<NormalizedRect | null>(null);
   const [marqueeRect, setMarqueeRect] = useState<NormalizedRect | null>(null);
   const dragStateRef = useRef<{
-    kind: 'draw' | 'marquee' | 'handle' | 'group-move' | 'crop-handle' | 'crop-draw' | 'wm-move';
+    kind:
+      | 'draw'
+      | 'marquee'
+      | 'handle'
+      | 'group-move'
+      | 'crop-handle'
+      | 'crop-draw'
+      | 'wm-move'
+      | 'stage-pan';
     handle?: DragHandle;
     startX: number;
     startY: number;
+    startClientX?: number;
+    startClientY?: number;
+    startScrollLeft?: number;
+    startScrollTop?: number;
     boxId?: string;
     initialRect: NormalizedRect;
     groupInitialBoxes?: Array<{ id: string; x: number; y: number; width: number; height: number }>;
@@ -313,9 +363,9 @@ export function StageCanvas({
 
   useEffect(() => {
     setHoverCursor(
-      getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive)
+      getIdleCursor(toolMode, canDragWatermarkHere, effectiveRedactTool, eyedropperActive)
     );
-  }, [toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive]);
+  }, [toolMode, canDragWatermarkHere, effectiveRedactTool, eyedropperActive]);
 
   useEffect(() => {
     return () => {
@@ -395,13 +445,52 @@ export function StageCanvas({
           ctx.clearRect(0, 0, target.width, target.height);
           ctx.drawImage(rendered as unknown as CanvasImageSource, 0, 0);
         }
+        if (zoom <= 1) {
+          requestAnimationFrame(() => {
+            const c = displayCanvasRef.current;
+            if (!c || c.offsetWidth <= 0 || c.offsetHeight <= 0) return;
+            setBaseStageSize((prev) =>
+              prev && prev.w === c.offsetWidth && prev.h === c.offsetHeight
+                ? prev
+                : { w: c.offsetWidth, h: c.offsetHeight }
+            );
+          });
+        } else {
+          const containerW = stageScrollRef.current?.clientWidth ?? 640;
+          const next = computeFallbackBaseStageSize(
+            containerW,
+            window.innerHeight,
+            rendered.width,
+            rendered.height
+          );
+          setBaseStageSize((prev) =>
+            prev && prev.w === next.w && prev.h === next.h ? prev : next
+          );
+        }
       } finally {
         purgeCanvas(rendered);
       }
     });
 
     return () => cancelAnimationFrame(rafId);
-  }, [page, pageIndex, totalPages, layers, toolMode, decoding]);
+  }, [page, pageIndex, totalPages, layers, toolMode, decoding, zoom]);
+
+  useEffect(() => {
+    if (zoom > 1) return;
+    const target = displayCanvasRef.current;
+    if (!target || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(() => {
+      if (target.offsetWidth > 0 && target.offsetHeight > 0) {
+        setBaseStageSize((prev) =>
+          prev && prev.w === target.offsetWidth && prev.h === target.offsetHeight
+            ? prev
+            : { w: target.offsetWidth, h: target.offsetHeight }
+        );
+      }
+    });
+    ro.observe(target);
+    return () => ro.disconnect();
+  }, [zoom, page.id]);
 
   function getPointerMetrics(clientX: number, clientY: number) {
     const el = overlayRef.current;
@@ -506,7 +595,21 @@ export function StageCanvas({
       return;
     }
 
-    if (toolMode === 'redact' && redactPointerTool === 'pan') {
+    if (toolMode === 'redact' && effectiveRedactTool === 'pan') {
+      if (e.pointerType === 'mouse' && stageScrollRef.current && zoom > 1) {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        dragStateRef.current = {
+          kind: 'stage-pan',
+          startX: nx,
+          startY: ny,
+          startClientX: e.clientX,
+          startClientY: e.clientY,
+          startScrollLeft: stageScrollRef.current.scrollLeft,
+          startScrollTop: stageScrollRef.current.scrollTop,
+          initialRect: { x: 0, y: 0, width: 0, height: 0 },
+        };
+        setHoverCursor('grabbing');
+      }
       return;
     }
 
@@ -655,8 +758,8 @@ export function StageCanvas({
         const hit = hitTestBoxHandle(cropRect, nx, ny, w, h);
         setHoverCursor(getCursorForHandle(hit, 'crop', false));
       } else if (toolMode === 'redact') {
-        if (redactPointerTool === 'pan') {
-          setHoverCursor('default');
+        if (effectiveRedactTool === 'pan') {
+          setHoverCursor('grab');
           return;
         }
         const singleSelected =
@@ -677,8 +780,23 @@ export function StageCanvas({
           const hKind = hitTestBoxHandle(anyHit, nx, ny, w, h);
           setHoverCursor(getCursorForHandle(hKind, 'redact', false));
         } else {
-          setHoverCursor(getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool));
+          setHoverCursor(getIdleCursor(toolMode, canDragWatermarkHere, effectiveRedactTool));
         }
+      }
+      return;
+    }
+
+    if (drag.kind === 'stage-pan') {
+      const scroller = stageScrollRef.current;
+      if (
+        scroller &&
+        drag.startClientX !== undefined &&
+        drag.startClientY !== undefined &&
+        drag.startScrollLeft !== undefined &&
+        drag.startScrollTop !== undefined
+      ) {
+        scroller.scrollLeft = drag.startScrollLeft - (e.clientX - drag.startClientX);
+        scroller.scrollTop = drag.startScrollTop - (e.clientY - drag.startClientY);
       }
       return;
     }
@@ -749,7 +867,7 @@ export function StageCanvas({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     setHoverCursor(
-      getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive)
+      getIdleCursor(toolMode, canDragWatermarkHere, effectiveRedactTool, eyedropperActive)
     );
   }
 
@@ -761,7 +879,7 @@ export function StageCanvas({
       e.currentTarget.releasePointerCapture(e.pointerId);
     }
     setHoverCursor(
-      getIdleCursor(toolMode, canDragWatermarkHere, redactPointerTool, eyedropperActive)
+      getIdleCursor(toolMode, canDragWatermarkHere, effectiveRedactTool, eyedropperActive)
     );
 
     if (drag.kind === 'draw' && draftBox) {
@@ -785,65 +903,6 @@ export function StageCanvas({
     } else if (drag.kind === 'marquee') {
       setMarqueeRect(null);
     }
-  }
-
-  function handleKeyDown(e: React.KeyboardEvent<HTMLDivElement>) {
-    if (toolMode === 'crop') {
-      if (e.key === 'Enter') {
-        e.preventDefault();
-        onApplyCrop(cropRect);
-        onExitCrop();
-      } else if (e.key === 'Escape') {
-        e.preventDefault();
-        onCancelCrop();
-      }
-      return;
-    }
-    if (toolMode !== 'redact') return;
-
-    if (e.key === 'Escape' && eyedropperActive) {
-      e.preventDefault();
-      onEyedropperActiveChange(false);
-      return;
-    }
-
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
-      e.preventDefault();
-      onSelectRedactions(page.redactions.map((b) => b.id));
-      return;
-    }
-    if (e.key === 'Escape' && selectedRedactionIds.length > 0) {
-      e.preventDefault();
-      onSelectRedactions([]);
-      return;
-    }
-    if (selectedRedactionIds.length === 0) return;
-    const selectedSet = new Set(selectedRedactionIds);
-    const activeSelection = page.redactions.filter((b) => selectedSet.has(b.id));
-    if (activeSelection.length === 0) return;
-
-    if (e.key === 'Delete' || e.key === 'Backspace') {
-      e.preventDefault();
-      onDeleteRedactions(activeSelection.map((b) => b.id));
-      return;
-    }
-    const step = e.shiftKey ? 0.03 : 0.01;
-    let dx = 0;
-    let dy = 0;
-    if (e.key === 'ArrowLeft') dx = -step;
-    else if (e.key === 'ArrowRight') dx = step;
-    else if (e.key === 'ArrowUp') dy = -step;
-    else if (e.key === 'ArrowDown') dy = step;
-    else return;
-
-    e.preventDefault();
-    onMoveRedactionsGroup(
-      activeSelection.map((box) => ({
-        id: box.id,
-        x: clamp01(Math.min(1 - box.width, box.x + dx)),
-        y: clamp01(Math.min(1 - box.height, box.y + dy)),
-      }))
-    );
   }
 
   const safeTitle = page.sourceName.trim() || 'Untitled page';
@@ -870,6 +929,42 @@ export function StageCanvas({
             return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
           })();
   const primarySelectedBox = selectedBoxes.length === 1 ? selectedBoxes[0] : null;
+
+  const piiPlacements = computePiiChipPlacements(piiSuggestions);
+  const effectiveBaseSize =
+    baseStageSize ??
+    computeFallbackBaseStageSize(
+      stageScrollRef.current?.clientWidth ?? 640,
+      typeof window !== 'undefined' ? window.innerHeight : 800,
+      orientedDims.width,
+      orientedDims.height
+    );
+  const isZoomedLayout = zoom > 1;
+  const miniBarBoundsStyle = (() => {
+    if (!selectedBounds) return null;
+    const centerX = selectedBounds.x + selectedBounds.width / 2;
+    const alignRight = centerX > 0.55;
+    const mbLeft = alignRight
+      ? 'auto'
+      : `${Math.min(68, Math.max(0, selectedBounds.x * 100))}%`;
+    const mbRight = alignRight
+      ? `${Math.min(68, Math.max(0, (1 - (selectedBounds.x + selectedBounds.width)) * 100))}%`
+      : 'auto';
+    const isAbove = selectedBounds.y > 0.14;
+    const isBelow = !isAbove && selectedBounds.y + selectedBounds.height <= 0.85;
+    return {
+      vars: {
+        '--mb-left': mbLeft,
+        '--mb-right': mbRight,
+        ...(isAbove
+          ? { top: `${selectedBounds.y * 100}%` }
+          : isBelow
+            ? { top: `${(selectedBounds.y + selectedBounds.height) * 100}%` }
+            : { bottom: '6px' }),
+      } as React.CSSProperties & Record<'--mb-left' | '--mb-right', string>,
+      verticalClass: isAbove ? '-translate-y-[calc(100%+6px)]' : isBelow ? 'translate-y-1.5' : '',
+    };
+  })();
 
   return (
     <div className="pop-card flex min-w-0 flex-col gap-2.5 overflow-x-clip rounded-2xl p-3 lg:min-h-[calc(100vh-140px)]">
@@ -904,7 +999,7 @@ export function StageCanvas({
             <button
               type="button"
               onClick={() => onToolModeChange('preview')}
-              title="Watermark mode — drag to reposition"
+              title="Watermark mode — drag to reposition (W)"
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'preview'
                   ? 'bg-[#55abff] text-slate-950'
@@ -917,7 +1012,7 @@ export function StageCanvas({
             <button
               type="button"
               onClick={() => onToolModeChange('redact')}
-              title="Hide details — draw black-out or blur cover boxes"
+              title="Hide details — draw black-out or blur cover boxes (H)"
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'redact'
                   ? 'bg-[#55abff] text-slate-950'
@@ -930,7 +1025,7 @@ export function StageCanvas({
             <button
               type="button"
               onClick={() => onToolModeChange('crop')}
-              title="Crop page area"
+              title="Crop page area (C)"
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'crop'
                   ? 'bg-[#55abff] text-slate-950'
@@ -967,14 +1062,14 @@ export function StageCanvas({
             >
               <button
                 type="button"
-                aria-pressed={redactPointerTool === 'pan'}
+                aria-pressed={effectiveRedactTool === 'pan'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('pan');
                 }}
-                title="Scroll page smoothly without drawing boxes on touch"
+                title="Scroll / pan page cleanly (P or hold Space)"
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
-                  redactPointerTool === 'pan'
+                  effectiveRedactTool === 'pan'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
@@ -984,14 +1079,14 @@ export function StageCanvas({
               </button>
               <button
                 type="button"
-                aria-pressed={redactPointerTool === 'draw'}
+                aria-pressed={effectiveRedactTool === 'draw'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('draw');
                 }}
-                title="Draw new cover box (hold Shift + drag to marquee select)"
+                title="Draw new cover box (B · Shift + drag to marquee select)"
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
-                  redactPointerTool === 'draw'
+                  effectiveRedactTool === 'draw'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
@@ -1001,14 +1096,14 @@ export function StageCanvas({
               </button>
               <button
                 type="button"
-                aria-pressed={redactPointerTool === 'select'}
+                aria-pressed={effectiveRedactTool === 'select'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('select');
                 }}
-                title="Drag to multi-select boxes or drag selected group"
+                title="Select or move cover boxes (V)"
                 className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
-                  redactPointerTool === 'select'
+                  effectiveRedactTool === 'select'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
@@ -1057,7 +1152,7 @@ export function StageCanvas({
               type="button"
               onClick={() => onRotatePage(-90)}
               aria-label="Rotate left 90 degrees"
-              title="Rotate left 90°"
+              title="Rotate left 90° (Q)"
               className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1066,7 +1161,7 @@ export function StageCanvas({
               type="button"
               onClick={() => onRotatePage(90)}
               aria-label="Rotate right 90 degrees"
-              title="Rotate right 90°"
+              title="Rotate right 90° (E)"
               className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1078,17 +1173,24 @@ export function StageCanvas({
               type="button"
               onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
               aria-label="Zoom out preview"
+              title="Zoom out (-)"
               className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
-            <span className="tabular-nums px-1.5 text-xs font-semibold text-slate-800">
+            <button
+              type="button"
+              onClick={() => setZoom(1)}
+              title="Reset zoom to 100% (0)"
+              className="tabular-nums cursor-pointer px-1.5 text-xs font-semibold text-slate-800 hover:text-[#155ec2]"
+            >
               {Math.round(zoom * 100)}%
-            </span>
+            </button>
             <button
               type="button"
               onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
               aria-label="Zoom in preview"
+              title="Zoom in (+)"
               className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
             >
               <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1126,14 +1228,16 @@ export function StageCanvas({
         </div>
       ) : (
         <div
+          ref={stageScrollRef}
           className={
-            zoom > 1
-              ? 'sky-scrollbar relative flex flex-1 max-h-[72vh] min-h-[300px] items-center justify-center overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:min-h-[340px] sm:p-6 lg:min-h-[calc(100vh-225px)]'
+            isZoomedLayout
+              ? 'sky-scrollbar relative flex flex-1 max-h-[72vh] min-h-[300px] overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:min-h-[340px] sm:p-6 lg:min-h-[calc(100vh-225px)]'
               : 'sky-scrollbar relative flex flex-1 min-h-[300px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] px-3 py-7 sm:min-h-[340px] sm:p-6 lg:max-h-[72vh] lg:min-h-[calc(100vh-225px)] lg:overflow-auto'
           }
         >
           <div
             ref={overlayRef}
+            data-rd-canvas-surface="true"
             role={toolMode === 'redact' || toolMode === 'crop' ? 'application' : undefined}
             tabIndex={toolMode === 'redact' || toolMode === 'crop' ? 0 : undefined}
             aria-label={
@@ -1149,27 +1253,41 @@ export function StageCanvas({
             onPointerMove={handlePointerMove}
             onPointerUp={handlePointerUp}
             onPointerCancel={handlePointerCancel}
+            onPointerEnter={() => onPointerCanvasHoverChange?.(true)}
             onPointerLeave={() => {
+              onPointerCanvasHoverChange?.(false);
               if (!dragStateRef.current) setHoverCursor('default');
             }}
-            onKeyDown={handleKeyDown}
             style={{
-              transform: `scale(${zoom})`,
-              transformOrigin: 'center center',
+              ...(isZoomedLayout
+                ? {
+                    width: `${Math.round(effectiveBaseSize.w * zoom)}px`,
+                    height: `${Math.round(effectiveBaseSize.h * zoom)}px`,
+                  }
+                : {
+                    transform: zoom < 1 ? `scale(${zoom})` : undefined,
+                    transformOrigin: 'center center',
+                  }),
               touchAction:
                 eyedropperActive ||
                 toolMode === 'crop' ||
-                (toolMode === 'redact' && redactPointerTool !== 'pan') ||
+                (toolMode === 'redact' && effectiveRedactTool !== 'pan') ||
                 (toolMode === 'preview' && canDragWatermarkHere && watermarkTouchDrag)
                   ? 'none'
                   : 'pan-y',
               cursor: hoverCursor,
             }}
-            className="relative inline-block select-none shadow-[0_18px_44px_rgba(15,23,42,0.16)]"
+            className={`relative inline-block select-none shadow-[0_18px_44px_rgba(15,23,42,0.16)] ${
+              isZoomedLayout ? 'm-auto shrink-0' : ''
+            }`}
           >
             <canvas
               ref={displayCanvasRef}
-              className="block max-h-[63vh] max-w-full rounded-[2px] bg-white lg:max-h-[66vh]"
+              className={
+                isZoomedLayout
+                  ? 'block h-full w-full rounded-[2px] bg-white'
+                  : 'block max-h-[63vh] max-w-full rounded-[2px] bg-white lg:max-h-[66vh]'
+              }
             />
 
             {decoding && (
@@ -1181,27 +1299,37 @@ export function StageCanvas({
             {/* Clickable PII Suggestion Ghost Outlines */}
             {toolMode === 'redact' &&
               onApplyPiiSuggestion &&
-              piiSuggestions.map((s) => (
-                <button
-                  key={s.id}
-                  type="button"
-                  onPointerDown={(e) => e.stopPropagation()}
-                  onClick={() => onApplyPiiSuggestion(s)}
-                  aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
-                  title={`Click to hide ${s.label.toLowerCase()} (${s.maskedPreview})`}
-                  style={{
-                    left: `${s.stageRect.x * 100}%`,
-                    top: `${s.stageRect.y * 100}%`,
-                    width: `${s.stageRect.width * 100}%`,
-                    height: `${s.stageRect.height * 100}%`,
-                  }}
-                  className="group absolute z-10 cursor-pointer rounded-[3px] border-2 border-dashed border-[#155ec2] bg-[#55abff]/15 transition-colors hover:bg-[#55abff]/35 focus-visible:outline-2 focus-visible:outline-[#155ec2]"
-                >
-                  <span className="rd-pii-chip pointer-events-none absolute -top-5 left-0 whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[10px] font-bold text-white shadow">
-                    Hide {s.label}
-                  </span>
-                </button>
-              ))}
+              piiSuggestions.map((s) => {
+                const placement = piiPlacements[s.id];
+                const vPosClass = placement?.verticalSide === 'bottom' ? '-bottom-4.5 sm:-bottom-5' : '-top-4.5 sm:-top-5';
+                const hPosClass = placement?.horizontalAlign === 'right' ? 'right-0' : 'left-0';
+                const visClass = placement?.compactHoverOnly
+                  ? 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity'
+                  : '';
+                return (
+                  <button
+                    key={s.id}
+                    type="button"
+                    onPointerDown={(e) => e.stopPropagation()}
+                    onClick={() => onApplyPiiSuggestion(s)}
+                    aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
+                    title={`Click to hide ${s.label.toLowerCase()} (${s.maskedPreview})`}
+                    style={{
+                      left: `${s.stageRect.x * 100}%`,
+                      top: `${s.stageRect.y * 100}%`,
+                      width: `${s.stageRect.width * 100}%`,
+                      height: `${s.stageRect.height * 100}%`,
+                    }}
+                    className="group absolute z-10 cursor-pointer rounded-[3px] border-2 border-dashed border-[#155ec2] bg-[#55abff]/15 transition-colors hover:bg-[#55abff]/35 focus-visible:outline-2 focus-visible:outline-[#155ec2]"
+                  >
+                    <span
+                      className={`rd-pii-chip pointer-events-none absolute whitespace-nowrap rounded bg-slate-900 px-1 py-0.5 text-[9px] leading-none font-bold text-white shadow sm:px-1.5 sm:text-[10px] ${vPosClass} ${hPosClass} ${visClass}`}
+                    >
+                      {s.label}
+                    </span>
+                  </button>
+                );
+              })}
 
             {/* 8-Handle Resizable Cover Boxes */}
             {toolMode === 'redact' &&
@@ -1251,19 +1379,11 @@ export function StageCanvas({
             )}
 
             {/* Selected Box(es) Custom Color / Blur Mini Bar */}
-            {selectedBounds && (
+            {miniBarBoundsStyle && (
               <div
                 onPointerDown={(e) => e.stopPropagation()}
-                style={{
-                  left: `${Math.min(68, Math.max(0, selectedBounds.x * 100))}%`,
-                  top:
-                    selectedBounds.y > 0.14
-                      ? `${selectedBounds.y * 100}%`
-                      : `${(selectedBounds.y + selectedBounds.height) * 100}%`,
-                }}
-                className={`absolute z-20 flex items-center gap-1 rounded-full border border-slate-900 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg ${
-                  selectedBounds.y > 0.14 ? '-translate-y-[calc(100%+6px)]' : 'translate-y-1.5'
-                }`}
+                style={miniBarBoundsStyle.vars}
+                className={`absolute z-20 flex max-w-[calc(100%-8px)] flex-wrap items-center justify-center gap-1 rounded-2xl border border-slate-900 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg max-sm:inset-x-1 max-sm:mx-auto max-sm:w-fit sm:w-max sm:flex-nowrap sm:rounded-full sm:[left:var(--mb-left)] sm:[right:var(--mb-right)] ${miniBarBoundsStyle.verticalClass}`}
               >
                 {selectedBoxes.length > 1 && (
                   <span className="tabular-nums mr-0.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-[#93c5fd]">
@@ -1392,29 +1512,42 @@ export function StageCanvas({
 
             {/* Snipping-Tool 8-Handle Crop Box */}
             {toolMode === 'crop' && (
-              <div
-                style={{
-                  left: `${cropRect.x * 100}%`,
-                  top: `${cropRect.y * 100}%`,
-                  width: `${cropRect.width * 100}%`,
-                  height: `${cropRect.height * 100}%`,
-                }}
-                className="pointer-events-none absolute border-2 border-white bg-[#3898ff]/10 shadow-[0_0_0_9999px_rgba(15,23,42,0.48)]"
-              >
-                {HANDLE_POINTS.map((hp) => (
-                  <span
-                    key={hp.handle}
+              <>
+                <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-[2px]">
+                  <div
                     style={{
-                      left: `${hp.xFrac * 100}%`,
-                      top: `${hp.yFrac * 100}%`,
+                      left: `${cropRect.x * 100}%`,
+                      top: `${cropRect.y * 100}%`,
+                      width: `${cropRect.width * 100}%`,
+                      height: `${cropRect.height * 100}%`,
                     }}
-                    className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#155ec2] bg-white shadow-sm"
+                    className="absolute shadow-[0_0_0_9999px_rgba(15,23,42,0.48)]"
                   />
-                ))}
-                <span className="tabular-nums absolute right-2 bottom-2 rounded-lg bg-slate-900/90 px-2 py-0.5 text-[10px] font-bold text-white">
-                  {previewCropDims.width}×{previewCropDims.height} px
-                </span>
-              </div>
+                </div>
+                <div
+                  style={{
+                    left: `${cropRect.x * 100}%`,
+                    top: `${cropRect.y * 100}%`,
+                    width: `${cropRect.width * 100}%`,
+                    height: `${cropRect.height * 100}%`,
+                  }}
+                  className="pointer-events-none absolute border-2 border-white bg-[#3898ff]/10"
+                >
+                  {HANDLE_POINTS.map((hp) => (
+                    <span
+                      key={hp.handle}
+                      style={{
+                        left: `${hp.xFrac * 100}%`,
+                        top: `${hp.yFrac * 100}%`,
+                      }}
+                      className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#155ec2] bg-white shadow-sm"
+                    />
+                  ))}
+                  <span className="tabular-nums absolute right-2 bottom-2 rounded-lg bg-slate-900/90 px-2 py-0.5 text-[10px] font-bold text-white">
+                    {previewCropDims.width}×{previewCropDims.height} px
+                  </span>
+                </div>
+              </>
             )}
           </div>
         </div>

@@ -8,6 +8,7 @@ import {
   FileText,
   FileUp,
   FolderOpen,
+  Keyboard,
   Layers,
   Minimize2,
   Redo2,
@@ -30,7 +31,16 @@ import type {
 } from '../lib/types';
 import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from '../lib/constants';
 import { trackToolEvent } from '../lib/analytics';
-import { getOrientedDimensions, rotateStep } from '../lib/geometry';
+import { doesLayerApplyToPage } from '../lib/compositor';
+import { clamp01, getOrientedDimensions, rotateStep } from '../lib/geometry';
+import {
+  isActivationControlTarget,
+  isArrowControlTarget,
+  isEditableTarget,
+  resolveStudioShortcutAction,
+  STUDIO_SHORTCUT_GROUPS,
+  type StudioRedactPointerTool,
+} from '../lib/shortcuts';
 import {
   isColorFillMode,
   resolveColorSelectionPatch,
@@ -41,6 +51,7 @@ import type { PiiPageScanResult } from '../lib/pii/types';
 import {
   buildLayerForStyle,
   formatDefaultDate,
+  getDefaultWatermarkPos,
   WATERMARK_TYPES,
 } from '../lib/presets';
 import type { ExportReceiptSummary, InspectorTab } from './InspectorPanel';
@@ -168,12 +179,21 @@ export function Workspace({
   leakNotice = null,
 }: WorkspaceProps = {}) {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const studioRootRef = useRef<HTMLDivElement | null>(null);
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
   const handleTrySampleRef = useRef<() => void>(() => {});
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
+  const thumbJobGenRef = useRef<Map<string, number>>(new Map());
+  const pointerOverCanvasRef = useRef<boolean>(false);
+  const latestShortcutDispatchRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
   const consumedInitialFilesRef = useRef<File[] | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  const [stageZoom, setStageZoom] = useState<number>(1);
+  const [redactPointerTool, setRedactPointerTool] = useState<StudioRedactPointerTool>('draw');
+  const [spacePanHeld, setSpacePanHeld] = useState<boolean>(false);
+  const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState<boolean>(false);
 
   const [history, setHistory] = useState<StudioHistory>(() => {
     const initialLayer = {
@@ -336,6 +356,8 @@ export function Workspace({
 
   const refreshPageThumbnail = useCallback(
     async (pageSnapshot: DocumentPage) => {
+      const nextGen = (thumbJobGenRef.current.get(pageSnapshot.id) ?? 0) + 1;
+      thumbJobGenRef.current.set(pageSnapshot.id, nextGen);
       let src: CanvasLike | null = null;
       let rendered: CanvasLike | null = null;
       let purgeCanvasFn: ((canvas: CanvasLike | null | undefined) => void) | null = null;
@@ -352,6 +374,7 @@ export function Workspace({
           360,
           canvasLifecycle.browserCanvasFactory
         );
+        if (thumbJobGenRef.current.get(pageSnapshot.id) !== nextGen) return;
         rendered = renderPageToCanvas(
           src,
           pageSnapshot,
@@ -361,6 +384,10 @@ export function Workspace({
         );
         const blob = await canvasLifecycle.canvasToBlob(rendered, 'image/jpeg', 0.72);
         const url = URL.createObjectURL(blob);
+        if (thumbJobGenRef.current.get(pageSnapshot.id) !== nextGen) {
+          URL.revokeObjectURL(url);
+          return;
+        }
         createdThumbUrlsRef.current.add(url);
         updatePresent((cur) => ({
           ...cur,
@@ -418,41 +445,30 @@ export function Workspace({
 
   useEffect(() => {
     function onWindowKeyDown(e: KeyboardEvent) {
-      if (pagesRef.current.length === 0) return;
-      const target = e.target as HTMLElement | null;
-      if (target && (target.tagName === 'TEXTAREA' || (target.tagName === 'INPUT' && (target as HTMLInputElement).type !== 'range'))) {
-        return;
+      latestShortcutDispatchRef.current(e);
+    }
+    function onWindowKeyUp(e: KeyboardEvent) {
+      if (e.key === ' ' || e.code === 'Space') {
+        setSpacePanHeld(false);
       }
-      if ((e.ctrlKey || e.metaKey) && !e.altKey) {
-        const key = e.key.toLowerCase();
-        if (key === 'z' && !e.shiftKey) {
-          e.preventDefault();
-          handleUndo();
-        } else if (key === 'y' || (key === 'z' && e.shiftKey)) {
-          e.preventDefault();
-          handleRedo();
-        }
-      }
+    }
+    function onWindowBlur() {
+      setSpacePanHeld(false);
     }
     window.addEventListener('keydown', onWindowKeyDown);
-    return () => window.removeEventListener('keydown', onWindowKeyDown);
-  }, [handleUndo, handleRedo]);
-
-  useEffect(() => {
-    if (!eyedropperActive) return;
-    function onEscCancel(e: KeyboardEvent) {
-      if (e.key === 'Escape') {
-        e.preventDefault();
-        setEyedropperActive(false);
-      }
-    }
-    window.addEventListener('keydown', onEscCancel);
-    return () => window.removeEventListener('keydown', onEscCancel);
-  }, [eyedropperActive]);
+    window.addEventListener('keyup', onWindowKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onWindowKeyDown);
+      window.removeEventListener('keyup', onWindowKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
+  }, []);
 
   useEffect(() => {
     if (activeTab !== 'redact' || toolMode !== 'redact') {
       setEyedropperActive(false);
+      setSpacePanHeld(false);
     }
   }, [activeTab, toolMode]);
 
@@ -482,6 +498,7 @@ export function Workspace({
   function handleResetToHome() {
     for (const url of createdThumbUrlsRef.current) URL.revokeObjectURL(url);
     createdThumbUrlsRef.current.clear();
+    thumbJobGenRef.current.clear();
     lastCoalesceRef.current = null;
     const freshLayer = {
       ...buildLayerForStyle(initialWatermarkStyle, formatDefaultDate()),
@@ -500,6 +517,10 @@ export function Workspace({
     setCropDraft(null);
     setCropDirty(false);
     setEyedropperActive(false);
+    setSpacePanHeld(false);
+    setStageZoom(1);
+    setRedactPointerTool('draw');
+    setShortcutsHelpOpen(false);
     setSelectedRedactionIds([]);
     setLastExportSummary(null);
     setPendingBlockedExport(null);
@@ -746,6 +767,71 @@ export function Workspace({
     }
 
     setToolMode(nextMode);
+  }
+
+  function switchStudioMode(nextMode: StageToolMode) {
+    if (nextMode === 'preview') setActiveTab('watermark');
+    else if (nextMode === 'redact' || nextMode === 'crop') setActiveTab('redact');
+    else setActiveTab('export');
+    changeToolMode(nextMode);
+  }
+
+  function selectPageById(id: string) {
+    if (toolMode === 'crop') changeToolMode('preview');
+    updatePresent((cur) => ({ ...cur, activePageId: id }));
+    setSelectedRedactionIds([]);
+  }
+
+  function handleDuplicateSelectedRedactions() {
+    if (!activePage || activeSelectedRedactionIds.length === 0) return;
+    const selSet = new Set(activeSelectedRedactionIds);
+    const selected = activePage.redactions.filter((b) => selSet.has(b.id));
+    if (selected.length === 0) return;
+    const clones: RedactionBox[] = selected.map((b) => ({
+      ...b,
+      id: `red-${Math.random().toString(36).slice(2, 9)}`,
+      x: clamp01(Math.min(1 - b.width, b.x + 0.02)),
+      y: clamp01(Math.min(1 - b.height, b.y + 0.02)),
+    }));
+    updateActivePage(
+      (p) => ({ ...p, redactions: [...p.redactions, ...clones] }),
+      undefined,
+      true
+    );
+    setSelectedRedactionIds(clones.map((c) => c.id));
+    showStatusToast(`Duplicated ${clones.length} ${clones.length === 1 ? 'box' : 'boxes'}`);
+  }
+
+  function nudgeActiveWatermark(dx: number, dy: number) {
+    if (!activePage || !activeLayer) return;
+    if (!activePage.applyWatermark) {
+      showStatusToast(`Watermarks muted on page ${activeIndex + 1}.`);
+      return;
+    }
+    if (!activeLayer.enabled) {
+      showStatusToast('Selected watermark layer is hidden.');
+      return;
+    }
+    if (!doesLayerApplyToPage(activeLayer, activePage, activeIndex, pages.length)) {
+      showStatusToast(`Active layer does not apply to page ${activeIndex + 1}.`);
+      return;
+    }
+    if (activeLayer.style === 'tiled') {
+      showStatusToast('Tiled grid repeats automatically across the page.');
+      return;
+    }
+    const curPos = getDefaultWatermarkPos(activeLayer);
+    const nextX = clamp01(curPos.x + dx);
+    const nextY = clamp01(curPos.y + dy);
+    applyStudioEdit(
+      (cur) => ({
+        ...cur,
+        layers: cur.layers.map((l) =>
+          l.id === activeLayer.id ? { ...l, posX: nextX, posY: nextY } : l
+        ),
+      }),
+      `wm-move-${activeLayer.id}`
+    );
   }
 
   function handleAddLayerOfType(style: WatermarkStyle) {
@@ -1037,7 +1123,7 @@ export function Workspace({
   }
 
   async function handleExport() {
-    if (pages.length === 0) return;
+    if (pages.length === 0 || exporting || pendingBlockedExport || confirmResetOpen) return;
     setExporting(true);
     setExportProgress('Preparing files in browser…');
     setExportStep({ current: 0, total: pages.length });
@@ -1108,6 +1194,169 @@ export function Workspace({
         crop: activeCropRect,
       })
     : null;
+
+  latestShortcutDispatchRef.current = (e: KeyboardEvent) => {
+    const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
+    const rawTarget = e.target;
+    const targetNode =
+      rawTarget instanceof HTMLElement
+        ? rawTarget
+        : activeEl instanceof HTMLElement
+          ? activeEl
+          : null;
+    const studioRoot = studioRootRef.current;
+    const bodyEl = typeof document !== 'undefined' ? document.body : null;
+    const insideStudioOrBody =
+      !targetNode ||
+      targetNode === bodyEl ||
+      targetNode === document.documentElement ||
+      Boolean(studioRoot && studioRoot.contains(targetNode));
+    const selText =
+      typeof window !== 'undefined' ? (window.getSelection()?.toString() ?? '').trim() : '';
+
+    const action = resolveStudioShortcutAction(
+      {
+        key: e.key,
+        code: e.code,
+        ctrlKey: e.ctrlKey,
+        metaKey: e.metaKey,
+        shiftKey: e.shiftKey,
+        altKey: e.altKey,
+        repeat: e.repeat,
+        isComposing: e.isComposing,
+      },
+      {
+        isEditable: isEditableTarget(targetNode),
+        isActivationControl: isActivationControlTarget(targetNode),
+        isArrowControl: isArrowControlTarget(targetNode),
+        insideStudioOrBody,
+        hasTextSelection: selText.length > 0,
+        isCanvasFocused: Boolean(activeEl?.closest?.('[data-rd-canvas-surface="true"]')),
+        isPointerOverCanvas: pointerOverCanvasRef.current,
+      },
+      {
+        hasPages: pagesRef.current.length > 0,
+        toolMode,
+        selectedCount: activeSelectedRedactionIds.length,
+        pageRedactionCount: activePage?.redactions.length ?? 0,
+        eyedropperActive,
+        shortcutsHelpOpen,
+        hasBlockingModal: Boolean(confirmResetOpen || pendingBlockedExport || pendingLargeFiles),
+        exporting,
+        ingesting,
+        pageCount: pagesRef.current.length,
+      }
+    );
+
+    if (!action) return;
+    e.preventDefault();
+
+    switch (action.type) {
+      case 'undo':
+        handleUndo();
+        return;
+      case 'redo':
+        handleRedo();
+        return;
+      case 'export':
+        void handleExport();
+        return;
+      case 'select-all-boxes':
+        if (activePage) {
+          setSelectedRedactionIds(activePage.redactions.map((b) => b.id));
+        }
+        return;
+      case 'duplicate-boxes':
+        handleDuplicateSelectedRedactions();
+        return;
+      case 'delete-boxes':
+        if (activeSelectedRedactionIds.length > 0) {
+          handleDeleteRedactions(activeSelectedRedactionIds);
+        }
+        return;
+      case 'nudge':
+        if (toolMode === 'redact' && activePage && activeSelectedRedactionIds.length > 0) {
+          const selSet = new Set(activeSelectedRedactionIds);
+          const selected = activePage.redactions.filter((b) => selSet.has(b.id));
+          if (selected.length > 0) {
+            handleMoveRedactionsGroup(
+              selected.map((box) => ({
+                id: box.id,
+                x: clamp01(Math.min(1 - box.width, box.x + action.dx)),
+                y: clamp01(Math.min(1 - box.height, box.y + action.dy)),
+              }))
+            );
+          }
+        } else if (toolMode === 'preview') {
+          nudgeActiveWatermark(action.dx, action.dy);
+        }
+        return;
+      case 'switch-mode':
+        switchStudioMode(action.mode);
+        return;
+      case 'set-redact-tool':
+        setEyedropperActive(false);
+        setRedactPointerTool(action.tool);
+        return;
+      case 'toggle-eyedropper':
+        setEyedropperActive((cur) => !cur);
+        return;
+      case 'cancel-eyedropper':
+        setEyedropperActive(false);
+        return;
+      case 'apply-crop':
+        applyActiveCrop(activeCropRect);
+        setToolMode('redact');
+        return;
+      case 'cancel-crop':
+        setCropDraft(null);
+        setCropDirty(false);
+        setToolMode(activeTab === 'redact' ? 'redact' : 'preview');
+        return;
+      case 'clear-selection':
+        setSelectedRedactionIds([]);
+        return;
+      case 'rotate':
+        updateActivePage(
+          (p) => ({
+            ...p,
+            prep: { ...p.prep, rotation: rotateStep(p.prep.rotation, action.delta) },
+          }),
+          undefined,
+          true
+        );
+        return;
+      case 'zoom':
+        if (action.op === 'reset') {
+          setStageZoom(1);
+        } else if (action.op === 'in') {
+          setStageZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))));
+        } else {
+          setStageZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))));
+        }
+        return;
+      case 'step-page': {
+        const nextIdx = activeIndex + action.dir;
+        const nextPage = pages[nextIdx];
+        if (nextPage) selectPageById(nextPage.id);
+        return;
+      }
+      case 'hold-pan-start':
+        setSpacePanHeld(true);
+        return;
+      case 'open-help':
+        setShortcutsHelpOpen(true);
+        return;
+      case 'close-help':
+        setShortcutsHelpOpen(false);
+        return;
+      case 'dismiss-blocking-modal':
+        if (confirmResetOpen) setConfirmResetOpen(false);
+        else if (pendingBlockedExport) setPendingBlockedExport(null);
+        else if (pendingLargeFiles) setPendingLargeFiles(null);
+        return;
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -1430,6 +1679,7 @@ export function Workspace({
       ) : (
         /* Active Studio Workbench */
         <div
+          ref={studioRootRef}
           onDragOver={(e) => {
             e.preventDefault();
             setDragOver(true);
@@ -1481,6 +1731,18 @@ export function Workspace({
                   <span className="hidden sm:inline">Redo</span>
                 </button>
               </div>
+
+              <button
+                type="button"
+                onClick={() => setShortcutsHelpOpen((open) => !open)}
+                aria-label="Keyboard shortcuts"
+                aria-expanded={shortcutsHelpOpen}
+                title="Keyboard shortcuts (?)"
+                className="hidden min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-slate-950 lg:inline-flex"
+              >
+                <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>?</span>
+              </button>
             </div>
 
             <div className="flex min-w-0 flex-1 items-center justify-center px-2" aria-live="polite">
@@ -1521,12 +1783,66 @@ export function Workspace({
               type="button"
               disabled={exporting}
               onClick={() => void handleExport()}
+              title="Download exported file (Ctrl+S)"
               className="pop-pill-btn tabular-nums inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60 sm:min-h-[34px]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
               {exporting ? 'Saving…' : `Download ${topFormatText} (${activeSizeLabel})`}
             </button>
           </div>
+
+          {shortcutsHelpOpen && (
+            <div
+              role="dialog"
+              aria-modal="true"
+              aria-labelledby="rd-shortcuts-title"
+              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[1px]"
+              onClick={() => setShortcutsHelpOpen(false)}
+            >
+              <div
+                className="pop-card w-full max-w-2xl rounded-2xl p-5 text-slate-900"
+                onClick={(e) => e.stopPropagation()}
+              >
+                <div className="flex items-center justify-between gap-3 border-b border-[#e2edfc] pb-3">
+                  <div className="flex items-center gap-2">
+                    <Keyboard className="h-4 w-4 text-[#155ec2]" aria-hidden="true" />
+                    <h2 id="rd-shortcuts-title" className="font-display text-base font-bold">
+                      Keyboard Shortcuts
+                    </h2>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setShortcutsHelpOpen(false)}
+                    aria-label="Close shortcuts"
+                    className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-900"
+                  >
+                    <X className="h-4 w-4" aria-hidden="true" />
+                  </button>
+                </div>
+                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                  {STUDIO_SHORTCUT_GROUPS.map((group) => (
+                    <div key={group.title} className="space-y-2 rounded-xl bg-[#f5f9ff] p-3">
+                      <h3 className="text-xs font-bold uppercase tracking-wide text-[#155ec2]">
+                        {group.title}
+                      </h3>
+                      <dl className="space-y-1.5 text-xs">
+                        {group.items.map((item) => (
+                          <div key={item.keys} className="flex items-center justify-between gap-2">
+                            <dt className="text-slate-700">{item.label}</dt>
+                            <dd className="shrink-0">
+                              <kbd className="rounded-md border border-[#cfe2fb] bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-900">
+                                {item.keys}
+                              </kbd>
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    </div>
+                  ))}
+                </div>
+              </div>
+            </div>
+          )}
 
           {confirmResetOpen && (
             <div
@@ -1575,11 +1891,7 @@ export function Workspace({
               pages={pages}
               layers={layers}
               activeId={activePage?.id ?? null}
-              onSelect={(id) => {
-                if (toolMode === 'crop') changeToolMode('preview');
-                updatePresent((cur) => ({ ...cur, activePageId: id }));
-                setSelectedRedactionIds([]);
-              }}
+              onSelect={selectPageById}
               onMove={handleMovePage}
               onDelete={handleDeletePage}
               onToggleWatermark={(id) => {
@@ -1624,11 +1936,14 @@ export function Workspace({
                   layers={layers}
                   activeLayer={activeLayer}
                   toolMode={toolMode}
-                  onToolModeChange={(m) => {
-                    if (m === 'preview') setActiveTab('watermark');
-                    else if (m === 'redact' || m === 'crop') setActiveTab('redact');
-                    else if (m === 'inspect') setActiveTab('export');
-                    changeToolMode(m);
+                  onToolModeChange={switchStudioMode}
+                  zoom={stageZoom}
+                  onZoomChange={setStageZoom}
+                  redactPointerTool={redactPointerTool}
+                  onRedactPointerToolChange={setRedactPointerTool}
+                  tempPanActive={spacePanHeld}
+                  onPointerCanvasHoverChange={(hovered) => {
+                    pointerOverCanvasRef.current = hovered;
                   }}
                   activeRedactionMode={activeRedactionMode}
                   activeRedactionColor={activeRedactionColor}

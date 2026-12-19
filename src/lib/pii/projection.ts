@@ -54,3 +54,70 @@ export function projectPiiSuggestions(
 
   return projected;
 }
+
+export interface PiiChipPlacement {
+  verticalSide: 'top' | 'bottom';
+  horizontalAlign: 'left' | 'right';
+  compactHoverOnly: boolean;
+}
+
+/**
+ * Assigns non-overlapping chip badge tracks (top / bottom / hover-only fallback)
+ * for projected PII suggestions so adjacent tags on the same line never collide.
+ */
+export function computePiiChipPlacements(
+  suggestions: readonly ProjectedPiiSuggestion[]
+): Record<string, PiiChipPlacement> {
+  const result: Record<string, PiiChipPlacement> = {};
+  if (suggestions.length === 0) return result;
+
+  const sorted = [...suggestions].sort((a, b) => {
+    const rowA = Math.round(a.stageRect.y / 0.035);
+    const rowB = Math.round(b.stageRect.y / 0.035);
+    if (rowA !== rowB) return rowA - rowB;
+    return a.stageRect.x - b.stageRect.x;
+  });
+
+  let activeRowBand: number | null = null;
+  let topTrackEndX = -Infinity;
+  let bottomTrackEndX = -Infinity;
+
+  for (const s of sorted) {
+    const rowBand = Math.round(s.stageRect.y / 0.035);
+    if (activeRowBand === null || rowBand !== activeRowBand) {
+      activeRowBand = rowBand;
+      topTrackEndX = -Infinity;
+      bottomTrackEndX = -Infinity;
+    }
+
+    const estChipSpan = Math.max(s.stageRect.width, Math.min(0.24, 0.05 + s.label.length * 0.018));
+    const horizontalAlign: 'left' | 'right' = s.stageRect.x > 0.72 ? 'right' : 'left';
+    const chipStartX =
+      horizontalAlign === 'right'
+        ? Math.max(0, s.stageRect.x + s.stageRect.width - estChipSpan)
+        : s.stageRect.x;
+    const chipEndX = chipStartX + estChipSpan + 0.015;
+
+    let verticalSide: 'top' | 'bottom' = 'top';
+    let compactHoverOnly = false;
+
+    if (chipStartX >= topTrackEndX) {
+      verticalSide = 'top';
+      topTrackEndX = chipEndX;
+    } else if (chipStartX >= bottomTrackEndX) {
+      verticalSide = 'bottom';
+      bottomTrackEndX = chipEndX;
+    } else {
+      verticalSide = 'top';
+      compactHoverOnly = true;
+    }
+
+    result[s.id] = {
+      verticalSide,
+      horizontalAlign,
+      compactHoverOnly,
+    };
+  }
+
+  return result;
+}

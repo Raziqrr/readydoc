@@ -1,4 +1,27 @@
-import type { CompressionTarget, WatermarkLayer, WatermarkStyle } from './types';
+import type { CompressionTarget, WatermarkAnchor, WatermarkLayer, WatermarkStyle } from './types';
+
+export const WATERMARK_ANCHOR_POSITIONS: Record<WatermarkAnchor, { x: number; y: number }> = {
+  tl: { x: 0.32, y: 0.3 },
+  tr: { x: 0.68, y: 0.3 },
+  center: { x: 0.5, y: 0.5 },
+  bl: { x: 0.32, y: 0.7 },
+  br: { x: 0.68, y: 0.7 },
+};
+
+/**
+ * Resolves the canonical normalized position (0..1) of a watermark layer,
+ * falling back to style/corner defaults when custom posX/posY have not been dragged.
+ */
+export function getDefaultWatermarkPos(layer: WatermarkLayer): { x: number; y: number } {
+  if (layer.posX !== undefined && layer.posY !== undefined) {
+    return { x: layer.posX, y: layer.posY };
+  }
+  if (layer.style === 'diagonal' || layer.style === 'tiled' || layer.palangSpan === 'full') {
+    return { x: 0.5, y: 0.5 };
+  }
+  const anchor = layer.cornerAnchor ?? (layer.style === 'stamp' ? 'br' : 'tl');
+  return WATERMARK_ANCHOR_POSITIONS[anchor];
+}
 
 export interface WatermarkTypeOption {
   style: WatermarkStyle;
