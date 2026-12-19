@@ -380,7 +380,8 @@ async function captureInteractions(browser, baseUrl) {
     records.push(await snap('12-studio-tiny-box-feedback-hint.png', 'Studio · Micro-Drag Hint (No Silent Vanish)'));
 
     // Crop mode + apply crop toast
-    await page.locator('[title="Crop page area"]').click();
+    // Prefix match: the button title carries a shortcut hint, e.g. "Crop page area (C)"
+    await page.locator('[title^="Crop page area"]').click();
     await page.locator('[aria-label="Interactive crop surface"]').waitFor({ state: 'visible' });
     records.push(await snap('13-studio-crop-overlay.png', 'Studio · 8-Handle Snipping Crop Overlay'));
 
