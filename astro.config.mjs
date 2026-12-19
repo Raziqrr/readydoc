@@ -32,9 +32,9 @@ export default defineConfig({
       },
       generateSW: {
         navigateFallback: undefined,
-        globPatterns: ['offline/index.html', '**/*.{js,css,svg,mjs,webmanifest}'],
+        globPatterns: ['offline/index.html', '**/*.{js,css,svg,mjs}'],
         globIgnores: ['**/heic-to*'],
-        maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+        maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
         cleanupOutdatedCaches: true,
         skipWaiting: true,
         clientsClaim: true,

@@ -211,7 +211,7 @@ function ModuleCard({
         type="button"
         onClick={onToggle}
         aria-expanded={open}
-        className="flex w-full cursor-pointer items-center justify-between gap-2 py-1 text-left"
+        className="flex w-full min-h-[34px] cursor-pointer items-center justify-between gap-2 py-1 text-left lg:min-h-0"
       >
         <div className="flex min-w-0 items-center gap-2">
           <span className="font-display text-xs font-bold text-slate-900">{title}</span>
@@ -379,11 +379,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
       aria-label="Properties"
       className="pop-card flex min-w-0 flex-col overflow-hidden rounded-2xl lg:max-h-[calc(100vh-140px)]"
     >
-      {/* Tabs with Icons */}
+      {/* Tabs with Icons — desktop only (mobile uses single MobileBottomDock) */}
       <div
         role="tablist"
         aria-label="Tools"
-        className="grid grid-cols-[1fr_1.24fr_0.88fr] gap-1 border-b border-[#dcebfa] bg-[#f4f9ff] p-1.5"
+        className="hidden grid-cols-[1fr_1.24fr_0.88fr] gap-1 border-b border-[#dcebfa] bg-[#f4f9ff] p-1.5 lg:grid"
       >
         {(
           [
@@ -429,13 +429,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
           <>
             <div>
               <SectionHeading icon={Layers} title="Add Watermark Layer" />
-              <div className="mt-1 grid grid-cols-2 gap-1.5">
+              <div className="mt-1 grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
                 {WATERMARK_TYPES.map((wt) => (
                   <button
                     key={wt.style}
                     type="button"
                     onClick={() => onAddLayerOfType(wt.style)}
-                    className="flex cursor-pointer items-center justify-between rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-2.5 py-2 text-left transition-[border-color,background-color,transform] hover:border-[#3898ff] hover:bg-[#eef6ff] active:translate-y-[1px]"
+                    className="flex min-h-[38px] cursor-pointer items-center justify-between rounded-xl border border-[#cfe2fb] bg-[#f7faff] px-2.5 py-2 text-left transition-[border-color,background-color,transform] hover:border-[#3898ff] hover:bg-[#eef6ff] active:translate-y-[1px] lg:min-h-0"
                   >
                     <span className="truncate text-xs font-bold text-slate-900">{wt.label}</span>
                     <Plus className="h-3.5 w-3.5 shrink-0 text-[#155ec2]" aria-hidden="true" />
@@ -480,7 +480,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         type="button"
                         onClick={() => onUpdateLayer(layer.id, { enabled: !layer.enabled })}
                         aria-label={layer.enabled ? 'Hide layer' : 'Show layer'}
-                        className={`cursor-pointer rounded-lg p-1 transition-colors ${
+                        className={`inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors lg:min-h-0 lg:min-w-0 ${
                           layer.enabled
                             ? 'text-[#155ec2] hover:bg-[#dcebfa]'
                             : 'text-slate-500 hover:bg-slate-100 hover:text-slate-800'
@@ -496,7 +496,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         type="button"
                         onClick={() => onDuplicateLayer(layer.id)}
                         aria-label="Duplicate layer"
-                        className="cursor-pointer rounded-lg p-1 text-slate-600 transition-colors hover:bg-[#dcebfa]"
+                        className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-600 transition-colors hover:bg-[#dcebfa] lg:min-h-0 lg:min-w-0"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -504,7 +504,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         type="button"
                         onClick={() => onDeleteLayer(layer.id)}
                         aria-label="Delete layer"
-                        className="cursor-pointer rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-100 hover:text-red-700"
+                        className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-100 hover:text-red-700 lg:min-h-0 lg:min-w-0"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
@@ -637,7 +637,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         type="button"
                         onClick={() => setShowRecipientField(true)}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff]"
+                        className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff] lg:min-h-0 lg:py-0.5"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         Recipient
@@ -647,7 +647,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         type="button"
                         onClick={() => onUpdateLayer(activeLayer.id, { includeDate: true })}
-                        className="inline-flex cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-0.5 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff]"
+                        className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff] lg:min-h-0 lg:py-0.5"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
                         Date
@@ -698,7 +698,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           setShowRecipientField(true);
                           onUpdateLayer(activeLayer.id, { recipient: preset });
                         }}
-                        className={`inline-flex cursor-pointer items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-semibold transition-colors ${
+                        className={`inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-lg border px-2.5 py-1 text-[11px] font-semibold transition-colors lg:min-h-0 lg:px-2 lg:py-0.5 ${
                           activeLayer.recipient === preset
                             ? 'border-[#155ec2] bg-[#e2efff] text-[#155ec2]'
                             : 'border-[#cfe2fb] bg-[#f7fbff] text-slate-600 hover:border-[#55abff] hover:text-slate-900'
@@ -827,7 +827,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       onChange={(e) =>
                         onUpdateLayer(activeLayer.id, { opacity: Number(e.target.value) / 100 })
                       }
-                      className="w-full cursor-pointer accent-[#155ec2]"
+                      className="min-h-[28px] w-full cursor-pointer accent-[#155ec2] lg:min-h-0"
                     />
                     {activeLayer.opacity > 0.65 && (
                       <p className="mt-1 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
@@ -854,7 +854,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { fontSize: Number(e.target.value) })
                         }
-                        className="w-full cursor-pointer accent-[#155ec2]"
+                        className="min-h-[28px] w-full cursor-pointer accent-[#155ec2] lg:min-h-0"
                       />
                     </div>
 
@@ -874,7 +874,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { angle: Number(e.target.value) })
                         }
-                        className="w-full cursor-pointer accent-[#155ec2]"
+                        className="min-h-[28px] w-full cursor-pointer accent-[#155ec2] lg:min-h-0"
                       />
                     </div>
                   </div>
@@ -935,7 +935,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 posY: activePosY,
                               })
                             }
-                            className="w-full cursor-pointer accent-[#155ec2]"
+                            className="min-h-[28px] w-full cursor-pointer accent-[#155ec2] lg:min-h-0"
                           />
                         </div>
 
@@ -960,7 +960,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 posY: Number(e.target.value) / 100,
                               })
                             }
-                            className="w-full cursor-pointer accent-[#155ec2]"
+                            className="min-h-[28px] w-full cursor-pointer accent-[#155ec2] lg:min-h-0"
                           />
                         </div>
                       </div>
@@ -1017,7 +1017,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   posY: undefined,
                                 })
                               }
-                              className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                              className={`min-h-[28px] cursor-pointer rounded-md px-2 py-1 text-[11px] font-bold lg:min-h-0 lg:py-0.5 ${
                                 activeLayer.palangSpan === 'corner'
                                   ? 'bg-[#55abff] text-slate-950'
                                   : 'text-slate-600'
@@ -1034,7 +1034,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   posY: undefined,
                                 })
                               }
-                              className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold ${
+                              className={`min-h-[28px] cursor-pointer rounded-md px-2 py-1 text-[11px] font-bold lg:min-h-0 lg:py-0.5 ${
                                 activeLayer.palangSpan === 'full'
                                   ? 'bg-[#55abff] text-slate-950'
                                   : 'text-slate-600'
@@ -1069,7 +1069,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   lineWidth: Number(e.target.value),
                                 })
                               }
-                              className="w-full cursor-pointer accent-[#155ec2]"
+                              className="min-h-[28px] w-full cursor-pointer accent-[#155ec2] lg:min-h-0"
                             />
                           </div>
 
@@ -1092,7 +1092,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 onChange={(e) =>
                                   onUpdateLayer(activeLayer.id, { bandGap: Number(e.target.value) })
                                 }
-                                className="w-full cursor-pointer accent-[#155ec2]"
+                                className="min-h-[28px] w-full cursor-pointer accent-[#155ec2] lg:min-h-0"
                               />
                             </div>
                           )}
@@ -1108,7 +1108,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
         {activeTab === 'redact' && (
           <div className="space-y-4">
-            <div>
+            <div className="hidden lg:block">
               <SectionHeading icon={Crop} title="Rotate & Crop" />
               <div className="mt-1 grid grid-cols-3 gap-2">
                 <button
@@ -1252,7 +1252,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             }}
                             className="space-y-1.5"
                           >
-                            <div className="flex items-center gap-1.5">
+                            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:gap-1.5">
                               <div className="relative min-w-0 flex-1">
                                 <Search
                                   className="pointer-events-none absolute top-1/2 left-2.5 h-3.5 w-3.5 -translate-y-1/2 text-slate-500"
@@ -1267,13 +1267,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   }}
                                   aria-label="Find and redact phrase across PDF pages"
                                   placeholder="Find & redact word, name, ID…"
-                                  className="w-full rounded-xl border border-[#cfe2fb] bg-white py-1.5 pr-2.5 pl-8 text-xs text-slate-900"
+                                  className="min-h-[42px] w-full rounded-xl border border-[#cfe2fb] bg-white py-2 pr-2.5 pl-8 text-xs text-slate-900 sm:min-h-0 sm:py-1.5"
                                 />
                               </div>
                               <button
                                 type="submit"
                                 disabled={!keywordQuery.trim() || keywordSearching}
-                                className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-xl border border-slate-900 bg-[#55abff] px-2.5 py-1.5 text-xs font-bold text-slate-950 shadow-[0_1.5px_0_#0f172a] hover:bg-[#70b9ff] disabled:cursor-default disabled:opacity-50"
+                                className="inline-flex min-h-[42px] w-full shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-slate-900 bg-[#55abff] px-3 py-2 text-xs font-bold text-slate-950 shadow-[0_1.5px_0_#0f172a] hover:bg-[#70b9ff] disabled:cursor-default disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-2.5 sm:py-1.5"
                               >
                                 <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                                 {keywordSearching ? 'Finding…' : 'Redact all'}
@@ -1366,7 +1366,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                       type="button"
                                       onClick={() => onApplyPiiSuggestion(s)}
                                       aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
-                                      className="cursor-pointer rounded-lg bg-[#55abff] px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-[#70b9ff]"
+                                      className="inline-flex min-h-[36px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg bg-[#55abff] px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-[#70b9ff] lg:min-h-0 lg:min-w-0"
                                     >
                                       Hide
                                     </button>
@@ -1375,7 +1375,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                       onClick={() => onIgnorePii(s.id)}
                                       aria-label={`Ignore ${s.label.toLowerCase()} ${s.maskedPreview}`}
                                       title="Ignore suggestion"
-                                      className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800"
+                                      className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800 lg:min-h-0 lg:min-w-0"
                                     >
                                       <X className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
@@ -1571,7 +1571,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               key={opt.id}
                               type="button"
                               onClick={opt.onClick}
-                              className={`min-w-0 whitespace-nowrap cursor-pointer rounded-lg px-0.5 py-1 text-[10px] font-bold transition-colors sm:px-1 sm:text-[11px] ${
+                              className={`min-h-[36px] min-w-0 whitespace-nowrap cursor-pointer rounded-lg px-0.5 py-1 text-[10px] font-bold transition-colors sm:min-h-[28px] sm:px-1 sm:text-[11px] ${
                                 opt.active
                                   ? 'bg-[#55abff] text-slate-950'
                                   : 'text-slate-600 hover:bg-[#f5f9ff]'
@@ -1893,10 +1893,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                         }}
                                         className="min-w-0 flex-1 cursor-pointer text-left"
                                       >
-                                        <span className="block truncate font-semibold text-slate-900">
+                                        <span className="block break-words font-semibold text-slate-900 sm:truncate">
                                           {boxLabel}
                                         </span>
-                                        <span className="tabular-nums block truncate text-[11px] text-slate-500">
+                                        <span className="tabular-nums block break-words text-[11px] text-slate-500 sm:truncate">
                                           {styleMeta}
                                         </span>
                                       </button>
@@ -1905,7 +1905,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                       type="button"
                                       onClick={() => onDeleteRedactions([box.id])}
                                       aria-label={`Delete ${boxLabel}`}
-                                      className="shrink-0 cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-red-50 hover:text-red-600"
+                                      className="inline-flex min-h-[36px] min-w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 lg:min-h-0 lg:min-w-0"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
@@ -2017,7 +2017,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <button
                       type="button"
                       onClick={() => onTargetBytesChange(null)}
-                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                      className={`min-h-[34px] cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold sm:min-h-0 sm:px-2 sm:py-0.5 ${
                         targetBytes === null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
@@ -2028,7 +2028,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       onClick={() => {
                         if (targetBytes === null) onTargetBytesChange(1_000_000);
                       }}
-                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                      className={`min-h-[34px] cursor-pointer rounded-lg px-2.5 py-1 text-[11px] font-bold sm:min-h-0 sm:px-2 sm:py-0.5 ${
                         targetBytes !== null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
@@ -2048,9 +2048,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         step={50}
                         value={Math.min(5000, Math.max(100, currentLimitKb))}
                         onChange={(e) => onTargetBytesChange(Number(e.target.value) * 1000)}
-                        className="flex-1 cursor-pointer accent-[#155ec2]"
+                        className="min-h-[32px] flex-1 cursor-pointer accent-[#155ec2] sm:min-h-0"
                       />
-                      <div className="flex items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 focus-within:border-[#155ec2] focus-within:ring-2 focus-within:ring-[#55abff]">
+                      <div className="flex min-h-[34px] items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 focus-within:border-[#155ec2] focus-within:ring-2 focus-within:ring-[#55abff] sm:min-h-0">
                         <input
                           id="custom-kb"
                           type="number"
@@ -2078,7 +2078,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             setCustomKbText(String(clamped));
                             onTargetBytesChange(clamped * 1000);
                           }}
-                          className="tabular-nums w-14 text-right text-xs font-bold text-slate-900 focus:outline-none"
+                          className="tabular-nums min-h-[28px] w-14 text-right text-xs font-bold text-slate-900 focus:outline-none lg:min-h-0"
                         />
                         <span className="text-[11px] font-semibold text-slate-500">KB</span>
                       </div>
@@ -2092,7 +2092,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             key={step.label}
                             type="button"
                             onClick={() => onTargetBytesChange(step.bytes)}
-                            className={`tabular-nums cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
+                            className={`tabular-nums min-h-[34px] cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors sm:min-h-0 ${
                               active
                                 ? 'border-slate-900 bg-[#55abff] text-slate-950'
                                 : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
@@ -2112,7 +2112,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
       </div>
 
       {/* Bottom Sticky Navigation / Proximity Feedback / Download Action */}
-      <div className="space-y-2 border-t border-[#dcebfa] bg-[#f7faff] p-3">
+      <div
+        className={
+          activeTab === 'export'
+            ? 'space-y-2 border-t border-[#dcebfa] bg-[#f7faff] p-3'
+            : 'hidden space-y-2 border-t border-[#dcebfa] bg-[#f7faff] p-3 lg:block'
+        }
+      >
         {activeTab === 'export' && (exportProgress || pendingBlockedExport || lastExportSummary) && (
           <div aria-live="polite" className="sky-scrollbar space-y-2 lg:max-h-52 lg:overflow-y-auto">
             {exportProgress && (
@@ -2259,7 +2265,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               onTabChange('redact');
               onToolModeChange('redact');
             }}
-            className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff]"
+            className="pop-pill-btn hidden w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] lg:flex"
           >
             Next: Hide & Crop
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
@@ -2272,7 +2278,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               onTabChange('export');
               onToolModeChange('inspect');
             }}
-            className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff]"
+            className="pop-pill-btn hidden w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] lg:flex"
           >
             Next: Export
             <ArrowRight className="h-4 w-4" aria-hidden="true" />

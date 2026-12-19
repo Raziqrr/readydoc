@@ -35,11 +35,9 @@ import { decodePageSourceToCanvas } from '../lib/ingest';
 import { getDefaultWatermarkPos } from '../lib/presets';
 import type { StudioRedactPointerTool, StudioStageMode } from '../lib/shortcuts';
 import {
-  buildMaskStarsPatch,
   isColorFillMode,
-  isSolidColorMode,
-  resolveColorSelectionPatch,
 } from '../lib/redact/fill';
+import { SelectionQuickBar } from './SelectionQuickBar';
 
 export type StageToolMode = StudioStageMode;
 
@@ -141,13 +139,6 @@ const HANDLE_POINTS: Array<{
   { handle: 's', xFrac: 0.5, yFrac: 1, cursor: 'ns-resize' },
   { handle: 'sw', xFrac: 0, yFrac: 1, cursor: 'nesw-resize' },
   { handle: 'w', xFrac: 0, yFrac: 0.5, cursor: 'ew-resize' },
-];
-
-const QUICK_COVER_COLORS = [
-  { label: 'Black', color: '#000000' },
-  { label: 'White', color: '#ffffff' },
-  { label: 'Slate', color: '#475569' },
-  { label: 'Navy', color: '#1e3a8a' },
 ];
 
 function hitTestBoxHandle(
@@ -283,6 +274,16 @@ export function StageCanvas({
     else setUncontrolledZoom(next);
   };
   const [baseStageSize, setBaseStageSize] = useState<{ w: number; h: number } | null>(null);
+  const [isMobileSm, setIsMobileSm] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(max-width: 639px)').matches : false
+  );
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 639px)');
+    const sync = () => setIsMobileSm(mq.matches);
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
   const [decoding, setDecoding] = useState<boolean>(false);
   const [decodeError, setDecodeError] = useState<string | null>(null);
   const [decodeAttempt, setDecodeAttempt] = useState<number>(0);
@@ -928,7 +929,7 @@ export function StageCanvas({
             const maxY = Math.max(...selectedBoxes.map((b) => b.y + b.height));
             return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
           })();
-  const primarySelectedBox = selectedBoxes.length === 1 ? selectedBoxes[0] : null;
+  const dockQuickBar = isMobileSm || zoom > 1;
 
   const piiPlacements = computePiiChipPlacements(piiSuggestions);
   const effectiveBaseSize =
@@ -967,10 +968,10 @@ export function StageCanvas({
   })();
 
   return (
-    <div className="pop-card flex min-w-0 flex-col gap-2.5 overflow-x-clip rounded-2xl p-3 lg:min-h-[calc(100vh-140px)]">
+    <div className="pop-card flex min-w-0 flex-col gap-1.5 overflow-x-clip rounded-2xl p-2 sm:gap-2.5 sm:p-3 lg:min-h-[calc(100vh-140px)]">
       {/* Canvas Integrated Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#e2edfc] pb-2">
-        <div className="flex min-w-0 flex-1 items-center gap-2 text-xs">
+      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#e2edfc] pb-1.5 sm:gap-2 sm:pb-2">
+        <div className="hidden min-w-[140px] flex-1 items-center gap-2 text-xs lg:flex">
           <span
             dir="auto"
             title={safeTitle}
@@ -993,9 +994,9 @@ export function StageCanvas({
           )}
         </div>
 
-        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-          {/* Direct Canvas Interaction Mode Buttons inside Canvas */}
-          <div className="flex items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5">
+        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-1 sm:gap-1.5 lg:flex-none lg:justify-end">
+          {/* Direct Canvas Interaction Mode Buttons — desktop only (mobile uses single MobileBottomDock) */}
+          <div className="hidden items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5 lg:flex">
             <button
               type="button"
               onClick={() => onToolModeChange('preview')}
@@ -1043,7 +1044,7 @@ export function StageCanvas({
               aria-pressed={watermarkTouchDrag}
               onClick={() => setWatermarkTouchDrag((cur) => !cur)}
               title="Toggle touch dragging watermark on mobile screens"
-              className={`inline-flex cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-bold transition-colors ${
+              className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-bold transition-colors lg:min-h-0 ${
                 watermarkTouchDrag
                   ? 'border-slate-900 bg-[#ffde59] text-slate-950'
                   : 'border-[#cfe2fb] bg-[#f7faff] text-slate-700 hover:bg-white hover:text-slate-950'
@@ -1062,54 +1063,57 @@ export function StageCanvas({
             >
               <button
                 type="button"
+                aria-label="Scroll tool"
                 aria-pressed={effectiveRedactTool === 'pan'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('pan');
                 }}
                 title="Scroll / pan page cleanly (P or hold Space)"
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                className={`inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold transition-colors sm:px-2 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'pan'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 <Hand className="h-3.5 w-3.5" aria-hidden="true" />
-                Scroll
+                <span className="hidden sm:inline">Scroll</span>
               </button>
               <button
                 type="button"
+                aria-label="Draw tool"
                 aria-pressed={effectiveRedactTool === 'draw'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('draw');
                 }}
                 title="Draw new cover box (B · Shift + drag to marquee select)"
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                className={`inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold transition-colors sm:px-2 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'draw'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
-                Draw
+                <span className="hidden sm:inline">Draw</span>
               </button>
               <button
                 type="button"
+                aria-label="Select tool"
                 aria-pressed={effectiveRedactTool === 'select'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('select');
                 }}
                 title="Select or move cover boxes (V)"
-                className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
+                className={`inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold transition-colors sm:px-2 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'select'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
                 }`}
               >
                 <MousePointer className="h-3.5 w-3.5" aria-hidden="true" />
-                Select
+                <span className="hidden sm:inline">Select</span>
               </button>
             </div>
           )}
@@ -1122,7 +1126,7 @@ export function StageCanvas({
                   onApplyCrop(cropRect);
                   onExitCrop();
                 }}
-                className="pop-pill-btn inline-flex cursor-pointer items-center gap-1 rounded-lg bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950"
+                className="pop-pill-btn inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950 lg:min-h-0"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
                 Apply crop
@@ -1133,68 +1137,70 @@ export function StageCanvas({
                   onApplyCrop(null);
                   onExitCrop();
                 }}
-                className="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff]"
+                className="min-h-[32px] cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff] lg:min-h-0"
               >
                 Reset
               </button>
               <button
                 type="button"
                 onClick={() => onCancelCrop()}
-                className="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800"
+                className="min-h-[32px] cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800 lg:min-h-0"
               >
                 Cancel
               </button>
             </div>
           )}
 
-          <div className="flex items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-0.5">
-            <button
-              type="button"
-              onClick={() => onRotatePage(-90)}
-              aria-label="Rotate left 90 degrees"
-              title="Rotate left 90° (Q)"
-              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
-            >
-              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => onRotatePage(90)}
-              aria-label="Rotate right 90 degrees"
-              title="Rotate right 90° (E)"
-              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
-            >
-              <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-          </div>
+          <div className="flex items-center gap-1">
+            <div className="flex items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-0.5">
+              <button
+                type="button"
+                onClick={() => onRotatePage(-90)}
+                aria-label="Rotate left 90 degrees"
+                title="Rotate left 90° (Q)"
+                className="inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+              >
+                <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => onRotatePage(90)}
+                aria-label="Rotate right 90 degrees"
+                title="Rotate right 90° (E)"
+                className="inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+              >
+                <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
 
-          <div className="flex items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-0.5">
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
-              aria-label="Zoom out preview"
-              title="Zoom out (-)"
-              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
-            >
-              <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom(1)}
-              title="Reset zoom to 100% (0)"
-              className="tabular-nums cursor-pointer px-1.5 text-xs font-semibold text-slate-800 hover:text-[#155ec2]"
-            >
-              {Math.round(zoom * 100)}%
-            </button>
-            <button
-              type="button"
-              onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
-              aria-label="Zoom in preview"
-              title="Zoom in (+)"
-              className="cursor-pointer rounded p-1 text-slate-700 transition-colors hover:bg-white"
-            >
-              <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            <div className="flex items-center rounded-lg border border-[#cfe2fb] bg-[#f7faff] p-0.5">
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
+                aria-label="Zoom out preview"
+                title="Zoom out (-)"
+                className="inline-flex min-h-[30px] min-w-[28px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+              >
+                <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom(1)}
+                title="Reset zoom to 100% (0)"
+                className="tabular-nums inline-flex min-h-[30px] min-w-[38px] cursor-pointer items-center justify-center px-1 text-[11px] font-semibold text-slate-800 hover:text-[#155ec2] sm:px-1.5 sm:text-xs lg:min-h-[24px]"
+              >
+                {Math.round(zoom * 100)}%
+              </button>
+              <button
+                type="button"
+                onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
+                aria-label="Zoom in preview"
+                title="Zoom in (+)"
+                className="inline-flex min-h-[30px] min-w-[28px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+              >
+                <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
+              </button>
+            </div>
           </div>
         </div>
       </div>
@@ -1231,8 +1237,8 @@ export function StageCanvas({
           ref={stageScrollRef}
           className={
             isZoomedLayout
-              ? 'sky-scrollbar relative flex flex-1 max-h-[72vh] min-h-[300px] overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-4 sm:min-h-[340px] sm:p-6 lg:min-h-[calc(100vh-225px)]'
-              : 'sky-scrollbar relative flex flex-1 min-h-[300px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] px-3 py-7 sm:min-h-[340px] sm:p-6 lg:max-h-[72vh] lg:min-h-[calc(100vh-225px)] lg:overflow-auto'
+              ? 'sky-scrollbar relative flex flex-1 max-h-[38vh] min-h-[200px] overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-3 sm:max-h-[48vh] sm:min-h-[260px] sm:p-5 lg:max-h-[72vh] lg:min-h-[calc(100vh-225px)] lg:p-6'
+              : 'sky-scrollbar relative flex flex-1 min-h-[200px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] px-2.5 py-3 sm:min-h-[260px] sm:p-5 lg:max-h-[72vh] lg:min-h-[calc(100vh-225px)] lg:overflow-auto lg:p-6'
           }
         >
           <div
@@ -1286,7 +1292,7 @@ export function StageCanvas({
               className={
                 isZoomedLayout
                   ? 'block h-full w-full rounded-[2px] bg-white'
-                  : 'block max-h-[63vh] max-w-full rounded-[2px] bg-white lg:max-h-[66vh]'
+                  : 'block max-h-[36vh] max-w-full rounded-[2px] bg-white sm:max-h-[44vh] lg:max-h-[66vh]'
               }
             />
 
@@ -1320,10 +1326,10 @@ export function StageCanvas({
                       width: `${s.stageRect.width * 100}%`,
                       height: `${s.stageRect.height * 100}%`,
                     }}
-                    className="group absolute z-10 cursor-pointer rounded-[3px] border-2 border-dashed border-[#155ec2] bg-[#55abff]/15 transition-colors hover:bg-[#55abff]/35 focus-visible:outline-2 focus-visible:outline-[#155ec2]"
+                    className="group absolute z-10 pointer-events-none cursor-pointer rounded-[3px] border-2 border-dashed border-[#155ec2] bg-[#55abff]/15 transition-colors hover:bg-[#55abff]/35 focus-visible:outline-2 focus-visible:outline-[#155ec2] sm:pointer-events-auto"
                   >
                     <span
-                      className={`rd-pii-chip pointer-events-none absolute whitespace-nowrap rounded bg-slate-900 px-1 py-0.5 text-[9px] leading-none font-bold text-white shadow sm:px-1.5 sm:text-[10px] ${vPosClass} ${hPosClass} ${visClass}`}
+                      className={`rd-pii-chip pointer-events-none absolute hidden whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white shadow sm:inline-block ${vPosClass} ${hPosClass} ${visClass}`}
                     >
                       {s.label}
                     </span>
@@ -1378,112 +1384,21 @@ export function StageCanvas({
               />
             )}
 
-            {/* Selected Box(es) Custom Color / Blur Mini Bar */}
-            {miniBarBoundsStyle && (
-              <div
-                onPointerDown={(e) => e.stopPropagation()}
-                style={miniBarBoundsStyle.vars}
-                className={`absolute z-20 flex max-w-[calc(100%-8px)] flex-wrap items-center justify-center gap-1 rounded-2xl border border-slate-900 bg-slate-900 px-2 py-1 text-[10px] font-semibold text-white shadow-lg max-sm:inset-x-1 max-sm:mx-auto max-sm:w-fit sm:w-max sm:flex-nowrap sm:rounded-full sm:[left:var(--mb-left)] sm:[right:var(--mb-right)] ${miniBarBoundsStyle.verticalClass}`}
-              >
-                {selectedBoxes.length > 1 && (
-                  <span className="tabular-nums mr-0.5 rounded-full bg-white/15 px-1.5 py-0.5 text-[10px] font-bold text-[#93c5fd]">
-                    {selectedBoxes.length}
-                  </span>
-                )}
-                {QUICK_COVER_COLORS.map((c) => {
-                  const selected =
-                    selectedBoxes.length > 0 &&
-                    selectedBoxes.every(
-                      (b) =>
-                        isSolidColorMode(b.mode) &&
-                        (b.color ?? (b.mode === 'solid-white' ? '#ffffff' : '#000000')).toLowerCase() ===
-                          c.color
-                    );
-                  return (
-                    <button
-                      key={c.color}
-                      type="button"
-                      aria-label={`Box color ${c.label}`}
-                      onClick={() => {
-                        const allPattern = selectedBoxes.every((b) => b.mode === 'pattern');
-                        onUpdateRedactions(
-                          selectedRedactionIds,
-                          resolveColorSelectionPatch(c.color, allPattern ? 'pattern' : 'solid-black')
-                        );
-                      }}
-                      style={{ backgroundColor: c.color }}
-                      className={`h-3.5 w-3.5 cursor-pointer rounded-full border ${
-                        selected ? 'border-[#55abff] ring-1 ring-[#55abff]' : 'border-white/40'
-                      }`}
-                    />
-                  );
-                })}
-                <button
-                  type="button"
-                  onClick={() =>
-                    onUpdateRedactions(selectedRedactionIds, {
-                      mode: 'auto-bg',
-                      color: undefined,
-                    })
-                  }
-                  className={`ml-0.5 cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
-                    selectedBoxes.every((b) => b.mode === 'auto-bg')
-                      ? 'bg-[#55abff] text-slate-950'
-                      : 'text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  Erase
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    onUpdateRedactions(selectedRedactionIds, {
-                      mode: 'pixelate',
-                      blurBlockSize: primarySelectedBox?.blurBlockSize ?? activeBlurBlockSize,
-                      blurVariant: primarySelectedBox?.blurVariant ?? activeBlurVariant,
-                    });
-                    showCanvasHint(
-                      'Blur obscures visuals cleanly; use Color, Erase, or Pattern for ID numbers.'
-                    );
-                  }}
-                  className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
-                    selectedBoxes.every((b) => b.mode === 'pixelate')
-                      ? 'bg-[#55abff] text-slate-950'
-                      : 'text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  Blur
-                </button>
-                <button
-                  type="button"
-                  aria-label="Mask selected boxes with asterisks"
-                  onClick={() =>
-                    onUpdateRedactions(
-                      selectedRedactionIds,
-                      buildMaskStarsPatch(primarySelectedBox?.maskChar ?? activeMaskChar)
-                    )
-                  }
-                  className={`cursor-pointer rounded-full px-1.5 py-0.5 transition-colors ${
-                    selectedBoxes.every((b) => b.mode === 'mask-stars')
-                      ? 'bg-[#55abff] text-slate-950'
-                      : 'text-slate-200 hover:bg-white/15'
-                  }`}
-                >
-                  ****
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onDeleteRedactions(selectedRedactionIds)}
-                  aria-label={
-                    selectedBoxes.length > 1
-                      ? `Delete ${selectedBoxes.length} selected boxes`
-                      : 'Delete selected box'
-                  }
-                  className="ml-0.5 cursor-pointer rounded-full p-0.5 text-red-300 hover:bg-red-500/30 hover:text-white"
-                >
-                  <Trash2 className="h-3 w-3" aria-hidden="true" />
-                </button>
-              </div>
+            {/* Selected Box(es) Floating Quick Bar (unzoomed sm+ only; docked outside zoom surface on < sm or zoom > 1) */}
+            {!dockQuickBar && miniBarBoundsStyle && (
+              <SelectionQuickBar
+                variant="floating"
+                selectedBoxes={selectedBoxes}
+                selectedIds={selectedRedactionIds}
+                activeBlurBlockSize={activeBlurBlockSize}
+                activeBlurVariant={activeBlurVariant}
+                activeMaskChar={activeMaskChar}
+                onUpdateRedactions={onUpdateRedactions}
+                onDeleteRedactions={onDeleteRedactions}
+                onHint={showCanvasHint}
+                floatingStyle={miniBarBoundsStyle.vars}
+                floatingClassName={`max-sm:inset-x-1 max-sm:mx-auto max-sm:w-fit sm:rounded-full sm:[left:var(--mb-left)] sm:[right:var(--mb-right)] ${miniBarBoundsStyle.verticalClass}`}
+              />
             )}
 
             {draftBox && (
@@ -1553,6 +1468,20 @@ export function StageCanvas({
         </div>
       )}
 
+      {dockQuickBar && toolMode === 'redact' && selectedBoxes.length > 0 && !decodeError && (
+        <SelectionQuickBar
+          variant="docked"
+          selectedBoxes={selectedBoxes}
+          selectedIds={selectedRedactionIds}
+          activeBlurBlockSize={activeBlurBlockSize}
+          activeBlurVariant={activeBlurVariant}
+          activeMaskChar={activeMaskChar}
+          onUpdateRedactions={onUpdateRedactions}
+          onDeleteRedactions={onDeleteRedactions}
+          onHint={showCanvasHint}
+        />
+      )}
+
       {(eyedropperActive || canvasHint || watermarkSuppressionReason || toolMode === 'inspect') && !decodeError && (
         <div
           role="status"
@@ -1580,7 +1509,7 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={onUnmutePageWatermark}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff]"
+                className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff] lg:min-h-0 lg:px-2 lg:py-0.5"
               >
                 <Eye className="h-3 w-3" aria-hidden="true" />
                 Show on page
@@ -1590,7 +1519,7 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={onShowActiveLayer}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff]"
+                className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff] lg:min-h-0 lg:px-2 lg:py-0.5"
               >
                 <Eye className="h-3 w-3" aria-hidden="true" />
                 Show layer
@@ -1600,7 +1529,7 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={() => onToolModeChange('preview')}
-                className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff]"
+                className="hidden cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff] lg:inline-flex"
               >
                 <Move className="h-3 w-3" aria-hidden="true" />
                 Watermark

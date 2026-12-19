@@ -14,6 +14,7 @@
     "check": "astro check && tsc --noEmit",
     "test": "vitest run",
     "hygiene": "node scripts/check-hygiene.mjs",
+    "verify:mobile": "node scripts/verify-mobile-ux.mjs",
     "screenshots": "node scripts/capture-ui-screenshots.mjs"
   },
   "dependencies": {

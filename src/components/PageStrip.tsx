@@ -216,7 +216,7 @@ export function PageStrip({
               return (
                 <div
                   key={page.id}
-                  className={`flex w-28 shrink-0 flex-col rounded-xl p-1.5 text-left transition-colors lg:w-full ${
+                  className={`flex w-40 shrink-0 flex-col rounded-xl p-1.5 text-left transition-colors lg:w-full ${
                     isActive
                       ? 'border-2 border-[#155ec2] bg-[#e4efff]'
                       : 'border border-[#dcebfa] bg-[#f5f9ff] hover:border-[#93c5fd] hover:bg-[#eaf2ff]'
@@ -260,29 +260,33 @@ export function PageStrip({
                       title={page.sourceName.trim() || 'Untitled'}
                       className="mb-1 min-w-0 truncate text-[11px] font-semibold text-slate-800"
                     >
-                      {smartMiddleTruncate(page.sourceName)}
+                      {smartMiddleTruncate(
+                        pages.length === 1
+                          ? page.sourceName.replace(/\s*\(p\.\d+\)$/i, '')
+                          : page.sourceName
+                      )}
                     </p>
                   </button>
 
-                  <div className="flex items-center justify-between gap-1 text-slate-500">
+                  <div className="flex items-center justify-between gap-0.5 text-slate-500">
                     <div className="flex items-center gap-0.5">
                       <button
                         type="button"
                         onClick={() => onMove(page.id, -1)}
                         disabled={index === 0}
                         aria-label={`Move page ${index + 1} earlier`}
-                        className="inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
+                        className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30 lg:min-h-[28px] lg:min-w-[24px]"
                       >
-                        <ArrowLeft className="h-3 w-3" aria-hidden="true" />
+                        <ArrowLeft className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
                       </button>
                       <button
                         type="button"
                         onClick={() => onMove(page.id, 1)}
                         disabled={index === pages.length - 1}
                         aria-label={`Move page ${index + 1} later`}
-                        className="inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30"
+                        className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30 lg:min-h-[28px] lg:min-w-[24px]"
                       >
-                        <ArrowRight className="h-3 w-3" aria-hidden="true" />
+                        <ArrowRight className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
                       </button>
                     </div>
 
@@ -296,25 +300,25 @@ export function PageStrip({
                             : `Unmute watermarks on page ${index + 1}`
                         }
                         title={page.applyWatermark ? 'Watermarks active' : 'Watermarks muted'}
-                        className={`inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors ${
+                        className={`inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors lg:min-h-[28px] lg:min-w-[24px] ${
                           page.applyWatermark
                             ? 'text-[#155ec2] hover:bg-white'
                             : 'text-slate-500 hover:bg-white hover:text-slate-900'
                         }`}
                       >
                         {page.applyWatermark ? (
-                          <Eye className="h-3 w-3" aria-hidden="true" />
+                          <Eye className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
                         ) : (
-                          <EyeOff className="h-3 w-3" aria-hidden="true" />
+                          <EyeOff className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
                         )}
                       </button>
                       <button
                         type="button"
                         onClick={() => onDelete(page.id)}
                         aria-label={`Remove page ${index + 1}`}
-                        className="inline-flex min-h-[28px] min-w-[24px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600"
+                        className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 lg:min-h-[28px] lg:min-w-[24px]"
                       >
-                        <Trash2 className="h-3 w-3" aria-hidden="true" />
+                        <Trash2 className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
                       </button>
                     </div>
                   </div>

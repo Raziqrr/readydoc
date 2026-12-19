@@ -1,5 +1,6 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
+import Breadcrumb from '../components/Breadcrumb.astro';
 import OfflineProofTest from '../components/OfflineProofTest.astro';
 import { buildOrganizationJsonLd } from '../lib/seo';
 
@@ -22,11 +23,7 @@ const aboutJsonLd = [
   jsonLd={aboutJsonLd}
 >
   <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-6 sm:p-8">
-    <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-xs font-semibold text-slate-500">
-      <a href="/" class="hover:text-[#155ec2]">Home</a>
-      <span aria-hidden="true">/</span>
-      <span class="text-slate-900">About</span>
-    </nav>
+    <Breadcrumb items={[{ label: 'Home', href: '/' }, { label: 'About' }]} />
 
     <header class="border-b border-[#dcebfa] pb-5">
       <h1 class="font-display text-2xl font-bold leading-[1.14] text-slate-950 sm:text-4xl">

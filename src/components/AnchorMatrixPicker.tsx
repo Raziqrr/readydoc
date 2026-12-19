@@ -41,6 +41,7 @@ export function AnchorMatrixPicker({
   onChangeCustomPos,
 }: AnchorMatrixPickerProps) {
   const frameRef = useRef<HTMLDivElement | null>(null);
+  const activePointerIdRef = useRef<number | null>(null);
   const resolvedAnchor = activeCornerAnchor ?? defaultCornerAnchor;
 
   function updateFromPointer(clientX: number, clientY: number) {
@@ -53,6 +54,15 @@ export function AnchorMatrixPicker({
     onChangeCustomPos(Number(nx.toFixed(2)), Number(ny.toFixed(2)));
   }
 
+  function releasePointer(target: HTMLDivElement, pointerId: number) {
+    if (activePointerIdRef.current === pointerId) {
+      activePointerIdRef.current = null;
+    }
+    if (target.hasPointerCapture(pointerId)) {
+      target.releasePointerCapture(pointerId);
+    }
+  }
+
   return (
     <div
       ref={frameRef}
@@ -60,18 +70,24 @@ export function AnchorMatrixPicker({
       aria-label="Visual 3 by 3 placement grid and free drag pad"
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('button')) return;
+        activePointerIdRef.current = e.pointerId;
         e.currentTarget.setPointerCapture(e.pointerId);
         updateFromPointer(e.clientX, e.clientY);
       }}
       onPointerMove={(e) => {
-        if (e.buttons !== 1) return;
-        if ((e.target as HTMLElement).closest('button')) return;
+        if (activePointerIdRef.current !== e.pointerId) return;
         updateFromPointer(e.clientX, e.clientY);
       }}
-      className="relative h-[78px] w-[96px] shrink-0 touch-none cursor-crosshair select-none rounded-xl border border-slate-300 bg-[#f5f9ff] p-2 shadow-inner"
+      onPointerUp={(e) => {
+        releasePointer(e.currentTarget, e.pointerId);
+      }}
+      onPointerCancel={(e) => {
+        releasePointer(e.currentTarget, e.pointerId);
+      }}
+      className="relative h-[104px] w-[108px] shrink-0 touch-none cursor-crosshair select-none rounded-xl border border-slate-300 bg-[#f5f9ff] p-2 shadow-inner sm:h-[84px] sm:w-[96px] sm:p-1.5"
     >
       {/* Blueprint alignment crosshairs */}
-      <div aria-hidden="true" className="pointer-events-none absolute inset-2">
+      <div aria-hidden="true" className="pointer-events-none absolute inset-2 sm:inset-1.5">
         <div className="absolute inset-x-0 top-1/2 h-px -translate-y-1/2 bg-[#cfe2fb]" />
         <div className="absolute inset-y-0 left-1/2 w-px -translate-x-1/2 bg-[#cfe2fb]" />
         <div className="h-full w-full rounded border border-dashed border-[#bdd8fc]" />
@@ -99,7 +115,7 @@ export function AnchorMatrixPicker({
                   onChangeCustomPos(pt.x, pt.y);
                 }
               }}
-              className="flex h-4 w-4 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-[#155ec2]"
+              className="flex h-7 w-7 cursor-pointer items-center justify-center rounded-sm focus-visible:ring-2 focus-visible:ring-[#155ec2] sm:h-6 sm:w-6"
             >
               <span
                 className={`block rounded-full transition-[width,height,background-color,transform] duration-150 ${

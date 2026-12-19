@@ -43,7 +43,8 @@ function renderSpecimenCardContent(portraitUrl: string) {
         <div className="flex min-w-0 items-center gap-2">
           <div className="h-3.5 w-3.5 shrink-0 rounded-sm bg-[#155ec2]" />
           <span className="font-display truncate text-[11px] font-bold tracking-[0.06em] text-[#155ec2]">
-            SPECIMEN IDENTITY CARD
+            <span className="sm:hidden">SPECIMEN ID</span>
+            <span className="hidden sm:inline">SPECIMEN IDENTITY CARD</span>
           </span>
         </div>
         <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-slate-600">
@@ -150,18 +151,18 @@ function renderStatementContent(redactBarStyle: 'none' | 'solid' | 'pixelate', r
         </span>
       </div>
 
-      <div className="my-2.5 space-y-2 text-xs">
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <span className="font-medium text-slate-600">Account</span>
-          {showMask ? maskBox('w-28 sm:w-32') : <span className="tabular-nums font-bold text-slate-900">4829-7710-9012</span>}
+      <div className="my-2.5 space-y-2 text-[11px] sm:text-xs">
+        <div className="flex min-h-[28px] items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <span className="shrink-0 font-medium text-slate-600">Account</span>
+          {showMask ? maskBox('w-24 sm:w-32') : <span className="tabular-nums whitespace-nowrap font-bold text-slate-900">4829-7710-9012</span>}
         </div>
-        <div className="flex items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
-          <span className="font-medium text-slate-600">Routing</span>
-          {showMask ? maskBox('w-20 sm:w-24') : <span className="tabular-nums font-semibold text-slate-900">0210-000-21</span>}
+        <div className="flex min-h-[28px] items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+          <span className="shrink-0 font-medium text-slate-600">Routing</span>
+          {showMask ? maskBox('w-20 sm:w-24') : <span className="tabular-nums whitespace-nowrap font-semibold text-slate-900">0210-000-21</span>}
         </div>
-        <div className="flex items-center justify-between px-2.5 py-0.5">
-          <span className="font-medium text-slate-600">Balance</span>
-          <span className="tabular-nums font-bold text-slate-900">$14,820.50</span>
+        <div className="flex min-h-[26px] items-center justify-between gap-2 px-2.5 py-0.5">
+          <span className="shrink-0 font-medium text-slate-600">Balance</span>
+          <span className="tabular-nums whitespace-nowrap font-bold text-slate-900">$14,820.50</span>
         </div>
       </div>
 
@@ -311,7 +312,8 @@ export function IntakeSpecimenPreview({
         </span>
       </div>
 
-      {/* Interactive Before / After Proof Card Stage with end-to-end scan overtravel */}
+      {/* Interactive Before / After Proof Card Stage — divider & clip share identical box */}
+      <div className="px-1.5 sm:px-3.5">
       <div
         ref={stageRef}
         onPointerDown={(e) => {
@@ -336,11 +338,11 @@ export function IntakeSpecimenPreview({
             e.currentTarget.releasePointerCapture(e.pointerId);
           }
         }}
-        className="relative touch-pan-y px-1.5 select-none sm:px-3.5"
+        className="relative touch-pan-y select-none"
       >
-        <div className="relative min-h-[252px] w-full sm:aspect-[16/10] sm:min-h-[228px]">
+        <div className="relative h-[252px] w-full sm:aspect-[16/10] sm:h-auto sm:min-h-[228px]">
           {/* Layer 1 (Base): Protected / Processed Output (After) */}
-          <div className="relative h-full min-h-[252px] w-full sm:absolute sm:inset-0 sm:min-h-0">
+          <div className="absolute inset-0">
             {activeTab === 'redact'
               ? renderStatementContent(redactMode, redactionColor)
               : activeTab === 'export'
@@ -435,7 +437,7 @@ export function IntakeSpecimenPreview({
           <div
             aria-hidden="true"
             className="pointer-events-none absolute inset-0"
-            style={{ clipPath: `inset(0 ${100 - Math.max(0, Math.min(100, ((splitPct - 4) / 92) * 100))}% 0 0)` }}
+            style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
           >
             {activeTab === 'redact'
               ? renderStatementContent('none', '#000000')
@@ -502,6 +504,7 @@ export function IntakeSpecimenPreview({
             </div>
           </div>
         </div>
+      </div>
       </div>
 
       {/* Interactive status + 1-click editor launcher */}

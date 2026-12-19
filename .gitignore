@@ -7,6 +7,8 @@ screenshots/
 .agent_reports/
 .agents/
 .claude/
+.impeccable/config.local.json
+.impeccable/hook.cache.json
 docs/
 .tidy-skill.json
 .env

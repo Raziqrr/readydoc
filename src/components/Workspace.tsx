@@ -56,6 +56,8 @@ import {
 } from '../lib/presets';
 import type { ExportReceiptSummary, InspectorTab } from './InspectorPanel';
 import { IntakeSpecimenPreview } from './IntakeSpecimenPreview';
+import { MobileBottomDock } from './MobileBottomDock';
+import { MobilePagesSheet } from './MobilePagesSheet';
 import { PresetThumb, type PresetThumbKind } from './PresetThumb';
 import type { StageToolMode } from './StageCanvas';
 
@@ -181,6 +183,7 @@ export function Workspace({
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const studioRootRef = useRef<HTMLDivElement | null>(null);
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
+  const pagesTriggerRef = useRef<HTMLButtonElement | null>(null);
   const handleTrySampleRef = useRef<() => void>(() => {});
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
   const thumbJobGenRef = useRef<Map<string, number>>(new Map());
@@ -194,6 +197,72 @@ export function Workspace({
   const [redactPointerTool, setRedactPointerTool] = useState<StudioRedactPointerTool>('draw');
   const [spacePanHeld, setSpacePanHeld] = useState<boolean>(false);
   const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState<boolean>(false);
+  const [mobilePagesOpen, setMobilePagesOpen] = useState<boolean>(false);
+  const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
+  const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
+    typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
+  );
+
+  useEffect(() => {
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const sync = () => {
+      setIsDesktopLg(mq.matches);
+      if (mq.matches) {
+        setMobilePagesOpen(false);
+        setMobileKeyboardOpen(false);
+      }
+    };
+    sync();
+    mq.addEventListener('change', sync);
+    return () => mq.removeEventListener('change', sync);
+  }, []);
+
+  useEffect(() => {
+    if (isDesktopLg) return;
+    const isTextInput = (el: EventTarget | null): boolean => {
+      if (!(el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement)) return false;
+      if (el instanceof HTMLTextAreaElement) return true;
+      const t = el.type.toLowerCase();
+      return t === 'text' || t === 'search' || t === 'number' || t === 'email' || t === 'url' || t === 'tel';
+    };
+    let focusedText = false;
+    let focusTimer: ReturnType<typeof setTimeout> | null = null;
+    const sync = () => {
+      const vv = window.visualViewport;
+      const shrunk = vv ? vv.height < window.innerHeight * 0.78 : false;
+      setMobileKeyboardOpen(focusedText || shrunk);
+    };
+    const onFocusIn = (e: FocusEvent) => {
+      if (isTextInput(e.target)) {
+        focusedText = true;
+        sync();
+      }
+    };
+    const onFocusOut = () => {
+      if (focusTimer) clearTimeout(focusTimer);
+      focusTimer = setTimeout(() => {
+        focusedText = isTextInput(document.activeElement);
+        sync();
+      }, 60);
+    };
+    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusout', onFocusOut);
+    window.visualViewport?.addEventListener('resize', sync);
+    window.addEventListener('resize', sync);
+    sync();
+    return () => {
+      if (focusTimer) clearTimeout(focusTimer);
+      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusout', onFocusOut);
+      window.visualViewport?.removeEventListener('resize', sync);
+      window.removeEventListener('resize', sync);
+    };
+  }, [isDesktopLg]);
+
+  const closeMobilePages = useCallback(() => {
+    setMobilePagesOpen(false);
+    requestAnimationFrame(() => pagesTriggerRef.current?.focus());
+  }, []);
 
   const [history, setHistory] = useState<StudioHistory>(() => {
     const initialLayer = {
@@ -1196,6 +1265,12 @@ export function Workspace({
     : null;
 
   latestShortcutDispatchRef.current = (e: KeyboardEvent) => {
+    if (
+      typeof document !== 'undefined' &&
+      document.getElementById('rd-nav-drawer')?.hasAttribute('data-open')
+    ) {
+      return;
+    }
     const activeEl = typeof document !== 'undefined' ? document.activeElement : null;
     const rawTarget = e.target;
     const targetNode =
@@ -1241,7 +1316,9 @@ export function Workspace({
         pageRedactionCount: activePage?.redactions.length ?? 0,
         eyedropperActive,
         shortcutsHelpOpen,
-        hasBlockingModal: Boolean(confirmResetOpen || pendingBlockedExport || pendingLargeFiles),
+        hasBlockingModal: Boolean(
+          confirmResetOpen || pendingBlockedExport || pendingLargeFiles || mobilePagesOpen
+        ),
         exporting,
         ingesting,
         pageCount: pagesRef.current.length,
@@ -1351,7 +1428,8 @@ export function Workspace({
         setShortcutsHelpOpen(false);
         return;
       case 'dismiss-blocking-modal':
-        if (confirmResetOpen) setConfirmResetOpen(false);
+        if (mobilePagesOpen) closeMobilePages();
+        else if (confirmResetOpen) setConfirmResetOpen(false);
         else if (pendingBlockedExport) setPendingBlockedExport(null);
         else if (pendingLargeFiles) setPendingLargeFiles(null);
         return;
@@ -1690,13 +1768,101 @@ export function Workspace({
             setDragOver(false);
             if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
           }}
-          className="rd-enter space-y-3"
+          className={`rd-enter space-y-2 lg:space-y-3 ${
+            !mobileKeyboardOpen ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-0' : ''
+          }`}
         >
           {/* Minimal Top Dock */}
           <h1 className="sr-only">
             ReadyDoc Studio — {activePage?.sourceName ?? 'Workspace'}
           </h1>
-          <div className="pop-card flex flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2">
+
+          {/* Compact single-row Mobile Studio Top Bar (no Download at top — lives in bottom dock) */}
+          <div className="pop-card flex min-h-[48px] items-center justify-between gap-2 rounded-2xl px-2 py-1 lg:hidden">
+            <button
+              type="button"
+              onClick={() => setConfirmResetOpen((open) => !open)}
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#e4efff]"
+            >
+              <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+              <span>Back</span>
+            </button>
+
+            <button
+              ref={pagesTriggerRef}
+              type="button"
+              onClick={() => setMobilePagesOpen(true)}
+              aria-expanded={mobilePagesOpen}
+              aria-haspopup="dialog"
+              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-[#e4efff]"
+            >
+              <Layers className="h-3.5 w-3.5 shrink-0 text-[#155ec2]" aria-hidden="true" />
+              <span>Pages</span>
+              <span className="tabular-nums rounded-md bg-[#e4efff] px-1.5 py-0.5 text-[11px] font-bold text-[#155ec2]">
+                {pages.length}
+              </span>
+            </button>
+
+            <div className="flex items-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-0.5">
+              <button
+                type="button"
+                disabled={!canUndo}
+                onClick={handleUndo}
+                aria-label="Undo"
+                className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
+              >
+                <Undo2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+              <button
+                type="button"
+                disabled={!canRedo}
+                onClick={handleRedo}
+                aria-label="Redo"
+                className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
+              >
+                <Redo2 className="h-4 w-4" aria-hidden="true" />
+              </button>
+            </div>
+          </div>
+
+          {(ingesting || exporting || statusToast) && (
+            <div className="px-1 lg:hidden" aria-live="polite">
+              {ingesting ? (
+                <span className="inline-block max-w-full truncate rounded-lg bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#155ec2]">
+                  {ingestMessage ?? 'Opening files…'}
+                </span>
+              ) : exporting ? (
+                <div className="flex flex-col gap-1 rounded-xl border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1.5">
+                  <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#155ec2]">
+                    <span className="truncate">{exportProgress ?? 'Saving…'}</span>
+                    {exportStep && exportStep.total > 0 && (
+                      <span className="tabular-nums shrink-0">
+                        {Math.min(100, Math.round((exportStep.current / exportStep.total) * 100))}%
+                      </span>
+                    )}
+                  </div>
+                  <div className="h-1.5 w-full overflow-hidden rounded-full bg-[#dcebfa]">
+                    <div
+                      className="h-full rounded-full bg-[#55abff] transition-[width] duration-150"
+                      style={{
+                        width:
+                          exportStep && exportStep.total > 0
+                            ? `${Math.min(100, Math.max(8, Math.round((exportStep.current / exportStep.total) * 100)))}%`
+                            : '35%',
+                      }}
+                    />
+                  </div>
+                </div>
+              ) : statusToast ? (
+                <span className="rd-receipt-in inline-block max-w-full truncate rounded-lg border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#155ec2]">
+                  {statusToast}
+                </span>
+              ) : null}
+            </div>
+          )}
+
+          {/* Desktop Top Dock */}
+          <div className="pop-card hidden flex-wrap items-center justify-between gap-2 rounded-2xl px-3 py-2 lg:flex">
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
@@ -1886,47 +2052,55 @@ export function Workspace({
               </div>
             }
           >
-            <div className="grid grid-cols-1 gap-3.5 lg:grid-cols-[156px_minmax(0,1fr)_336px] lg:items-start">
-            <PageStrip
-              pages={pages}
-              layers={layers}
-              activeId={activePage?.id ?? null}
-              onSelect={selectPageById}
-              onMove={handleMovePage}
-              onDelete={handleDeletePage}
-              onToggleWatermark={(id) => {
-                const target = pagesRef.current.find((p) => p.id === id);
-                applyStudioEdit((cur) => ({
-                  ...cur,
-                  pages: cur.pages.map((p) =>
-                    p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p
-                  ),
-                }));
-                if (target) {
+            <div className="grid grid-cols-1 gap-2.5 lg:grid-cols-[156px_minmax(0,1fr)_336px] lg:items-start lg:gap-3.5">
+            {isDesktopLg && (
+              <PageStrip
+                pages={pages}
+                layers={layers}
+                activeId={activePage?.id ?? null}
+                onSelect={selectPageById}
+                onMove={handleMovePage}
+                onDelete={handleDeletePage}
+                onToggleWatermark={(id) => {
+                  const target = pagesRef.current.find((p) => p.id === id);
+                  applyStudioEdit((cur) => ({
+                    ...cur,
+                    pages: cur.pages.map((p) =>
+                      p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p
+                    ),
+                  }));
+                  if (target) {
+                    showStatusToast(
+                      target.applyWatermark ? 'Watermarks muted on page' : 'Watermarks shown on page'
+                    );
+                  }
+                }}
+                onToggleFirstPageOnlyWatermark={(firstOnly) => {
+                  applyStudioEdit((cur) => ({
+                    ...cur,
+                    pages: cur.pages.map((p, idx) => ({
+                      ...p,
+                      applyWatermark: idx === 0 ? true : !firstOnly,
+                    })),
+                  }));
                   showStatusToast(
-                    target.applyWatermark ? 'Watermarks muted on page' : 'Watermarks shown on page'
+                    firstOnly
+                      ? 'Watermarks set to page 1 only'
+                      : `Watermarks shown on all ${pagesRef.current.length} pages`
                   );
-                }
-              }}
-              onToggleFirstPageOnlyWatermark={(firstOnly) => {
-                applyStudioEdit((cur) => ({
-                  ...cur,
-                  pages: cur.pages.map((p, idx) => ({
-                    ...p,
-                    applyWatermark: idx === 0 ? true : !firstOnly,
-                  })),
-                }));
-                showStatusToast(
-                  firstOnly
-                    ? 'Watermarks set to page 1 only'
-                    : `Watermarks shown on all ${pagesRef.current.length} pages`
-                );
-              }}
-              onAddMore={() => fileInputRef.current?.click()}
-              onDropFiles={(files) => handleIncomingFiles(files)}
-            />
+                }}
+                onAddMore={() => fileInputRef.current?.click()}
+                onDropFiles={(files) => handleIncomingFiles(files)}
+              />
+            )}
 
-            <div className="min-w-0">
+            <div
+              className={`min-w-0 ${
+                !mobileKeyboardOpen
+                  ? 'sticky top-0 z-10 bg-[#eef5ff] pb-1 lg:static lg:bg-transparent lg:pb-0'
+                  : ''
+              }`}
+            >
 
               {activePage && (
                 <StageCanvas
@@ -2165,7 +2339,76 @@ export function Workspace({
             />
           </div>
           </Suspense>
+
+          {!isDesktopLg && (
+            <MobilePagesSheet
+              open={mobilePagesOpen}
+              pageCount={pages.length}
+              onClose={closeMobilePages}
+            >
+              <Suspense fallback={null}>
+                <PageStrip
+                  pages={pages}
+                  layers={layers}
+                  activeId={activePage?.id ?? null}
+                  onSelect={(id) => {
+                    selectPageById(id);
+                    closeMobilePages();
+                  }}
+                  onMove={handleMovePage}
+                  onDelete={handleDeletePage}
+                  onToggleWatermark={(id) => {
+                    const target = pagesRef.current.find((p) => p.id === id);
+                    applyStudioEdit((cur) => ({
+                      ...cur,
+                      pages: cur.pages.map((p) =>
+                        p.id === id ? { ...p, applyWatermark: !p.applyWatermark } : p
+                      ),
+                    }));
+                    if (target) {
+                      showStatusToast(
+                        target.applyWatermark ? 'Watermarks muted on page' : 'Watermarks shown on page'
+                      );
+                    }
+                  }}
+                  onToggleFirstPageOnlyWatermark={(firstOnly) => {
+                    applyStudioEdit((cur) => ({
+                      ...cur,
+                      pages: cur.pages.map((p, idx) => ({
+                        ...p,
+                        applyWatermark: idx === 0 ? true : !firstOnly,
+                      })),
+                    }));
+                    showStatusToast(
+                      firstOnly
+                        ? 'Watermarks set to page 1 only'
+                        : `Watermarks shown on all ${pagesRef.current.length} pages`
+                    );
+                  }}
+                  onAddMore={() => {
+                    closeMobilePages();
+                    fileInputRef.current?.click();
+                  }}
+                  onDropFiles={(files) => {
+                    closeMobilePages();
+                    handleIncomingFiles(files);
+                  }}
+                />
+              </Suspense>
+            </MobilePagesSheet>
+          )}
         </div>
+      )}
+
+      {pages.length > 0 && (
+        <MobileBottomDock
+          activeMode={toolMode}
+          exporting={exporting}
+          hidden={mobileKeyboardOpen || mobilePagesOpen}
+          onSelectMode={switchStudioMode}
+          onDownload={() => void handleExport()}
+          formatText={topFormatText}
+        />
       )}
     </div>
   );

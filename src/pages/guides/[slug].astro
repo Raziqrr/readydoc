@@ -1,6 +1,7 @@
 ---
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import AdSlot from '../../components/AdSlot.astro';
+import Breadcrumb from '../../components/Breadcrumb.astro';
 import GuideVisual from '../../components/GuideVisual.astro';
 import { isAdSlotConfigured } from '../../lib/ads/adapter';
 import { GUIDES, type GuideEntry } from '../../lib/guides';
@@ -82,13 +83,13 @@ const jsonLd = [
   jsonLd={jsonLd}
 >
   <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-5 sm:p-8">
-    <nav aria-label="Breadcrumb" class="flex flex-wrap items-center gap-1.5 text-xs font-semibold text-slate-500">
-      <a href="/" class="hover:text-[#155ec2]">Home</a>
-      <span aria-hidden="true">/</span>
-      <a href="/guides/" class="hover:text-[#155ec2]">Guides</a>
-      <span aria-hidden="true">/</span>
-      <span class="truncate text-slate-900">{guide.category}</span>
-    </nav>
+    <Breadcrumb
+      items={[
+        { label: 'Home', href: '/' },
+        { label: 'Guides', href: '/guides/' },
+        { label: guide.category },
+      ]}
+    />
 
     <header class="space-y-2.5 border-b border-[#dcebfa] pb-5">
       <div class="flex flex-wrap items-center gap-2 text-xs font-semibold text-[#155ec2]">
@@ -128,7 +129,7 @@ const jsonLd = [
               <button
                 type="button"
                 data-copy-template={section.copyTemplate}
-                class="cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2] transition-colors hover:bg-[#55abff] hover:text-slate-950"
+                class="inline-flex min-h-[28px] cursor-pointer items-center rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2] transition-colors hover:bg-[#55abff] hover:text-slate-950"
               >
                 Copy
               </button>
@@ -217,7 +218,7 @@ const jsonLd = [
       >
         {guide.ctaLabel} →
       </a>
-      <a href="/guides/" class="text-xs font-bold text-[#155ec2] hover:underline">
+      <a href="/guides/" class="inline-flex min-h-[24px] items-center text-xs font-bold text-[#155ec2] hover:underline">
         All {GUIDES.length} guides →
       </a>
     </div>
