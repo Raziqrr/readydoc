@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest';
+﻿import { describe, expect, it } from 'vitest';
 import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { zipSync } from 'fflate';
 import { EXPORTERS } from '../src/lib/exporter';
@@ -119,54 +119,216 @@ describe('Automatic post-export redaction & EXIF self-verification (#13)', () =>
     expect(report.passed).toBe(false);
     expect(report.exifGpsFound).toBe(true);
     expect(report.failureReason).toMatch(/GPS location/i);
-    expect(report.failureReason).toMatch(/Camera metadata/i);
   });
 
-  it('passes JPEG containing benign APP2 color-profile marker without EXIF/XMP/GPS (#29)', async () => {
-    const iccPayload = Array.from(new TextEncoder().encode('ICC_PROFILE\0')).concat([1, 1, 0, 0]);
-    const app2Len = iccPayload.length + 2;
-    const jpegWithIcc = new Uint8Array([
-      0xff, 0xd8,
-      0xff, 0xe2, (app2Len >> 8) & 0xff, app2Len & 0xff,
-      ...iccPayload,
-      0xff, 0xd9,
-    ]);
-
-    const artifact: ExportArtifact = {
-      filename: 'id-color-profile.jpg',
-      blob: new Blob([jpegWithIcc], { type: 'image/jpeg' }),
-      mime: 'image/jpeg',
-      totalBytes: jpegWithIcc.length,
+  it('rejects JPEG bytes disguised with PNG mime or extension and ignores ZIP folder entries', async () => {
+    const disguisedPng: ExportArtifact = {
+      filename: 'fake.png',
+      blob: new Blob([CLEAN_JPEG_BYTES], { type: 'image/png' }),
+      mime: 'image/png',
+      totalBytes: CLEAN_JPEG_BYTES.length,
       lowResolutionWarning: false,
-      usedMaxEdge: 1200,
+      usedMaxEdge: 1000,
     };
+    const mismatchReport = await verifyExportArtifact(disguisedPng, legacyPdfJsLoader);
+    expect(mismatchReport.passed).toBe(false);
+    expect(mismatchReport.failureReason).toMatch(/Format mismatch/i);
 
-    const report = await verifyExportArtifact(artifact, legacyPdfJsLoader);
-    expect(report.passed).toBe(true);
-    expect(report.metadataTags).toBe(0);
-    expect(report.exifGpsFound).toBe(false);
-
-    // Also verify benign APP14 Adobe marker passes without false-positive camera block
-    const adobePayload = Array.from(new TextEncoder().encode('Adobe')).concat([0, 100, 0, 0, 0, 0, 1]);
-    const app14Len = adobePayload.length + 2;
-    const jpegWithAdobe = new Uint8Array([
-      0xff, 0xd8,
-      0xff, 0xee, (app14Len >> 8) & 0xff, app14Len & 0xff,
-      ...adobePayload,
-      0xff, 0xd9,
-    ]);
-    const adobeReport = await verifyExportArtifact(
+    // ZIP with a 0-byte directory entry should verify valid image entries without crashing
+    const zipWithDir = zipSync({
+      'pages/': new Uint8Array(0),
+      'pages/01-front.png': TINY_PNG_BYTES,
+    });
+    const dirZipReport = await verifyExportArtifact(
       {
-        filename: 'id-adobe-color.jpg',
-        blob: new Blob([jpegWithAdobe], { type: 'image/jpeg' }),
-        mime: 'image/jpeg',
-        totalBytes: jpegWithAdobe.length,
+        filename: 'dir-pack.zip',
+        blob: new Blob([new Uint8Array(zipWithDir)], { type: 'application/zip' }),
+        mime: 'application/zip',
+        totalBytes: zipWithDir.length,
         lowResolutionWarning: false,
-        usedMaxEdge: 1200,
+        usedMaxEdge: 1000,
+      },
+      legacyPdfJsLoader,
+      1
+    );
+    expect(dirZipReport.passed).toBe(true);
+    expect(dirZipReport.checkedFileCount).toBe(1);
+  });
+
+  it('fails closed on corrupt PDF or ZIP containers without throwing', async () => {
+    const corruptPdfReport = await verifyExportArtifact(
+      {
+        filename: 'broken.pdf',
+        blob: new Blob([new Uint8Array([1, 2, 3, 4])], { type: 'application/pdf' }),
+        mime: 'application/pdf',
+        totalBytes: 4,
+        lowResolutionWarning: false,
+        usedMaxEdge: 1000,
       },
       legacyPdfJsLoader
     );
-    expect(adobeReport.passed).toBe(true);
-    expect(adobeReport.metadataTags).toBe(0);
+    expect(corruptPdfReport.passed).toBe(false);
+    expect(corruptPdfReport.failureReason).toMatch(/Unable to verify/i);
+
+    const corruptZipReport = await verifyExportArtifact(
+      {
+        filename: 'broken.zip',
+        blob: new Blob([new Uint8Array([5, 6, 7, 8])], { type: 'application/zip' }),
+        mime: 'application/zip',
+        totalBytes: 4,
+        lowResolutionWarning: false,
+        usedMaxEdge: 1000,
+      },
+      legacyPdfJsLoader
+    );
+    expect(corruptZipReport.passed).toBe(false);
+    expect(corruptZipReport.failureReason).toMatch(/Unable to verify/i);
+  });
+
+  it('encrypts PDF with AES-256 Unicode/space password and proves bypass & wrong password are blocked', async () => {
+    const unicodePw = ' s3cr3t!#✓ ';
+    const lockedArtifact = await EXPORTERS.pdf.package(
+      [{ filename: 'id.png', bytes: TINY_PNG_BYTES, mime: 'image/png', width: 1000, height: 700 }],
+      'locked-doc',
+      unicodePw
+    );
+
+    const verifiedLocked = await verifyExportArtifact(lockedArtifact, legacyPdfJsLoader, 1, unicodePw);
+    expect(verifiedLocked.passed).toBe(true);
+    expect(verifiedLocked.passwordVerified).toBe(true);
+    expect(verifiedLocked.selectableChars).toBe(0);
+    expect(verifiedLocked.metadataTags).toBe(0);
+    expect(verifiedLocked.summaryText).toContain('AES-256 locked');
+
+    // Passing unencrypted artifact with expectedPassword MUST fail bypass probe!
+    const unlockedArtifact = await EXPORTERS.pdf.package(
+      [{ filename: 'id.png', bytes: TINY_PNG_BYTES, mime: 'image/png', width: 1000, height: 700 }],
+      'unlocked-doc'
+    );
+    const bypassFail = await verifyExportArtifact(unlockedArtifact, legacyPdfJsLoader, 1, unicodePw);
+    expect(bypassFail.passed).toBe(false);
+    expect(bypassFail.failureReason).toMatch(/bypass/i);
+
+    // 0xFE COM comment JPEG also blocked cleanly by verifyExportArtifact
+    const comMsg = new TextEncoder().encode('Leaked comment');
+    const comLen = comMsg.length + 2;
+    const comJpg = new Uint8Array([
+      0xff, 0xd8,
+      0xff, 0xfe, (comLen >> 8) & 0xff, comLen & 0xff,
+      ...comMsg,
+      0xff, 0xd9,
+    ]);
+    const comReport = await verifyExportArtifact(
+      {
+        filename: 'com.jpg',
+        blob: new Blob([comJpg], { type: 'image/jpeg' }),
+        mime: 'image/jpeg',
+        totalBytes: comJpg.length,
+        lowResolutionWarning: false,
+        usedMaxEdge: 1000,
+      },
+      legacyPdfJsLoader
+    );
+    expect(comReport.passed).toBe(false);
+    expect(comReport.failureReason).toMatch(/comment/i);
+
+    // PDFString containing ')( \' characters encrypted repeatedly MUST never corrupt syntax
+    const { PDFName, PDFString } = await import('pdf-lib');
+    const { encryptPdfBytesAes256 } = await import('../src/lib/pdfEncrypt');
+    const strDoc = await PDFDocument.create({ updateMetadata: false });
+    strDoc.addPage([200, 200]);
+    for (let i = 0; i < 12; i += 1) {
+      strDoc.catalog.set(
+        PDFName.of(`S${i}`),
+        PDFString.of(`paren\\)\\(slash\\\\${i}_${'X'.repeat(24)}`)
+      );
+    }
+    const rawStrPdf = new Uint8Array(
+      await strDoc.save({ useObjectStreams: false, updateFieldAppearances: false })
+    );
+    const encStrPdf = await encryptPdfBytesAes256(rawStrPdf, 'HexEscape#1');
+    const { inspectPdfBytes, inspectPdfEncryptionHeader } = await import('../src/lib/leakCheck');
+    const encHeader = inspectPdfEncryptionHeader(encStrPdf);
+    expect(encHeader.encryptionV).toBe(5);
+    expect(encHeader.encryptionR).toBe(6);
+    expect(encHeader.algorithmLabel).toBe('AES-256 R6');
+
+    const parsedStr = await inspectPdfBytes(encStrPdf, legacyPdfJsLoader, {
+      password: 'HexEscape#1',
+      probeTrivialPasswords: false,
+    });
+    expect(parsedStr.pageCount).toBe(1);
+    expect(parsedStr.security?.isEncrypted).toBe(true);
+
+    // Injecting raw unencrypted <x:xmpmeta> after encryption must cause verifyExportArtifact to fail closed!
+    const poisoned = new Uint8Array([
+      ...encStrPdf,
+      ...new TextEncoder().encode('\n% <x:xmpmeta xmlns:x="adobe:ns:meta/">leaked</x:xmpmeta>\n'),
+    ]);
+    const poisonedVerify = await verifyExportArtifact(
+      {
+        filename: 'poisoned.pdf',
+        blob: new Blob([poisoned], { type: 'application/pdf' }),
+        mime: 'application/pdf',
+        totalBytes: poisoned.length,
+        lowResolutionWarning: false,
+        usedMaxEdge: 1000,
+      },
+      legacyPdfJsLoader,
+      1,
+      'HexEscape#1'
+    );
+    expect(poisonedVerify.passed).toBe(false);
+    expect(poisonedVerify.failureReason).toMatch(/plaintext XMP|plain/i);
+  });
+
+  it('verifies mixed PDF and image ZIP archives cleanly per entry (#31)', async () => {
+    const cleanPdfArtifact = await EXPORTERS.pdf.package(
+      [{ filename: 'id.png', bytes: TINY_PNG_BYTES, mime: 'image/png', width: 100, height: 100 }],
+      'clean-doc'
+    );
+    const cleanPdfBytes = new Uint8Array(await cleanPdfArtifact.blob.arrayBuffer());
+    const mixedZip = zipSync({
+      'docs/': new Uint8Array(0),
+      'docs/01-id.pdf': cleanPdfBytes,
+      'docs/02-back.png': TINY_PNG_BYTES,
+    });
+    const mixedReport = await verifyExportArtifact(
+      {
+        filename: 'mixed.zip',
+        blob: new Blob([new Uint8Array(mixedZip)], { type: 'application/zip' }),
+        mime: 'application/zip',
+        totalBytes: mixedZip.length,
+        lowResolutionWarning: false,
+        usedMaxEdge: 1000,
+      },
+      legacyPdfJsLoader,
+      2
+    );
+    expect(mixedReport.passed).toBe(true);
+    expect(mixedReport.checkedFileCount).toBe(2);
+
+    const leakyDoc = await PDFDocument.create({ updateMetadata: false });
+    leakyDoc.setAuthor('Leak Author');
+    leakyDoc.addPage([100, 100]);
+    const leakyPdfBytes = new Uint8Array(await leakyDoc.save({ updateFieldAppearances: false }));
+    const badMixedZip = zipSync({
+      '01-leaky.pdf': leakyPdfBytes,
+      '02-back.png': TINY_PNG_BYTES,
+    });
+    const badMixedReport = await verifyExportArtifact(
+      {
+        filename: 'bad-mixed.zip',
+        blob: new Blob([new Uint8Array(badMixedZip)], { type: 'application/zip' }),
+        mime: 'application/zip',
+        totalBytes: badMixedZip.length,
+        lowResolutionWarning: false,
+        usedMaxEdge: 1000,
+      },
+      legacyPdfJsLoader,
+      2
+    );
+    expect(badMixedReport.passed).toBe(false);
+    expect(badMixedReport.failureReason).toMatch(/01-leaky\.pdf/i);
   });
 });

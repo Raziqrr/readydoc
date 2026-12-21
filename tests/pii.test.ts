@@ -1,9 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, StandardFonts, degrees } from 'pdf-lib';
 import {
   buildKeywordMatchesFromRuns,
   buildPiiMatchesFromRuns,
   scanDocumentPagesForPii,
+  searchDocumentPagesForKeyword,
 } from '../src/lib/pii/pdfTextScanner';
 import { projectPiiSuggestions } from '../src/lib/pii/projection';
 import { ibanMod97Check, luhnCheck } from '../src/lib/pii/rules';
@@ -178,5 +179,117 @@ describe('Client-side PII detector (#17)', () => {
     expect(matches.map((m) => m.maskedPreview)).toEqual(['Acme', 'ACME']);
     expect(matches[0].rawRect.x).toBeGreaterThanOrEqual(0.25);
     expect(buildKeywordMatchesFromRuns([], '   ')).toEqual([]);
+  });
+
+  it('masks secret substrings accurately on 90/180/270-degree rotated PDF text and detects Amex 4-6-5 + truncation', async () => {
+    const pdf = await PDFDocument.create({ updateMetadata: false });
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+
+    // 180-deg rotated label + email ("Email: alice@example.com"): secret sits LEFT of the label!
+    const p180 = pdf.addPage([600, 800]);
+    p180.drawText('Email: alice@example.com', {
+      x: 420,
+      y: 400,
+      size: 14,
+      font,
+      rotate: degrees(180),
+    });
+
+    // 90-deg and 270-deg rotated lines
+    const p90 = pdf.addPage([600, 800]);
+    p90.drawText('Email: bob@acme.org', {
+      x: 300,
+      y: 250,
+      size: 14,
+      font,
+      rotate: degrees(90),
+    });
+    p90.drawText('Amex: 3782-822463-10005', {
+      x: 450,
+      y: 600,
+      size: 14,
+      font,
+      rotate: degrees(270),
+    });
+
+    const bytes = new Uint8Array(await pdf.save({ updateFieldAppearances: false }));
+    const blob = new Blob([bytes], { type: 'application/pdf' });
+    const mkPage = (id: string, num: number): DocumentPage => ({
+      id,
+      sourceName: `rot-${num}.pdf`,
+      sourceType: 'pdf',
+      sourceBlob: blob,
+      pdfPageNumber: num,
+      width: 600,
+      height: 800,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: false,
+    });
+
+    const legacyPdfJs = () =>
+      import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as Promise<typeof import('pdfjs-dist')>;
+
+    const scanned = await scanDocumentPagesForPii([mkPage('p1', 1), mkPage('p2', 2)], legacyPdfJs);
+    const email180 = scanned['p1'].matches.find((m) => m.category === 'email');
+    expect(email180).toBeDefined();
+    // Anchor x=420 (norm 0.70): "Email: " is ~0.64..0.70, "alice@example.com" is left (~0.43..0.64)
+    expect(email180!.rawRect.x + email180!.rawRect.width).toBeLessThan(0.67);
+    expect(email180!.rawRect.x).toBeGreaterThan(0.35);
+
+    const email90 = scanned['p2'].matches.find((m) => m.category === 'email');
+    const amex270 = scanned['p2'].matches.find((m) => m.category === 'card');
+    expect(email90).toBeDefined();
+    expect(amex270).toBeDefined();
+    expect(amex270!.maskedPreview).toContain('0005');
+
+    // 0.85 overlap threshold keeps half-covered PII visible instead of prematurely hiding it
+    const partial = projectPiiSuggestions(
+      scanned['p1'].matches,
+      {
+        prep: { rotation: 0, crop: null },
+        redactions: [
+          {
+            id: 'half',
+            mode: 'solid-black',
+            x: email180!.rawRect.x,
+            y: email180!.rawRect.y,
+            width: email180!.rawRect.width * 0.5,
+            height: email180!.rawRect.height,
+          },
+        ],
+      },
+      new Set()
+    );
+    expect(partial).toHaveLength(1);
+
+    // Keyword search across >4000-char line reports truncated: true cleanly
+    const longKwPdf = await PDFDocument.create({ updateMetadata: false });
+    const f = await longKwPdf.embedFont(StandardFonts.Helvetica);
+    const lp = longKwPdf.addPage([2000, 400]);
+    lp.drawText(`${'A'.repeat(4200)}`, { x: 10, y: 200, size: 8, font: f });
+    const kwBlob = new Blob([new Uint8Array(await longKwPdf.save())], { type: 'application/pdf' });
+    const kwRes = await searchDocumentPagesForKeyword(
+      [
+        {
+          id: 'lp-1',
+          sourceName: 'long.pdf',
+          sourceType: 'pdf',
+          sourceBlob: kwBlob,
+          pdfPageNumber: 1,
+          width: 2000,
+          height: 400,
+          thumbnailUrl: '',
+          prep: { rotation: 0, crop: null },
+          redactions: [],
+          applyWatermark: false,
+        },
+      ],
+      'a',
+      legacyPdfJs
+    );
+    expect(kwRes.truncated).toBe(true);
+    expect(kwRes.matchesByPage['lp-1'].length).toBeGreaterThanOrEqual(200);
   });
 });

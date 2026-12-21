@@ -162,4 +162,150 @@ describe('Streaming memory lifecycle & modular SOLID compositor', () => {
     expect(Math.abs(Number(moveCall?.args[0]))).toBeGreaterThan(oppositeCornerDist);
     expect(Math.abs(Number(lineCall?.args[0]))).toBeGreaterThan(oppositeCornerDist);
   });
+
+  it('supports mixed keywords in parsePageRange and explicit opaque fill only when requested', () => {
+    expect(parsePageRange('1, even', 6)).toEqual(new Set([1, 2, 4, 6]));
+    expect(parsePageRange('odd, 2', 5)).toEqual(new Set([1, 2, 3, 5]));
+
+    const { factory, drawCalls } = createMockCanvasFactory();
+    const source = factory.create(1000, 800);
+    const page: DocumentPage = {
+      id: 'p-alpha',
+      sourceName: 'sig.png',
+      sourceType: 'image',
+      sourceBlob: new Blob(['1']),
+      width: 1000,
+      height: 800,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: false,
+    };
+
+    renderPageToCanvas(source, page, [], 1000, factory);
+    expect(drawCalls.some((c) => c.op === 'fillRect')).toBe(false);
+
+    renderPageToCanvas(source, page, [], 1000, factory, 0, 1, { fillBackground: '#ffffff' });
+    expect(drawCalls.some((c) => c.op === 'fillRect')).toBe(true);
+  });
+
+  it('purges output canvas when 2D context creation fails', () => {
+    const holder: { canvas: CanvasLike | null } = { canvas: null };
+    const brokenFactory: CanvasFactory = {
+      create(width: number, height: number): CanvasLike {
+        const c: CanvasLike = { width, height, getContext: () => null };
+        holder.canvas = c;
+        return c;
+      },
+    };
+    const page: DocumentPage = {
+      id: 'p-fail',
+      sourceName: 'broken.png',
+      sourceType: 'image',
+      sourceBlob: new Blob(['1']),
+      width: 800,
+      height: 600,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: false,
+    };
+    expect(() =>
+      renderPageToCanvas({ width: 800, height: 600, getContext: () => null }, page, [], 800, brokenFactory)
+    ).toThrow(/2D context/);
+    expect(holder.canvas?.width).toBe(0);
+    expect(holder.canvas?.height).toBe(0);
+  });
+
+  it('aborts unrecoverable PDF syntax errors in 1 attempt, steps down to 1000px on transient errors, and bounds rotated stamps & multi-line tiles', async () => {
+    const syntaxTask = vi.fn(async () => {
+      const err = new Error('Invalid PDF structure');
+      err.name = 'InvalidPDFException';
+      throw err;
+    });
+    await expect(runWithMemoryStepDown(3200, syntaxTask)).rejects.toThrow(/Invalid PDF/);
+    expect(syntaxTask).toHaveBeenCalledTimes(1);
+
+    const floorTask = vi.fn(async (edge: number) => {
+      if (edge > 1000) throw new Error('Canvas encoding returned null blob.');
+      return `floor-${edge}`;
+    });
+    const floorRes = await runWithMemoryStepDown(3200, floorTask);
+    expect(floorRes.usedMaxEdge).toBe(1000);
+    expect(floorRes.steppedDown).toBe(true);
+
+    // Rotated 45deg Corner seal must clamp within tiny 300x400 page bounds & clamp opacity
+    const { factory, drawCalls } = createMockCanvasFactory();
+    const tiny = factory.create(300, 400);
+    const stampLayer = {
+      ...buildLayerForStyle('stamp', '18 Dec 2026'),
+      text: 'EXTREMELY LONG STAMP LABEL FOR BANK KYC',
+      recipient: 'Acme Financial Holdings Ltd',
+      angle: 45,
+      opacity: 99,
+      cornerAnchor: 'tl' as const,
+    };
+    renderPageToCanvas(
+      tiny,
+      {
+        id: 'tiny-stamp',
+        sourceName: 'tiny.png',
+        sourceType: 'image',
+        sourceBlob: new Blob(['1']),
+        width: 300,
+        height: 400,
+        thumbnailUrl: '',
+        prep: { rotation: 0, crop: null },
+        redactions: [],
+        applyWatermark: true,
+      },
+      [stampLayer],
+      300,
+      factory
+    );
+    const rectCall = drawCalls.find((c) => c.op === 'strokeRect');
+    const translateCall = drawCalls.find((c) => c.op === 'translate');
+    expect(rectCall).toBeDefined();
+    expect(Number(rectCall!.args[2])).toBeLessThanOrEqual(300 * 0.85 + 1);
+    const cx = Number(translateCall!.args[0]);
+    const cy = Number(translateCall!.args[1]);
+    expect(cx).toBeGreaterThanOrEqual(0);
+    expect(cx).toBeLessThanOrEqual(300);
+    expect(cy).toBeGreaterThanOrEqual(0);
+    expect(cy).toBeLessThanOrEqual(400);
+
+    // Multi-line tiled watermark must measure long lines[1] width to avoid horizontal tile collisions
+    const { factory: tileFactory, drawCalls: tileCalls } = createMockCanvasFactory();
+    const tileLayer = {
+      ...buildLayerForStyle('tiled', '18 Dec 2026'),
+      text: 'KYC',
+      recipient: 'Very Long Recipient Organization Name',
+      spacing: 1,
+    };
+    renderPageToCanvas(
+      tileFactory.create(800, 800),
+      {
+        id: 'tile-pg',
+        sourceName: 'tile.png',
+        sourceType: 'image',
+        sourceBlob: new Blob(['1']),
+        width: 800,
+        height: 800,
+        thumbnailUrl: '',
+        prep: { rotation: 0, crop: null },
+        redactions: [],
+        applyWatermark: true,
+      },
+      [tileLayer],
+      800,
+      tileFactory
+    );
+    const line1Xs = tileCalls
+      .filter((c) => c.op === 'fillText' && String(c.args[0]).startsWith('TO: '))
+      .slice(0, 2)
+      .map((c) => Number(c.args[1]));
+    if (line1Xs.length === 2) {
+      expect(Math.abs(line1Xs[1] - line1Xs[0])).toBeGreaterThan(250);
+    }
+  });
 });
