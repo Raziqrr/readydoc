@@ -8,7 +8,7 @@ import { Workspace } from '../components/Workspace';
 import { isAdSlotConfigured } from '../lib/ads/adapter';
 import { shouldShowOfflineProofForSlug } from '../lib/offlineProof';
 import { buildWebApplicationJsonLd } from '../lib/seo';
-import { GUIDES } from '../lib/guides';
+import { GUIDES, getGuideBySlug } from '../lib/guides';
 import {
   COMPRESS_PRESET_LINKS,
   FOOTER_CONVERT_LINKS,
@@ -32,8 +32,9 @@ interface Props {
 const { tool } = Astro.props;
 const showOfflineProof = shouldShowOfflineProofForSlug(tool.slug);
 // Every guide that points at this tool, primary guide first, so each tool page links its whole topic cluster.
+const primaryGuide = getGuideBySlug(tool.relatedGuideSlug);
 const toolGuides = [
-  ...GUIDES.filter((g) => g.slug === tool.relatedGuideSlug),
+  ...(primaryGuide ? [primaryGuide] : []),
   ...GUIDES.filter((g) => g.slug !== tool.relatedGuideSlug && g.ctaHref === `/${tool.slug}/`),
 ];
 const canonicalToolUrl = `https://readydoc.dev/${tool.slug}/`;
@@ -200,9 +201,11 @@ const jsonLd = [
               </a>
             ))
           ) : (
-            <a href={`/guides/${tool.relatedGuideSlug}/`} class="font-bold text-[#155ec2] hover:underline">
-              Read step-by-step guide: {tool.relatedGuideTitle} →
-            </a>
+            primaryGuide && (
+              <a href={`/guides/${primaryGuide.slug}/`} class="font-bold text-[#155ec2] hover:underline">
+                Read step-by-step guide: {primaryGuide.title} →
+              </a>
+            )
           )}
         </div>
         <div class="flex flex-wrap gap-2">

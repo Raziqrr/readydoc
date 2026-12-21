@@ -18,7 +18,6 @@ export interface ToolLandingConfig {
   highlights: Array<{ label: string; detail: string }>;
   faqs: Array<{ question: string; answer: string }>;
   relatedGuideSlug: string;
-  relatedGuideTitle: string;
   /** Optional heading for the numbered how-to steps (e.g. "How to watermark an ID card"). */
   stepsHeading?: string;
   /** Optional numbered how-to steps shown under the tool highlights. */
@@ -26,6 +25,12 @@ export interface ToolLandingConfig {
   /** ISO date this landing's copy last changed; used as sitemap lastmod. */
   updatedAt?: string;
 }
+
+const NON_SELECTABLE_TEXT_FAQ = {
+  question: 'Will the text still be selectable after compressing?',
+  answer:
+    'No. ReadyDoc rebuilds each page as a compressed image to hit the size target, so the text looks the same but can no longer be selected or searched. Keep your original if you need that.',
+};
 
 export const TOOL_LANDINGS: ToolLandingConfig[] = [
   {
@@ -78,8 +83,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
           'Yes. Open this page in your phone browser, tap Choose files and pick the photo of your card. The steps are the same as on a computer, and the photo stays on your phone.',
       },
     ],
-    relatedGuideSlug: 'cross-line-watermark-id',
-    relatedGuideTitle: 'Cross-Line Corner Watermarks for National IDs',
+    relatedGuideSlug: 'watermark-id-safely',
   },
   {
     slug: 'compress-pdf-under-1mb',
@@ -119,9 +123,9 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
         answer:
           'Yes. After loading the page, a registered Service Worker caches core UI scripts and the PDF worker so compression runs directly in browser memory without network uploads.',
       },
+      NON_SELECTABLE_TEXT_FAQ,
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
   },
   {
     slug: 'compress-pdf-under-500kb',
@@ -161,9 +165,9 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
         answer:
           'Type any exact KB target (down to 50 KB) into the Custom KB field inside the Export tab.',
       },
+      NON_SELECTABLE_TEXT_FAQ,
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
   },
   {
     slug: 'black-out-pdf-permanently',
@@ -205,7 +209,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'redact-bank-statement-safely',
-    relatedGuideTitle: 'Black Out Bank Account Numbers Permanently',
   },
   {
     slug: 'heic-to-pdf-offline',
@@ -240,7 +243,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'heic-iphone-photo-to-pdf',
-    relatedGuideTitle: 'Turn iPhone HEIC Document Photos Into Standard Portal PDFs',
   },
   {
     slug: 'passport-watermark',
@@ -283,7 +285,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'passport-copy-watermark',
-    relatedGuideTitle: 'Watermark a Passport Bio Page Without Blocking the MRZ Zone',
   },
   {
     slug: 'combine-id-front-and-back-pdf',
@@ -318,7 +319,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'combine-front-back-id-one-pdf',
-    relatedGuideTitle: 'Combine Front and Back ID Photos Into One Clean PDF',
   },
   {
     slug: 'strip-exif-gps-photos',
@@ -352,7 +352,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'strip-exif-gps-from-id-photos',
-    relatedGuideTitle: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
   },
   {
     slug: 'png-to-pdf',
@@ -387,7 +386,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'combine-front-back-id-one-pdf',
-    relatedGuideTitle: 'Combine Front and Back ID Photos Into One Clean PDF',
   },
   {
     slug: 'rotate-pdf',
@@ -421,7 +419,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'heic-iphone-photo-to-pdf',
-    relatedGuideTitle: 'Turn iPhone HEIC Document Photos Into Standard Portal PDFs',
   },
   {
     slug: 'crop-pdf',
@@ -455,7 +452,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
   },
   {
     slug: 'reduce-pdf-file-size',
@@ -489,7 +485,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
   },
   {
     slug: 'flatten-pdf',
@@ -523,7 +518,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'redact-bank-statement-safely',
-    relatedGuideTitle: 'Black Out Bank Account Numbers Permanently',
   },
   {
     slug: 'watermark-pdf',
@@ -557,7 +551,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'watermark-id-safely',
-    relatedGuideTitle: 'Watermark & Redact an ID Copy Without Hiding Key Fields',
   },
   {
     slug: 'compress-pdf-to-200kb',
@@ -591,7 +584,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
   },
   {
     slug: 'compress-pdf-to-100kb',
@@ -625,7 +617,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
   },
   {
     slug: 'watermark-photo',
@@ -659,7 +650,6 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'strip-exif-gps-from-id-photos',
-    relatedGuideTitle: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
   },
 ];
 
@@ -677,7 +667,7 @@ export const COMPRESS_PRESET_LINKS: ToolPresetLink[] = [
 ];
 
 export const WATERMARK_PRESET_LINKS: ToolPresetLink[] = [
-  { slug: 'watermark-id-online', label: 'Personal ID' },
+  { slug: 'watermark-id-online', label: 'Watermark ID Card' },
   { slug: 'passport-watermark', label: 'Passport MRZ' },
   { slug: 'watermark-pdf', label: 'Any PDF' },
   { slug: 'watermark-photo', label: 'Photos' },
@@ -692,7 +682,8 @@ export const FOOTER_PROTECT_LINKS: Array<{ href: string; label: string }> = [
 ];
 
 export const FOOTER_CONVERT_LINKS: Array<{ href: string; label: string }> = [
-  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF' },
+  { href: '/compress-pdf-under-1mb/', label: 'Compress PDF Under 1 MB' },
+  { href: '/compress-pdf-under-500kb/', label: 'Compress PDF Under 500 KB' },
   { href: '/heic-to-pdf-offline/', label: 'HEIC to PDF' },
   { href: '/png-to-pdf/', label: 'PNG & JPG to PDF' },
   { href: '/combine-id-front-and-back-pdf/', label: 'Combine ID PDF' },
