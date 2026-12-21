@@ -16,6 +16,7 @@
     --border-sky: #cbe0fc;
     --accent-sky: #55abff;
     --accent-azure: #155ec2;
+    --dialog-backdrop: rgba(15, 23, 42, 0.42);
     --ease-out-expo: cubic-bezier(0.23, 1, 0.32, 1);
   }
 
@@ -30,6 +31,7 @@
     color: var(--ink-primary);
     font-family: "Work Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
     scroll-behavior: smooth;
+    scrollbar-gutter: stable;
     scroll-padding-top: 4rem;
     scroll-padding-bottom: 5.5rem;
   }
@@ -71,8 +73,14 @@
   }
 
   dialog::backdrop {
-    background: rgba(15, 23, 42, 0.42);
+    background: var(--dialog-backdrop);
     backdrop-filter: blur(1px);
+  }
+
+  /* Match the dimmed backdrop inside the reserved root scrollbar gutter without shifting layout */
+  html:has(dialog[open]) {
+    background-color: #9098a6;
+    background-color: color-mix(in srgb, var(--surface-sky) 58%, #0f172a 42%);
   }
 
   :focus-visible {
@@ -136,6 +144,7 @@
 .sky-scrollbar {
   scrollbar-width: thin;
   scrollbar-color: #7cc0ff #eaf3ff;
+  scrollbar-gutter: stable;
 }
 
 .sky-scrollbar::-webkit-scrollbar {
@@ -160,11 +169,11 @@
 
 
 .rd-enter {
-  animation: rdFadeUp 220ms var(--ease-out-expo) both;
+  animation: rdFadeUp 220ms var(--ease-out-expo) backwards;
 }
 
 .rd-receipt-in {
-  animation: rdReceiptIn 180ms var(--ease-out-expo) both;
+  animation: rdReceiptIn 180ms var(--ease-out-expo) backwards;
 }
 
 .rd-pii-chip {

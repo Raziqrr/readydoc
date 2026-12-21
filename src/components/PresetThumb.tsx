@@ -75,7 +75,7 @@ export function PresetThumb({ kind, active = false }: PresetThumbProps) {
         </g>
       )}
 
-      {(kind === 'solid-black' || kind === 'solid-white' || kind === 'slate' || kind === 'pixelate') && (
+      {(kind === 'solid-black' || kind === 'solid-white' || kind === 'auto-bg' || kind === 'slate' || kind === 'pixelate') && (
         <>
           <rect x="4" y="5" width="22" height="2.2" rx="1" fill="#cbd5e1" />
           <rect x="4" y="10" width="14" height="2.2" rx="1" fill="#e2e8f0" />
@@ -87,6 +87,22 @@ export function PresetThumb({ kind, active = false }: PresetThumbProps) {
               <rect x="22" y="13" width="4" height="4" fill="#334155" />
               <rect x="26" y="13" width="4" height="4" fill="#94a3b8" />
               <rect x="30" y="13" width="4" height="4" fill="#475569" />
+            </g>
+          ) : kind === 'auto-bg' ? (
+            <g>
+              <rect
+                x="14"
+                y="13"
+                width="21"
+                height="5"
+                rx="1.5"
+                fill="#e0f2fe"
+                stroke="#0284c7"
+                strokeWidth="1"
+                strokeDasharray="2.5 1.5"
+              />
+              <line x1="17" y1="15.5" x2="22" y2="15.5" stroke="#0369a1" strokeWidth="1" strokeLinecap="round" opacity="0.7" />
+              <line x1="25" y1="15.5" x2="32" y2="15.5" stroke="#0369a1" strokeWidth="1" strokeLinecap="round" opacity="0.45" />
             </g>
           ) : (
             <rect

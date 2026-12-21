@@ -1,4 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
@@ -36,7 +37,15 @@ import { trackToolEvent } from '../lib/analytics';
 import { SessionRamVault, type SealedPayload } from '../lib/ramVault';
 import type { LockedPdfPromptFile } from '../lib/ingest';
 import { doesLayerApplyToPage } from '../lib/compositor';
-import { clamp01, getOrientedDimensions, rotateStep } from '../lib/geometry';
+import {
+  clamp01,
+  fitCropRectToAspectRatio,
+  getOrientedDimensions,
+  isNearFullCrop,
+  resolveCropAspectRatio,
+  rotateStep,
+  type CropAspectPreset,
+} from '../lib/geometry';
 import {
   isActivationControlTarget,
   isArrowControlTarget,
@@ -142,8 +151,9 @@ export interface WorkspaceProps {
 
 const MAX_HISTORY = 40;
 const DEFAULT_CROP_RECT: NormalizedRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
+const FULL_CROP_RECT: NormalizedRect = { x: 0, y: 0, width: 1, height: 1 };
 const INTAKE_REDACT_STYLES: Array<{
-  id: Extract<PresetThumbKind, 'solid-black' | 'solid-white' | 'slate' | 'pixelate'>;
+  id: Extract<PresetThumbKind, 'solid-black' | 'solid-white' | 'auto-bg' | 'pixelate'>;
   label: string;
   hint: string;
   mode: RedactionMode;
@@ -151,7 +161,7 @@ const INTAKE_REDACT_STYLES: Array<{
 }> = [
   { id: 'solid-black', label: 'Solid Black', hint: 'Irreversible black fill', mode: 'solid-black', color: '#000000' },
   { id: 'solid-white', label: 'Solid White', hint: 'Blend into white paper', mode: 'solid-white', color: '#ffffff' },
-  { id: 'slate', label: 'Dark Slate', hint: 'High-contrast ink box', mode: 'solid-black', color: '#0f172a' },
+  { id: 'auto-bg', label: 'Match Paper', hint: 'Blend into page background', mode: 'auto-bg', color: '#ffffff' },
   { id: 'pixelate', label: 'Block Blur', hint: 'Pixelate visual details', mode: 'pixelate', color: '#000000' },
 ];
 const INTAKE_SIZE_PRESETS: Array<{
@@ -193,6 +203,13 @@ export function Workspace({
   const studioRootRef = useRef<HTMLDivElement | null>(null);
   const errorAlertRef = useRef<HTMLDivElement | null>(null);
   const pagesTriggerRef = useRef<HTMLButtonElement | null>(null);
+  const shortcutsDialogRef = useRef<HTMLDialogElement | null>(null);
+  const shortcutsCloseRef = useRef<HTMLButtonElement | null>(null);
+  const shortcutsPrevFocusRef = useRef<HTMLElement | null>(null);
+  const cropOriginRef = useRef<{ tab: InspectorTab; toolMode: StageToolMode }>({
+    tab: initialTab,
+    toolMode: initialToolMode === 'crop' ? 'preview' : initialToolMode,
+  });
   const handleTrySampleRef = useRef<() => void>(() => {});
   const createdThumbUrlsRef = useRef<Set<string>>(new Set());
   const thumbJobGenRef = useRef<Map<string, number>>(new Map());
@@ -206,6 +223,8 @@ export function Workspace({
   const [redactPointerTool, setRedactPointerTool] = useState<StudioRedactPointerTool>('draw');
   const [spacePanHeld, setSpacePanHeld] = useState<boolean>(false);
   const [shortcutsHelpOpen, setShortcutsHelpOpen] = useState<boolean>(false);
+  const [estimatedCropBytes, setEstimatedCropBytes] = useState<number | null>(null);
+  const [cropAspectPreset, setCropAspectPreset] = useState<CropAspectPreset>('free');
   const [mobilePagesOpen, setMobilePagesOpen] = useState<boolean>(false);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
   const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
@@ -521,6 +540,29 @@ export function Workspace({
     [updatePresent]
   );
 
+  useEffect(() => {
+    const dialog = shortcutsDialogRef.current;
+    if (!shortcutsHelpOpen || !dialog) return;
+    shortcutsPrevFocusRef.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    if (!dialog.open) {
+      dialog.showModal();
+    }
+    const focusTimer = requestAnimationFrame(() => {
+      shortcutsCloseRef.current?.focus();
+    });
+
+    return () => {
+      cancelAnimationFrame(focusTimer);
+      if (dialog.open) dialog.close();
+      document.body.style.overflow = prevOverflow;
+      shortcutsPrevFocusRef.current?.focus();
+      shortcutsPrevFocusRef.current = null;
+    };
+  }, [shortcutsHelpOpen]);
+
   const handleUndo = useCallback(() => {
     if (history.past.length === 0) return;
     lastCoalesceRef.current = null;
@@ -535,9 +577,10 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
+    setCropAspectPreset('free');
     setEyedropperActive(false);
     setSelectedRedactionIds([]);
-    setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
+    setToolMode((cur) => (cur === 'crop' ? cropOriginRef.current.toolMode : cur));
     showStatusToast('Undid last change');
   }, [history.past.length, showStatusToast]);
 
@@ -555,9 +598,10 @@ export function Workspace({
     });
     setCropDraft(null);
     setCropDirty(false);
+    setCropAspectPreset('free');
     setEyedropperActive(false);
     setSelectedRedactionIds([]);
-    setToolMode((cur) => (cur === 'crop' ? 'preview' : cur));
+    setToolMode((cur) => (cur === 'crop' ? cropOriginRef.current.toolMode : cur));
     showStatusToast('Redid change');
   }, [history.future.length, showStatusToast]);
 
@@ -876,9 +920,15 @@ export function Workspace({
 
   function applyActiveCrop(crop: NormalizedRect | null) {
     if (!activePage) return;
+    const normalizedCrop = crop !== null && isNearFullCrop(crop) ? null : crop;
+    if (!normalizedCrop && !activePage.prep.crop) {
+      setCropDraft(null);
+      setCropDirty(false);
+      return;
+    }
     const nextPage: DocumentPage = {
       ...activePage,
-      prep: { ...activePage.prep, crop },
+      prep: { ...activePage.prep, crop: normalizedCrop },
     };
     applyStudioEdit((cur) => ({
       ...cur,
@@ -887,12 +937,45 @@ export function Workspace({
     setCropDraft(null);
     setCropDirty(false);
     void refreshPageThumbnail(nextPage);
-    if (crop) {
+    if (normalizedCrop) {
       const dims = getOrientedDimensions(activePage.width, activePage.height, nextPage.prep);
       showStatusToast(`Crop applied (${dims.width}×${dims.height} px)`);
     } else {
       showStatusToast('Crop reset to full page');
     }
+  }
+
+  function handleExitCropToOrigin() {
+    setCropDraft(null);
+    setCropDirty(false);
+    setEstimatedCropBytes(null);
+    setCropAspectPreset('free');
+    setActiveTab(cropOriginRef.current.tab);
+    setToolMode(cropOriginRef.current.toolMode);
+  }
+
+  function handleCancelCrop() {
+    handleExitCropToOrigin();
+  }
+
+  function handleResetCrop() {
+    setCropDraft(FULL_CROP_RECT);
+    setCropDirty(true);
+    setCropAspectPreset('free');
+  }
+
+  function handleCropAspectPresetChange(nextPreset: CropAspectPreset) {
+    setCropAspectPreset(nextPreset);
+    if (!activePage || nextPreset === 'free') return;
+    const baseDims = getOrientedDimensions(activePage.width, activePage.height, {
+      ...activePage.prep,
+      crop: null,
+    });
+    const ratio = resolveCropAspectRatio(nextPreset, baseDims.width, baseDims.height);
+    if (!ratio) return;
+    const current = cropDraft ?? activePage.prep.crop ?? DEFAULT_CROP_RECT;
+    setCropDraft(fitCropRectToAspectRatio(current, baseDims.width, baseDims.height, ratio));
+    setCropDirty(true);
   }
 
   function changeToolMode(nextMode: StageToolMode) {
@@ -904,8 +987,11 @@ export function Workspace({
         setCropDraft(null);
         setCropDirty(false);
       }
+      setEstimatedCropBytes(null);
+      setCropAspectPreset('free');
       if (nextMode === 'crop') {
-        setToolMode(activeTab === 'redact' ? 'redact' : activeTab === 'export' ? 'inspect' : 'preview');
+        setActiveTab(cropOriginRef.current.tab);
+        setToolMode(cropOriginRef.current.toolMode);
         return;
       }
       setToolMode(nextMode);
@@ -913,6 +999,10 @@ export function Workspace({
     }
 
     if (nextMode === 'crop') {
+      cropOriginRef.current = {
+        tab: activeTab,
+        toolMode,
+      };
       setCropDraft(activePage?.prep.crop ?? DEFAULT_CROP_RECT);
       setCropDirty(false);
       setToolMode('crop');
@@ -923,14 +1013,19 @@ export function Workspace({
   }
 
   function switchStudioMode(nextMode: StageToolMode) {
+    if (nextMode === 'crop') {
+      changeToolMode('crop');
+      return;
+    }
     if (nextMode === 'preview') setActiveTab('watermark');
-    else if (nextMode === 'redact' || nextMode === 'crop') setActiveTab('redact');
+    else if (nextMode === 'redact') setActiveTab('redact');
     else setActiveTab('export');
     changeToolMode(nextMode);
   }
 
   function selectPageById(id: string) {
-    if (toolMode === 'crop') changeToolMode('preview');
+    if (toolMode === 'crop') changeToolMode(cropOriginRef.current.toolMode);
+    setCropAspectPreset('free');
     updatePresent((cur) => ({ ...cur, activePageId: id }));
     setSelectedRedactionIds([]);
   }
@@ -1456,13 +1551,6 @@ export function Workspace({
     }
   }
 
-  const activeSizeLabel =
-    targetBytes === null
-      ? 'Original'
-      : targetBytes >= 1_000_000
-        ? `< ${(targetBytes / 1_000_000).toFixed(targetBytes % 1_000_000 === 0 ? 0 : 1)} MB`
-        : `< ${Math.round(targetBytes / 1000)} KB`;
-
   const topFormatText =
     (exportFormat === 'jpg' || exportFormat === 'png') && bundleZip && pages.length > 1
       ? 'ZIP'
@@ -1470,6 +1558,19 @@ export function Workspace({
 
   const primaryType = layers[0]?.style ?? 'palang';
   const activeCropRect = cropDraft ?? activePage?.prep.crop ?? DEFAULT_CROP_RECT;
+  const activeOrientedBaseDims = activePage
+    ? getOrientedDimensions(activePage.width, activePage.height, {
+        ...activePage.prep,
+        crop: null,
+      })
+    : null;
+  const activeCropAspectRatio = activeOrientedBaseDims
+    ? resolveCropAspectRatio(
+        cropAspectPreset,
+        activeOrientedBaseDims.width,
+        activeOrientedBaseDims.height
+      )
+    : null;
   const activeCropDims = activePage
     ? getOrientedDimensions(activePage.width, activePage.height, {
         ...activePage.prep,
@@ -1596,12 +1697,10 @@ export function Workspace({
         return;
       case 'apply-crop':
         applyActiveCrop(activeCropRect);
-        setToolMode('redact');
+        handleExitCropToOrigin();
         return;
       case 'cancel-crop':
-        setCropDraft(null);
-        setCropDirty(false);
-        setToolMode(activeTab === 'redact' ? 'redact' : 'preview');
+        handleCancelCrop();
         return;
       case 'clear-selection':
         setSelectedRedactionIds([]);
@@ -1847,7 +1946,7 @@ export function Workspace({
               {(
                 [
                   { id: 'watermark', label: 'Watermark', shortLabel: 'Watermark', mode: 'preview', Icon: Layers },
-                  { id: 'redact', label: 'Black-out Redact', shortLabel: 'Redact', mode: 'redact', Icon: EyeOff },
+                  { id: 'redact', label: 'Redact', shortLabel: 'Redact', mode: 'redact', Icon: EyeOff },
                   { id: 'export', label: 'Compress', shortLabel: 'Compress', mode: 'preview', Icon: Minimize2 },
                 ] as const
               ).map(({ id, label, shortLabel, mode, Icon }) => {
@@ -1884,7 +1983,9 @@ export function Workspace({
                   {INTAKE_REDACT_STYLES.map((rs) => {
                     const selected =
                       activeRedactionMode === rs.mode &&
-                      (rs.mode === 'pixelate' || activeRedactionColor.toLowerCase() === rs.color);
+                      (rs.mode === 'pixelate' ||
+                        rs.mode === 'auto-bg' ||
+                        activeRedactionColor.toLowerCase() === rs.color);
                     return (
                       <button
                         key={rs.id}
@@ -2235,62 +2336,68 @@ export function Workspace({
               className="pop-pill-btn tabular-nums inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60 sm:min-h-[34px]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              {exporting ? 'Saving…' : `Download ${topFormatText} (${activeSizeLabel})`}
+              {exporting ? 'Saving…' : `Download ${topFormatText}`}
             </button>
           </div>
 
-          {shortcutsHelpOpen && (
-            <div
-              role="dialog"
-              aria-modal="true"
-              aria-labelledby="rd-shortcuts-title"
-              className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/45 p-4 backdrop-blur-[1px]"
-              onClick={() => setShortcutsHelpOpen(false)}
-            >
-              <div
-                className="pop-card w-full max-w-2xl rounded-2xl p-5 text-slate-900"
-                onClick={(e) => e.stopPropagation()}
+          {shortcutsHelpOpen &&
+            typeof document !== 'undefined' &&
+            createPortal(
+              <dialog
+                ref={shortcutsDialogRef}
+                aria-labelledby="rd-shortcuts-title"
+                onCancel={(e) => {
+                  e.preventDefault();
+                  setShortcutsHelpOpen(false);
+                }}
+                onClick={(e) => {
+                  if (e.target === shortcutsDialogRef.current) setShortcutsHelpOpen(false);
+                }}
+                className="m-auto w-[calc(100%-2rem)] max-w-2xl border-0 bg-transparent p-0 text-slate-900"
               >
-                <div className="flex items-center justify-between gap-3 border-b border-[#e2edfc] pb-3">
-                  <div className="flex items-center gap-2">
-                    <Keyboard className="h-4 w-4 text-[#155ec2]" aria-hidden="true" />
-                    <h2 id="rd-shortcuts-title" className="font-display text-base font-bold">
-                      Keyboard Shortcuts
-                    </h2>
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setShortcutsHelpOpen(false)}
-                    aria-label="Close shortcuts"
-                    className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-900"
-                  >
-                    <X className="h-4 w-4" aria-hidden="true" />
-                  </button>
-                </div>
-                <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
-                  {STUDIO_SHORTCUT_GROUPS.map((group) => (
-                    <div key={group.title} className="space-y-2 rounded-xl bg-[#f5f9ff] p-3">
-                      <h3 className="text-xs font-bold uppercase tracking-wide text-[#155ec2]">
-                        {group.title}
-                      </h3>
-                      <dl className="space-y-1.5 text-xs">
-                        {group.items.map((item) => (
-                          <div key={item.keys} className="flex items-center justify-between gap-2">
-                            <dt className="text-slate-700">{item.label}</dt>
-                            <dd className="shrink-0">
-                              <kbd className="rounded-md border border-[#cfe2fb] bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-900">
-                                {item.keys}
-                              </kbd>
-                            </dd>
-                          </div>
-                        ))}
-                      </dl>
+                <div className="pop-card max-h-[calc(100dvh-2rem)] w-full overflow-y-auto rounded-2xl p-5 text-slate-900">
+                  <div className="flex items-center justify-between gap-3 border-b border-[#e2edfc] pb-3">
+                    <div className="flex items-center gap-2">
+                      <Keyboard className="h-4 w-4 text-[#155ec2]" aria-hidden="true" />
+                      <h2 id="rd-shortcuts-title" className="font-display text-base font-bold">
+                        Keyboard Shortcuts
+                      </h2>
                     </div>
-                  ))}
+                    <button
+                      ref={shortcutsCloseRef}
+                      type="button"
+                      onClick={() => setShortcutsHelpOpen(false)}
+                      aria-label="Close shortcuts"
+                      className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-900"
+                    >
+                      <X className="h-4 w-4" aria-hidden="true" />
+                    </button>
+                  </div>
+                  <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2">
+                    {STUDIO_SHORTCUT_GROUPS.map((group) => (
+                      <div key={group.title} className="space-y-2 rounded-xl bg-[#f5f9ff] p-3">
+                        <h3 className="text-xs font-bold uppercase tracking-wide text-[#155ec2]">
+                          {group.title}
+                        </h3>
+                        <dl className="space-y-1.5 text-xs">
+                          {group.items.map((item) => (
+                            <div key={item.keys} className="flex items-center justify-between gap-2">
+                              <dt className="text-slate-700">{item.label}</dt>
+                              <dd className="shrink-0">
+                                <kbd className="rounded-md border border-[#cfe2fb] bg-white px-1.5 py-0.5 font-mono text-[11px] font-semibold text-slate-900">
+                                  {item.keys}
+                                </kbd>
+                              </dd>
+                            </div>
+                          ))}
+                        </dl>
+                      </div>
+                    ))}
+                  </div>
                 </div>
-              </div>
-            </div>
-          )}
+              </dialog>,
+              document.body
+            )}
 
           {confirmResetOpen && (
             <div
@@ -2434,17 +2541,22 @@ export function Workspace({
                     )
                   }
                   cropDraft={cropDraft}
+                  cropDirty={cropDirty}
+                  cropAspectRatio={activeCropAspectRatio}
+                  exportFormat={exportFormat}
                   onCropDraftChange={(rect) => {
                     setCropDraft(rect);
                     setCropDirty(true);
                   }}
-                  onApplyCrop={applyActiveCrop}
-                  onExitCrop={() => setToolMode(activeTab === 'redact' ? 'redact' : 'preview')}
-                  onCancelCrop={() => {
-                    setCropDraft(null);
-                    setCropDirty(false);
-                    setToolMode(activeTab === 'redact' ? 'redact' : 'preview');
+                  onRestoreCropDraft={(rect, dirty) => {
+                    setCropDraft(rect);
+                    setCropDirty(dirty);
                   }}
+                  onApplyCrop={applyActiveCrop}
+                  onResetCrop={handleResetCrop}
+                  onExitCrop={handleExitCropToOrigin}
+                  onCancelCrop={handleCancelCrop}
+                  onEstimatedCropBytesChange={setEstimatedCropBytes}
                   onRotatePage={(delta) =>
                     updateActivePage(
                       (p) => ({
@@ -2571,12 +2683,13 @@ export function Workspace({
               }}
               cropRect={activeCropRect}
               cropDims={activeCropDims}
+              estimatedCropBytes={estimatedCropBytes}
+              cropAspectPreset={cropAspectPreset}
+              onCropAspectPresetChange={handleCropAspectPresetChange}
               onApplyCrop={applyActiveCrop}
-              onCancelCrop={() => {
-                setCropDraft(null);
-                setCropDirty(false);
-                setToolMode('redact');
-              }}
+              onResetCrop={handleResetCrop}
+              onExitCrop={handleExitCropToOrigin}
+              onCancelCrop={handleCancelCrop}
               exportFormat={exportFormat}
               onExportFormatChange={(fmt) => {
                 setFormatTouched(true);

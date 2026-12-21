@@ -107,7 +107,7 @@ function renderSpecimenCardContent(portraitUrl: string) {
   );
 }
 
-function renderStatementContent(redactBarStyle: 'none' | 'solid' | 'pixelate', redactionColor: string) {
+function renderStatementContent(redactBarStyle: 'none' | 'solid' | 'pixelate' | 'auto-bg', redactionColor: string) {
   const showMask = redactBarStyle !== 'none';
   const fillColor = redactionColor.toLowerCase() === '#ffffff' ? '#ffffff' : redactionColor;
   const barBorder = redactionColor.toLowerCase() === '#ffffff' ? '1px solid #64748b' : 'none';
@@ -122,6 +122,11 @@ function renderStatementContent(redactBarStyle: 'none' | 'solid' | 'pixelate', r
             'repeating-conic-gradient(#334155 0% 25%, #94a3b8 0% 50%, #475569 50% 75%, #cbd5e1 75%)',
           backgroundSize: '6px 6px',
         }}
+      />
+    ) : redactBarStyle === 'auto-bg' ? (
+      <span
+        aria-hidden="true"
+        className={`inline-block h-3.5 ${widthClass} rounded-[2px] border border-dashed border-sky-400 bg-slate-50 align-middle`}
       />
     ) : (
       <span
@@ -266,11 +271,22 @@ export function IntakeSpecimenPreview({
   };
 
   const resolvedSize = SIZE_METRICS[targetBytes ?? 1_000_000] ?? SIZE_METRICS[1_000_000];
-  const redactMode: 'solid' | 'pixelate' = redactionMode === 'pixelate' ? 'pixelate' : 'solid';
+  const redactMode: 'solid' | 'pixelate' | 'auto-bg' =
+    redactionMode === 'pixelate'
+      ? 'pixelate'
+      : redactionMode === 'auto-bg'
+        ? 'auto-bg'
+        : 'solid';
 
   const statusLine =
     activeTab === 'redact'
-      ? `${redactMode === 'pixelate' ? 'Block Blur' : 'Flattened Redact'} · 0 digits left`
+      ? `${
+          redactMode === 'pixelate'
+            ? 'Block Blur'
+            : redactMode === 'auto-bg'
+              ? 'Match Paper Erase'
+              : 'Flattened Redact'
+        } · 0 digits left`
       : activeTab === 'export'
         ? `8.4 MB → ${resolvedSize.out} (${resolvedSize.reduction})`
         : watermarkStyle === 'palang'

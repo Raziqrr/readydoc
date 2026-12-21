@@ -322,8 +322,8 @@ async function captureInteractions(browser, baseUrl) {
     await slider.fill('18');
     records.push(await snap('02-intake-slider-scrubbed.png', 'Intake · Before/After Slider Scrubbed (18%)'));
 
-    await page.getByRole('tab', { name: 'Black-out Redact' }).click();
-    records.push(await snap('03-intake-redact-tab.png', 'Intake · Black-out Redact Tab'));
+    await page.getByRole('tab', { name: 'Redact' }).click();
+    records.push(await snap('03-intake-redact-tab.png', 'Intake · Redact Tab'));
 
     await page.getByRole('tab', { name: 'Compress' }).click();
     records.push(await snap('04-intake-compress-tab.png', 'Intake · Compress Cap Tiles'));
