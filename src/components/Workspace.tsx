@@ -981,14 +981,14 @@ export function Workspace({
   function changeToolMode(nextMode: StageToolMode) {
     if (nextMode !== 'redact') setEyedropperActive(false);
     if (toolMode === 'crop') {
-      if (cropDirty && cropDraft) {
-        applyActiveCrop(cropDraft);
-      } else {
-        setCropDraft(null);
-        setCropDirty(false);
-      }
+      const hadDirtyDraft = cropDirty;
+      setCropDraft(null);
+      setCropDirty(false);
       setEstimatedCropBytes(null);
       setCropAspectPreset('free');
+      if (hadDirtyDraft) {
+        showStatusToast('Unapplied crop discarded');
+      }
       if (nextMode === 'crop') {
         setActiveTab(cropOriginRef.current.tab);
         setToolMode(cropOriginRef.current.toolMode);
