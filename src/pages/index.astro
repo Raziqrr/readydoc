@@ -52,11 +52,11 @@ const appJsonLd = {
       description:
         'ReadyDoc (readydoc.dev) watermarks IDs and PDFs, flattens permanent cover boxes, strips EXIF/GPS tags, crops pages, and shrinks documents to target file sizes completely in your browser.',
       featureList: [
-        'Dynamic watermark templates ("FOR [RECIPIENT] USE ONLY" + today\'s auto-date): cross-line, tiled grid, diagonal banner, and corner seal',
-        'Permanent pixel-flattened solid cover boxes, block pixelation, and PDF keyword search-and-redact',
-        'Client-side PDF redaction auto PII detection and EXIF/GPS metadata leak checker',
+        'One-tap recipient labels and today\'s auto-date: cross-line, tiled grid, diagonal banner, and corner seal',
+        'Permanent pixel-flattened cover boxes, blur/pattern/mask fills, and PDF keyword search-and-redact',
+        'Client-side PDF redaction auto PII detection and EXIF/GPS/password-bypass leak checker',
         'Multi-document application pack merging with per-page watermark control, crop, and rotation',
-        'Exact KB/MB PDF, JPG, and PNG compression in browser memory + offline-capable PWA',
+        'Exact KB/MB PDF, JPG, and PNG compression + optional AES-256 open-password encryption in browser RAM',
       ],
     }),
   ],
@@ -65,7 +65,7 @@ const appJsonLd = {
 
 <BaseLayout
   title="ReadyDoc — Watermark, Redact & Compress Documents"
-  description="Watermark documents, black out sensitive numbers, crop pages, and shrink PDFs directly in your browser."
+  description="Watermark IDs, permanently redact PDFs, check for hidden leaks, and compress files under portal limits in your browser. Zero uploads."
   jsonLd={appJsonLd}
 >
   <Workspace client:load />
@@ -78,6 +78,10 @@ const appJsonLd = {
       </span>
     </div>
 
+    <p class="max-w-[75ch] text-sm leading-relaxed text-slate-700">
+      <strong>ReadyDoc (readydoc.dev)</strong> is a free, open-source browser tool for watermarking IDs, flattening permanent PDF redactions, stripping camera EXIF/GPS tags, auditing PDF password bypass flaws, and shrinking files to exact portal size limits—completely inside local RAM with zero uploads.
+    </p>
+
     <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
       <div class="rounded-xl border border-[#cfe2fb] bg-[#f7fbff] p-3.5">
         <div class="mb-2 inline-flex h-7 w-7 items-center justify-center rounded-lg border border-slate-900 bg-[#55abff] text-slate-950">
@@ -85,9 +89,9 @@ const appJsonLd = {
             <path d="M12 2L2 7l10 5 10-5-10-5zM2 17l10 5 10-5M2 12l10 5 10-5" />
           </svg>
         </div>
-        <h3 class="text-[15px] font-semibold text-slate-950">Dynamic ID Stamps</h3>
+        <h3 class="text-[15px] font-semibold text-slate-950">Recipient &amp; Date Stamps</h3>
         <p class="mt-1 text-sm leading-relaxed text-slate-600">
-          Auto-fill <strong class="text-slate-900">"FOR [RECIPIENT] USE ONLY"</strong> + today's date in cross-line, grid, or seal styles.
+          Add <strong class="text-slate-900">one-tap recipient labels</strong> and today's date in cross-line, grid, or seal styles.
         </p>
       </div>
 

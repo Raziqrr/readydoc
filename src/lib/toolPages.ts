@@ -121,7 +121,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'compress-pdf-under-500kb',
@@ -163,7 +163,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'black-out-pdf-permanently',
@@ -455,7 +455,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'reduce-pdf-file-size',
@@ -489,7 +489,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'flatten-pdf',
@@ -591,7 +591,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'compress-pdf-to-100kb',
@@ -625,7 +625,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       },
     ],
     relatedGuideSlug: 'compress-pdf-portal-limits',
-    relatedGuideTitle: 'Shrink Phone Photos & PDFs Strictly Under 500 KB or 1 MB',
+    relatedGuideTitle: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
   },
   {
     slug: 'watermark-photo',
@@ -693,6 +693,7 @@ export const FOOTER_PROTECT_LINKS: Array<{ href: string; label: string }> = [
 
 export const FOOTER_CONVERT_LINKS: Array<{ href: string; label: string }> = [
   { href: '/compress-pdf-under-1mb/', label: 'Compress PDF' },
+  { href: '/compress-pdf-under-500kb/', label: 'Under 500 KB' },
   { href: '/heic-to-pdf-offline/', label: 'HEIC to PDF' },
   { href: '/png-to-pdf/', label: 'PNG & JPG to PDF' },
   { href: '/combine-id-front-and-back-pdf/', label: 'Combine ID PDF' },

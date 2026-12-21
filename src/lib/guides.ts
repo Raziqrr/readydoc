@@ -192,7 +192,7 @@ export const GUIDES: GuideEntry[] = [
   {
     slug: 'compress-pdf-portal-limits',
     ctaHref: '/compress-pdf-under-1mb/',
-    category: 'File Size Caps',
+    category: 'Upload Limits',
     visual: 'size-budget',
     title: 'How to Compress a PDF Under 500 KB or 1 MB Without Blurry Text',
     seoTitle: 'Compress a PDF Under 500 KB or 1 MB — ReadyDoc',
