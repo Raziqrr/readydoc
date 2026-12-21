@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { purgeCanvas, runWithMemoryStepDown } from '../src/lib/canvasLifecycle';
 import { doesLayerApplyToPage, parsePageRange, renderPageToCanvas } from '../src/lib/compositor';
-import { buildLayerForStyle, WATERMARK_PRESETS } from '../src/lib/presets';
+import { buildLayerForStyle, shouldCoalesceLayerPatch, WATERMARK_PRESETS } from '../src/lib/presets';
 import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage } from '../src/lib/types';
 
 function createMockCanvasFactory() {
@@ -307,5 +307,22 @@ describe('Streaming memory lifecycle & modular SOLID compositor', () => {
     if (line1Xs.length === 2) {
       expect(Math.abs(line1Xs[1] - line1Xs[0])).toBeGreaterThan(250);
     }
+  });
+
+  it('coalesces continuous single-key, 2D position, and drag-pad layer patches', () => {
+    expect(shouldCoalesceLayerPatch({ angle: -30 })).toBe(true);
+    expect(shouldCoalesceLayerPatch({ spacing: 1.8 })).toBe(true);
+    expect(shouldCoalesceLayerPatch({ opacity: 0.45 })).toBe(true);
+    expect(shouldCoalesceLayerPatch({ posX: 0.25, posY: 0.75 })).toBe(true);
+    expect(shouldCoalesceLayerPatch({ posX: 0.4, posY: 0.6, palangSpan: 'corner' })).toBe(true);
+
+    expect(shouldCoalesceLayerPatch({ style: 'tiled' })).toBe(false);
+    expect(
+      shouldCoalesceLayerPatch({ cornerAnchor: 'center', posX: undefined, posY: undefined })
+    ).toBe(false);
+    expect(shouldCoalesceLayerPatch({ palangSpan: 'full', posX: undefined, posY: undefined })).toBe(
+      false
+    );
+    expect(shouldCoalesceLayerPatch({})).toBe(false);
   });
 });

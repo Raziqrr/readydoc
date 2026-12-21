@@ -462,6 +462,7 @@ async function visitPdfPageRuns(
     const password = pdfPasswords?.get(blob);
     const loadingTask = pdfjs.getDocument({
       data: bytes.slice(),
+      enableXfa: false,
       ...(password !== undefined ? { password } : {}),
     });
     let pdfDoc: Awaited<typeof loadingTask.promise> | null = null;

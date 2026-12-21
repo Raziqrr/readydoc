@@ -311,3 +311,42 @@ export const WATERMARK_PRESETS: WatermarkPreset[] = [
     ],
   },
 ];
+
+const COALESCEABLE_SINGLE_LAYER_KEYS: ReadonlySet<keyof WatermarkLayer> = new Set<
+  keyof WatermarkLayer
+>([
+  'text',
+  'recipient',
+  'dateText',
+  'opacity',
+  'fontSize',
+  'angle',
+  'spacing',
+  'lineWidth',
+  'bandGap',
+  'posX',
+  'posY',
+  'color',
+]);
+
+/**
+ * Returns true when a watermark layer patch represents continuous editing
+ * (text input, slider/color scrub, or 2D anchor drag) whose undo steps
+ * should coalesce into a single history entry.
+ */
+export function shouldCoalesceLayerPatch(patch: Partial<WatermarkLayer>): boolean {
+  const rawKeys = Object.keys(patch);
+  if (rawKeys.length === 1) {
+    return COALESCEABLE_SINGLE_LAYER_KEYS.has(rawKeys[0] as keyof WatermarkLayer);
+  }
+  const keySig = rawKeys.sort().join(',');
+  if (keySig === 'posX,posY' || keySig === 'palangSpan,posX,posY') {
+    return (
+      typeof patch.posX === 'number' &&
+      Number.isFinite(patch.posX) &&
+      typeof patch.posY === 'number' &&
+      Number.isFinite(patch.posY)
+    );
+  }
+  return false;
+}

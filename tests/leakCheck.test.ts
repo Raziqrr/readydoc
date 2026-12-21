@@ -89,6 +89,26 @@ describe('Client-side PDF & metadata leak inspection', () => {
     const cleanSummary = inspectJpegExifBytes(cleanJpeg);
     expect(cleanSummary.hasExif).toBe(false);
     expect(cleanSummary.hasGpsTag).toBe(false);
+
+    const xmpPayload = new TextEncoder().encode(
+      'http://ns.adobe.com/xap/1.0/\0<x:xmpmeta exif:GPSLatitude="3,8.1N"/>'
+    );
+    const xmpLen = xmpPayload.length + 2;
+    const xmpGpsJpeg = new Uint8Array([
+      0xff, 0xd8,
+      0xff, 0xe1, (xmpLen >> 8) & 0xff, xmpLen & 0xff,
+      ...xmpPayload,
+      0xff, 0xd9,
+    ]);
+    const xmpSummary = inspectJpegExifBytes(xmpGpsJpeg);
+    expect(xmpSummary.hasXmp).toBe(true);
+    expect(xmpSummary.hasGpsTag).toBe(true);
+    const xmpReport = buildImageReport(
+      new File([xmpGpsJpeg], 'xmp-gps.jpg', { type: 'image/jpeg' }),
+      'jpeg',
+      xmpGpsJpeg
+    );
+    expect(xmpReport.verdict).toBe('high-risk');
   });
 
   it('detects embedded PNG text metadata chunks safely', () => {
