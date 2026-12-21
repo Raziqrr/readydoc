@@ -447,5 +447,45 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await page.keyboard.press('Control+d');
     await expect(page.getByText('1/2 selected', { exact: true })).toBeVisible();
   });
+
+  test('discards unapplied crop draft when switching tabs and preserves prior crop', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto('/');
+
+    await page.getByRole('button', { name: /Try sample ID/i }).click();
+    await expect(page.getByTitle('Crop page area (C)')).toBeVisible();
+
+    const inspector = page.getByRole('complementary', { name: 'Properties' });
+    const undoBtn = page.getByRole('button', { name: 'Undo' }).first();
+
+    // Crop -> 1:1 -> Export tab discards draft without pushing Undo
+    await page.getByTitle('Crop page area (C)').click();
+    await page.getByRole('button', { name: '1:1', exact: true }).click();
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    await expect(page.getByText('Cropped · Reset')).toHaveCount(0);
+    await expect(undoBtn).toBeDisabled();
+    await expect(page.getByText('Unapplied crop discarded').last()).toBeVisible();
+
+    // Crop -> 1:1 -> Watermark tab discards draft
+    await page.getByTitle('Crop page area (C)').click();
+    await page.getByRole('button', { name: '1:1', exact: true }).click();
+    await page.getByRole('tab', { name: /^Watermark$/i }).click();
+    await expect(page.getByText('Cropped · Reset')).toHaveCount(0);
+
+    // Explicit Apply crop commits 1:1 and enables Undo
+    await page.getByTitle('Crop page area (C)').click();
+    await page.getByRole('button', { name: '1:1', exact: true }).click();
+    await inspector.getByRole('button', { name: 'Apply crop' }).click();
+    await expect(page.getByText('Cropped · Reset')).toBeVisible();
+    await expect(undoBtn).toBeEnabled();
+
+    // Crop -> Reset full page -> Export tab preserves prior 1:1 crop
+    await page.getByTitle('Crop page area (C)').click();
+    await page.getByRole('button', { name: 'Reset full page' }).click();
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    await expect(page.getByText('Cropped · Reset')).toBeVisible();
+  });
 });
 
