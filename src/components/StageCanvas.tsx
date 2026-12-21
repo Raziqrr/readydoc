@@ -10,6 +10,7 @@ import {
   RotateCw,
   SquarePen,
   Trash2,
+  X,
   ZoomIn,
   ZoomOut,
 } from 'lucide-react';
@@ -17,6 +18,7 @@ import type {
   BlurVariant,
   CanvasLike,
   DocumentPage,
+  ExportFormat,
   MaskChar,
   NormalizedRect,
   PatternVariant,
@@ -28,9 +30,18 @@ import {
   computePiiChipPlacements,
   type ProjectedPiiSuggestion,
 } from '../lib/pii/projection';
-import { browserCanvasFactory, purgeCanvas } from '../lib/canvasLifecycle';
+import { browserCanvasFactory, canvasToBlob, purgeCanvas } from '../lib/canvasLifecycle';
 import { doesLayerApplyToPage, renderPageToCanvas } from '../lib/compositor';
-import { clamp01, getOrientedDimensions, normalizeRect, rectsIntersect } from '../lib/geometry';
+import {
+  applyAspectLockToRect,
+  clamp01,
+  drawRectWithAspect,
+  estimateCroppedBytes,
+  getOrientedDimensions,
+  isNearFullCrop,
+  normalizeRect,
+  rectsIntersect,
+} from '../lib/geometry';
 import { decodePageSourceToCanvas } from '../lib/ingest';
 import { getDefaultWatermarkPos } from '../lib/presets';
 import type { StudioRedactPointerTool, StudioStageMode } from '../lib/shortcuts';
@@ -62,15 +73,17 @@ function getIdleCursor(
 
 function computeFallbackBaseStageSize(
   containerW: number,
-  viewportH: number,
+  containerH: number,
   docW: number,
-  docH: number
+  docH: number,
+  padX = 40,
+  padY = 40
 ): { w: number; h: number } {
-  const safeW = Math.max(220, containerW - 32);
-  const maxH = Math.max(240, Math.round(viewportH * 0.65));
+  const safeW = Math.max(220, containerW - padX);
+  const safeH = Math.max(200, containerH - padY);
   const safeDocW = Math.max(1, docW);
   const safeDocH = Math.max(1, docH);
-  const scale = Math.min(safeW / safeDocW, maxH / safeDocH);
+  const scale = Math.min(safeW / safeDocW, safeH / safeDocH);
   return {
     w: Math.max(120, Math.round(safeDocW * scale)),
     h: Math.max(120, Math.round(safeDocH * scale)),
@@ -104,10 +117,16 @@ interface StageCanvasProps {
   onDeleteRedactions: (ids: string[]) => void;
   onMoveWatermarkLayer: (layerId: string, posX: number, posY: number) => void;
   cropDraft: NormalizedRect | null;
+  cropDirty?: boolean;
+  cropAspectRatio?: number | null;
+  exportFormat?: Exclude<ExportFormat, 'zip'>;
   onCropDraftChange: (rect: NormalizedRect) => void;
+  onRestoreCropDraft?: (rect: NormalizedRect | null, dirty: boolean) => void;
   onApplyCrop: (crop: NormalizedRect | null) => void;
+  onResetCrop?: () => void;
   onExitCrop: () => void;
   onCancelCrop: () => void;
+  onEstimatedCropBytesChange?: (bytes: number | null) => void;
   onRotatePage: (delta: 90 | -90) => void;
   onRemovePage?: () => void;
   onUnmutePageWatermark?: () => void;
@@ -245,10 +264,16 @@ export function StageCanvas({
   onDeleteRedactions,
   onMoveWatermarkLayer,
   cropDraft,
+  cropDirty = false,
+  cropAspectRatio = null,
+  exportFormat = 'pdf',
   onCropDraftChange,
+  onRestoreCropDraft,
   onApplyCrop,
+  onResetCrop,
   onExitCrop,
   onCancelCrop,
+  onEstimatedCropBytesChange,
   onRotatePage,
   onRemovePage,
   onUnmutePageWatermark,
@@ -355,10 +380,146 @@ export function StageCanvas({
     initialSelectedIds?: string[];
     layerId?: string;
     initialPos?: { x: number; y: number };
+    pointerId?: number;
+    restoreCropRect?: NormalizedRect | null;
+    restoreCropDirty?: boolean;
   } | null>(null);
+  const baseCropBytesRef = useRef<{
+    pageId: string;
+    format: string;
+    rotation: number;
+    bytes: number;
+  } | null>(null);
+  const lastCropEstRef = useRef<number | null>(null);
+  const [estimatedCropBytes, setEstimatedCropBytes] = useState<number | null>(null);
 
   const cropRect: NormalizedRect =
     cropDraft ?? page.prep.crop ?? { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
+
+  const emitCropEstimate = (bytes: number | null) => {
+    if (lastCropEstRef.current === bytes) return;
+    lastCropEstRef.current = bytes;
+    setEstimatedCropBytes(bytes);
+    onEstimatedCropBytesChange?.(bytes);
+  };
+
+  useEffect(() => {
+    if (toolMode !== 'crop') {
+      emitCropEstimate(null);
+      return;
+    }
+
+    const fmt = exportFormat === 'png' ? 'png' : 'jpg';
+    const mime: 'image/jpeg' | 'image/png' = fmt === 'png' ? 'image/png' : 'image/jpeg';
+    const isFullCrop = isNearFullCrop(cropRect);
+    const cachedBase =
+      baseCropBytesRef.current?.pageId === page.id &&
+      baseCropBytesRef.current.format === fmt &&
+      baseCropBytesRef.current.rotation === page.prep.rotation
+        ? baseCropBytesRef.current.bytes
+        : null;
+
+    if (cachedBase !== null && isFullCrop) {
+      emitCropEstimate(Math.max(1024, Math.round(cachedBase)));
+      return;
+    }
+
+    if (cachedBase !== null) {
+      emitCropEstimate(estimateCroppedBytes(cachedBase, cropRect));
+    }
+
+    let cancelled = false;
+    const timer = setTimeout(async () => {
+      if (cancelled || dragStateRef.current) return;
+      const srcEntry = sourceCacheRef.current;
+      if (!srcEntry || srcEntry.pageId !== page.id) return;
+
+      try {
+        if (cachedBase === null) {
+          const fullRendered = renderPageToCanvas(
+            srcEntry.canvas,
+            { ...page, prep: { ...page.prep, crop: null } },
+            [],
+            Math.min(PREVIEW_MAX_EDGE, 900),
+            browserCanvasFactory,
+            0,
+            1
+          );
+          let fullBytes: number | null = null;
+          try {
+            const fullBlob = await canvasToBlob(fullRendered, mime, 0.82);
+            if (!cancelled) {
+              fullBytes = fullBlob.size;
+              baseCropBytesRef.current = {
+                pageId: page.id,
+                format: fmt,
+                rotation: page.prep.rotation,
+                bytes: fullBlob.size,
+              };
+            }
+          } finally {
+            purgeCanvas(fullRendered);
+          }
+          if (cancelled) return;
+          if (isFullCrop && fullBytes !== null) {
+            emitCropEstimate(Math.max(1024, Math.round(fullBytes)));
+            return;
+          }
+        }
+
+        if (cancelled || dragStateRef.current) return;
+        const croppedCanvas = renderPageToCanvas(
+          srcEntry.canvas,
+          { ...page, prep: { ...page.prep, crop: cropRect } },
+          [],
+          Math.min(PREVIEW_MAX_EDGE, 900),
+          browserCanvasFactory,
+          0,
+          1
+        );
+        try {
+          const blob = await canvasToBlob(croppedCanvas, mime, 0.82);
+          if (!cancelled) {
+            emitCropEstimate(Math.max(1024, Math.round(blob.size)));
+          }
+        } finally {
+          purgeCanvas(croppedCanvas);
+        }
+      } catch {
+        // Keep heuristic estimate if preview encoding fails.
+      }
+    }, 250);
+
+    return () => {
+      cancelled = true;
+      clearTimeout(timer);
+    };
+  }, [toolMode, page.id, page.sourceType, page.prep.rotation, cropRect.x, cropRect.y, cropRect.width, cropRect.height, exportFormat, decoding]);
+
+  useEffect(() => {
+    function onCaptureKeyDown(e: KeyboardEvent) {
+      if (e.key !== 'Escape') return;
+      const drag = dragStateRef.current;
+      if (!drag || (drag.kind !== 'crop-draw' && drag.kind !== 'crop-handle')) return;
+      e.preventDefault();
+      e.stopPropagation();
+      dragStateRef.current = null;
+      if (drag.pointerId !== undefined && overlayRef.current?.hasPointerCapture(drag.pointerId)) {
+        try {
+          overlayRef.current.releasePointerCapture(drag.pointerId);
+        } catch {
+          // Ignore already-released capture.
+        }
+      }
+      if (onRestoreCropDraft) {
+        onRestoreCropDraft(drag.restoreCropRect ?? null, Boolean(drag.restoreCropDirty));
+      }
+      setHoverCursor(getIdleCursor('crop', false, effectiveRedactTool, false));
+    }
+
+    window.addEventListener('keydown', onCaptureKeyDown, true);
+    return () => window.removeEventListener('keydown', onCaptureKeyDown, true);
+  }, [onRestoreCropDraft, effectiveRedactTool]);
 
   useEffect(() => {
     if (toolMode !== 'preview') setWatermarkTouchDrag(false);
@@ -448,8 +609,8 @@ export function StageCanvas({
         totalPages
       );
       try {
-        target.width = rendered.width;
-        target.height = rendered.height;
+        if (target.width !== rendered.width) target.width = rendered.width;
+        if (target.height !== rendered.height) target.height = rendered.height;
         const ctx = target.getContext('2d');
         if (ctx) {
           ctx.clearRect(0, 0, target.width, target.height);
@@ -467,11 +628,15 @@ export function StageCanvas({
           });
         } else {
           const containerW = stageScrollRef.current?.clientWidth ?? 640;
+          const containerH =
+            stageScrollRef.current?.clientHeight ?? Math.round(window.innerHeight * 0.6);
           const next = computeFallbackBaseStageSize(
             containerW,
-            window.innerHeight,
+            containerH,
             rendered.width,
-            rendered.height
+            rendered.height,
+            48,
+            48
           );
           setBaseStageSize((prev) =>
             prev && prev.w === next.w && prev.h === next.h ? prev : next
@@ -634,15 +799,24 @@ export function StageCanvas({
           startX: nx,
           startY: ny,
           initialRect: { ...cropRect },
+          pointerId: e.pointerId,
+          restoreCropRect: cropDraft,
+          restoreCropDirty: cropDirty,
         };
         setHoverCursor(getCursorForHandle(hit, 'crop', true));
       } else {
-        const init = { x: nx, y: ny, width: 0.02, height: 0.02 };
+        const orient = getOrientedDimensions(page.width, page.height, { ...page.prep, crop: null });
+        const init = cropAspectRatio
+          ? drawRectWithAspect(nx, ny, nx, ny, orient.width, orient.height, cropAspectRatio)
+          : { x: nx, y: ny, width: 0.02, height: 0.02 };
         dragStateRef.current = {
           kind: 'crop-draw',
           startX: nx,
           startY: ny,
           initialRect: init,
+          pointerId: e.pointerId,
+          restoreCropRect: cropDraft,
+          restoreCropDirty: cropDirty,
         };
         onCropDraftChange(init);
         setHoverCursor('crosshair');
@@ -851,16 +1025,40 @@ export function StageCanvas({
         }))
       );
     } else if (drag.kind === 'crop-draw') {
+      const orient = getOrientedDimensions(page.width, page.height, { ...page.prep, crop: null });
       onCropDraftChange(
-        normalizeRect({
-          x: drag.startX,
-          y: drag.startY,
-          width: dx,
-          height: dy,
-        })
+        cropAspectRatio
+          ? drawRectWithAspect(
+              drag.startX,
+              drag.startY,
+              nx,
+              ny,
+              orient.width,
+              orient.height,
+              cropAspectRatio
+            )
+          : normalizeRect({
+              x: drag.startX,
+              y: drag.startY,
+              width: dx,
+              height: dy,
+            })
       );
     } else if (drag.kind === 'crop-handle' && drag.handle) {
-      onCropDraftChange(resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy));
+      const orient = getOrientedDimensions(page.width, page.height, { ...page.prep, crop: null });
+      onCropDraftChange(
+        cropAspectRatio
+          ? applyAspectLockToRect(
+              drag.initialRect,
+              drag.handle,
+              dx,
+              dy,
+              orient.width,
+              orient.height,
+              cropAspectRatio
+            )
+          : resizeRectWithHandle(drag.initialRect, drag.handle, dx, dy)
+      );
     } else if (drag.kind === 'handle' && drag.handle && drag.boxId) {
       onUpdateRedactions(
         [drag.boxId],
@@ -945,7 +1143,8 @@ export function StageCanvas({
     baseStageSize ??
     computeFallbackBaseStageSize(
       stageScrollRef.current?.clientWidth ?? 640,
-      typeof window !== 'undefined' ? window.innerHeight : 800,
+      stageScrollRef.current?.clientHeight ??
+        (typeof window !== 'undefined' ? Math.round(window.innerHeight * 0.6) : 480),
       orientedDims.width,
       orientedDims.height
     );
@@ -956,9 +1155,9 @@ export function StageCanvas({
     const alignRight = centerX > 0.55;
     const mbLeft = alignRight
       ? 'auto'
-      : `${Math.min(68, Math.max(0, selectedBounds.x * 100))}%`;
+      : `${Math.min(64, Math.max(2, selectedBounds.x * 100))}%`;
     const mbRight = alignRight
-      ? `${Math.min(68, Math.max(0, (1 - (selectedBounds.x + selectedBounds.width)) * 100))}%`
+      ? `${Math.min(64, Math.max(2, (1 - (selectedBounds.x + selectedBounds.width)) * 100))}%`
       : 'auto';
     const isAbove = selectedBounds.y > 0.14;
     const isBelow = !isAbove && selectedBounds.y + selectedBounds.height <= 0.85;
@@ -977,14 +1176,14 @@ export function StageCanvas({
   })();
 
   return (
-    <div className="pop-card flex min-w-0 flex-col gap-1.5 overflow-x-clip rounded-2xl p-2 sm:gap-2.5 sm:p-3 lg:min-h-[calc(100vh-140px)]">
+    <div className="pop-card flex min-w-0 flex-col gap-1.5 overflow-x-clip rounded-2xl p-2 sm:gap-2.5 sm:p-3">
       {/* Canvas Integrated Toolbar */}
-      <div className="flex flex-wrap items-center justify-between gap-1.5 border-b border-[#e2edfc] pb-1.5 sm:gap-2 sm:pb-2">
-        <div className="hidden min-w-[140px] flex-1 items-center gap-2 text-xs lg:flex">
+      <div className="flex flex-col gap-1.5 border-b border-[#e2edfc] pb-1.5 sm:pb-2">
+        <div className="hidden min-h-[22px] items-center gap-2 text-xs xl:flex">
           <span
             dir="auto"
             title={safeTitle}
-            className="min-w-0 truncate font-semibold text-slate-900"
+            className="min-w-0 flex-1 truncate font-semibold text-slate-900"
           >
             {safeTitle}
           </span>
@@ -1003,7 +1202,7 @@ export function StageCanvas({
           )}
         </div>
 
-        <div className="flex min-w-0 flex-1 flex-wrap items-center justify-between gap-1 sm:gap-1.5 lg:flex-none lg:justify-end">
+        <div className="flex min-h-[34px] min-w-0 flex-wrap items-center justify-between gap-1 sm:gap-1.5">
           {/* Direct Canvas Interaction Mode Buttons — desktop only (mobile uses single MobileBottomDock) */}
           <div className="hidden items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5 lg:flex">
             <button
@@ -1143,18 +1342,20 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={() => {
-                  onApplyCrop(null);
-                  onExitCrop();
+                  if (onResetCrop) onResetCrop();
+                  else onApplyCrop(null);
                 }}
-                className="min-h-[32px] cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff] lg:min-h-0"
+                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff] lg:min-h-0"
               >
+                <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 Reset
               </button>
               <button
                 type="button"
                 onClick={() => onCancelCrop()}
-                className="min-h-[32px] cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800 lg:min-h-0"
+                className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800 lg:min-h-0"
               >
+                <X className="h-3 w-3" aria-hidden="true" />
                 Cancel
               </button>
             </div>
@@ -1246,8 +1447,8 @@ export function StageCanvas({
           ref={stageScrollRef}
           className={
             isZoomedLayout
-              ? 'sky-scrollbar relative flex flex-1 max-h-[38vh] min-h-[200px] overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-3 sm:max-h-[48vh] sm:min-h-[260px] sm:p-5 lg:max-h-[72vh] lg:min-h-[calc(100vh-225px)] lg:p-6'
-              : 'sky-scrollbar relative flex flex-1 min-h-[200px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] px-2.5 py-3 sm:min-h-[260px] sm:p-5 lg:max-h-[72vh] lg:min-h-[calc(100vh-225px)] lg:overflow-auto lg:p-6'
+              ? 'sky-scrollbar relative flex max-h-[38vh] min-h-[200px] overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-3 sm:max-h-[48vh] sm:min-h-[260px] sm:p-5 lg:h-[clamp(440px,calc(100vh-270px),760px)] lg:max-h-none lg:min-h-0 lg:p-6'
+              : 'relative flex min-h-[200px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] px-2.5 py-3 sm:min-h-[260px] sm:p-5 lg:h-[clamp(440px,calc(100vh-270px),760px)] lg:max-h-none lg:min-h-0 lg:overflow-hidden lg:p-5'
           }
         >
           <div
@@ -1301,7 +1502,7 @@ export function StageCanvas({
               className={
                 isZoomedLayout
                   ? 'block h-full w-full rounded-[2px] bg-white'
-                  : 'block max-h-[36vh] max-w-full rounded-[2px] bg-white sm:max-h-[44vh] lg:max-h-[66vh]'
+                  : 'block max-h-[36vh] max-w-full rounded-[2px] bg-white sm:max-h-[44vh] lg:max-h-[clamp(396px,calc(100vh-314px),716px)]'
               }
             />
 
@@ -1467,8 +1668,14 @@ export function StageCanvas({
                       className="absolute h-3 w-3 -translate-x-1/2 -translate-y-1/2 rounded-[2px] border-2 border-[#155ec2] bg-white shadow-sm"
                     />
                   ))}
-                  <span className="tabular-nums absolute right-2 bottom-2 rounded-lg bg-slate-900/90 px-2 py-0.5 text-[10px] font-bold text-white">
+                  <span
+                    title="Approximate preview-scale size (excludes watermarks, redactions, and export compression)"
+                    className="tabular-nums absolute right-2 bottom-2 rounded-lg bg-slate-900/90 px-2 py-0.5 text-[10px] font-bold text-white"
+                  >
                     {previewCropDims.width}×{previewCropDims.height} px
+                    {estimatedCropBytes !== null
+                      ? ` · ~${Math.max(1, Math.round(estimatedCropBytes / 1024))} KB`
+                      : ''}
                   </span>
                 </div>
               </>

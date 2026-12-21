@@ -245,7 +245,8 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await page.getByLabel('Protect PDF with password').check();
 
     // Empty password validation blocks export with inline footer alert
-    await page.getByRole('button', { name: /^Download PDF$/i }).click();
+    const inspector = page.getByRole('complementary', { name: 'Properties' });
+    await inspector.getByRole('button', { name: /^Download PDF$/i }).click();
     await expect(
       page.getByRole('alert').filter({ hasText: /Enter a password or uncheck/i }).first()
     ).toBeVisible();
@@ -263,7 +264,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
     const [encDownload] = await Promise.all([
       page.waitForEvent('download'),
-      page.getByRole('button', { name: /^Download PDF$/i }).click(),
+      inspector.getByRole('button', { name: /^Download PDF$/i }).click(),
     ]);
     await expect(page.getByText(/AES-256 locked/i)).toBeVisible();
 
@@ -301,7 +302,10 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await page.getByRole('tab', { name: /^Export$/i }).click();
     await page.getByRole('button', { name: /^PNG$/i }).click();
     await page.getByLabel('Target size in KB').fill('50');
-    await page.getByRole('button', { name: /^Download PNG$/i }).click();
+    await page
+      .getByRole('complementary', { name: 'Properties' })
+      .getByRole('button', { name: /^Download PNG$/i })
+      .click();
 
     await expect(page.getByRole('button', { name: /Download anyway/i }).first()).toBeVisible();
 

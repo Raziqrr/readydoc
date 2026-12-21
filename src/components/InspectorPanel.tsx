@@ -2,35 +2,49 @@ import { useEffect, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
+  Asterisk,
   Briefcase,
   Building2,
   Check,
   ChevronDown,
   ChevronUp,
+  Circle,
   Copy,
   Crop,
   Download,
+  Eraser,
   Eye,
   EyeOff,
   FileImage,
   FileText,
   FolderArchive,
+  Grid2x2,
+  Grid3x3,
+  Grip,
   HardDrive,
+  Hash,
   Home,
   Image,
   Landmark,
   Layers,
+  LayoutGrid,
   Lock,
+  Maximize2,
   Move,
   Palette,
   Pipette,
   Plus,
+  RectangleHorizontal,
   RotateCcw,
   RotateCw,
+  Rows3,
   ScanSearch,
   Search,
   ShieldCheck,
+  Slash,
   SlidersHorizontal,
+  Sparkles,
+  Square,
   SquarePen,
   Trash2,
   X,
@@ -64,7 +78,11 @@ import type {
 import type { ProjectedPiiSuggestion } from '../lib/pii/projection';
 import type { PiiPageScanResult } from '../lib/pii/types';
 import { getDefaultWatermarkPos, WATERMARK_COLORS, WATERMARK_TYPES } from '../lib/presets';
-import { sanitizeFilename } from '../lib/geometry';
+import {
+  CROP_ASPECT_PRESETS,
+  sanitizeFilename,
+  type CropAspectPreset,
+} from '../lib/geometry';
 import { AnchorMatrixPicker } from './AnchorMatrixPicker';
 import type { StageToolMode } from './StageCanvas';
 
@@ -118,7 +136,12 @@ interface InspectorPanelProps {
   onClearPageRedactions: () => void;
   cropRect: NormalizedRect | null;
   cropDims: { width: number; height: number } | null;
+  estimatedCropBytes?: number | null;
+  cropAspectPreset?: CropAspectPreset;
+  onCropAspectPresetChange?: (preset: CropAspectPreset) => void;
   onApplyCrop: (crop: NormalizedRect | null) => void;
+  onResetCrop?: () => void;
+  onExitCrop?: () => void;
   onCancelCrop: () => void;
   exportFormat: Exclude<ExportFormat, 'zip'>;
   onExportFormatChange: (fmt: Exclude<ExportFormat, 'zip'>) => void;
@@ -280,7 +303,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onClearPageRedactions,
     cropRect,
     cropDims,
+    estimatedCropBytes = null,
+    cropAspectPreset = 'free',
+    onCropAspectPresetChange,
     onApplyCrop,
+    onResetCrop,
+    onExitCrop,
     onCancelCrop,
     exportFormat,
     onExportFormatChange,
@@ -423,7 +451,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               onClick={() => {
                 onTabChange(tab.id);
                 if (tab.id === 'redact') {
-                  if (toolMode !== 'crop') onToolModeChange('redact');
+                  onToolModeChange('redact');
                 } else if (tab.id === 'watermark') {
                   onToolModeChange('preview');
                 } else {
@@ -444,7 +472,102 @@ export function InspectorPanel(props: InspectorPanelProps) {
       </div>
 
       <div className="sky-scrollbar space-y-3.5 p-4 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
-        {activeTab === 'watermark' && (
+        {toolMode === 'crop' && (
+          <div className="space-y-3">
+            <SectionHeading icon={Crop} title="Crop Selection" />
+            <div className="space-y-2 rounded-xl bg-[#f5f9ff] p-3 text-xs text-slate-700">
+              {cropDims && (
+                <div className="flex items-center justify-between font-semibold text-slate-900">
+                  <span>Output size</span>
+                  <span className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-[#155ec2]">
+                    {cropDims.width} × {cropDims.height} px
+                  </span>
+                </div>
+              )}
+              {estimatedCropBytes !== null && (
+                <div className="flex items-center justify-between font-semibold text-slate-700">
+                  <span>Est. page size</span>
+                  <span
+                    title="Approximate preview-scale size (excludes watermarks, redactions, and export compression)"
+                    className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-slate-900"
+                  >
+                    ~{Math.max(1, Math.round(estimatedCropBytes / 1024))} KB
+                  </span>
+                </div>
+              )}
+              {onCropAspectPresetChange && (
+                <div className="space-y-1.5 pt-1">
+                  <span className="text-[11px] font-semibold text-slate-700">Aspect ratio</span>
+                  <div
+                    role="group"
+                    aria-label="Crop aspect ratio presets"
+                    className="flex flex-wrap gap-1"
+                  >
+                    {CROP_ASPECT_PRESETS.map((preset) => {
+                      const active = cropAspectPreset === preset.id;
+                      return (
+                        <button
+                          key={preset.id}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => onCropAspectPresetChange(preset.id)}
+                          className={`inline-flex min-h-[34px] cursor-pointer items-center justify-center rounded-lg border px-2.5 py-1 text-[11px] font-bold transition-colors lg:min-h-[28px] lg:px-2 ${
+                            active
+                              ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_1.5px_0_#0f172a]'
+                              : 'border-[#cfe2fb] bg-white text-slate-700 hover:bg-[#eef5ff]'
+                          }`}
+                        >
+                          {preset.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+              <p className="leading-relaxed text-slate-600">
+                Drag corners or edges on the document to trim borders. Press Enter to apply, or Esc to cancel.
+              </p>
+            </div>
+
+            <div className="space-y-2">
+              <button
+                type="button"
+                onClick={() => {
+                  if (cropRect) onApplyCrop(cropRect);
+                  if (onExitCrop) onExitCrop();
+                  else onToolModeChange('redact');
+                }}
+                className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-2 text-xs font-bold text-slate-950 hover:bg-[#70b9ff]"
+              >
+                <Check className="h-3.5 w-3.5" aria-hidden="true" />
+                Apply crop
+              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (onResetCrop) onResetCrop();
+                    else onApplyCrop(null);
+                  }}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff]"
+                >
+                  <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
+                  Reset full page
+                </button>
+                <button
+                  type="button"
+                  onClick={() => onCancelCrop()}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-[#eef5ff]"
+                >
+                  <X className="h-3.5 w-3.5" aria-hidden="true" />
+                  Cancel
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {toolMode !== 'crop' && activeTab === 'watermark' && (
           <>
             <div>
               <SectionHeading icon={Layers} title="Add Watermark Layer" />
@@ -1125,7 +1248,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
           </>
         )}
 
-        {activeTab === 'redact' && (
+        {toolMode !== 'crop' && activeTab === 'redact' && (
           <div className="space-y-4">
             <div className="hidden lg:block">
               <SectionHeading icon={Crop} title="Rotate & Crop" />
@@ -1149,11 +1272,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <button
                   type="button"
                   onClick={() => onToolModeChange('crop')}
-                  className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border px-2 py-2 text-xs font-bold transition-colors ${
-                    toolMode === 'crop'
-                      ? 'border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
-                      : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-800 hover:bg-[#e4efff]'
-                  }`}
+                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-bold text-slate-800 transition-colors hover:bg-[#e4efff]"
                 >
                   <Crop className="h-3.5 w-3.5" aria-hidden="true" />
                   Crop
@@ -1161,57 +1280,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               </div>
             </div>
 
-            {toolMode === 'crop' ? (
-              <div className="space-y-3 border-t border-[#e2edfc] pt-3">
-                <SectionHeading icon={Crop} title="Crop Selection" />
-                <div className="space-y-2 rounded-xl bg-[#f5f9ff] p-3 text-xs text-slate-700">
-                  {cropDims && (
-                    <div className="flex items-center justify-between font-semibold text-slate-900">
-                      <span>Output size</span>
-                      <span className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-[#155ec2]">
-                        {cropDims.width} × {cropDims.height} px
-                      </span>
-                    </div>
-                  )}
-                  <p className="leading-relaxed text-slate-600">
-                    Drag corners or edges on the document to trim borders. Press Enter to apply or Esc to cancel.
-                  </p>
-                </div>
-
-                <div className="space-y-2">
-                  <button
-                    type="button"
-                    onClick={() => {
-                      if (cropRect) onApplyCrop(cropRect);
-                      onToolModeChange('redact');
-                    }}
-                    className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-2 text-xs font-bold text-slate-950 hover:bg-[#70b9ff]"
-                  >
-                    <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                    Apply crop
-                  </button>
-                  <div className="grid grid-cols-2 gap-2">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        onApplyCrop(null);
-                        onToolModeChange('redact');
-                      }}
-                      className="cursor-pointer rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff]"
-                    >
-                      Reset full page
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onCancelCrop()}
-                      className="cursor-pointer rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-[#eef5ff]"
-                    >
-                      Cancel
-                    </button>
-                  </div>
-                </div>
-              </div>
-            ) : (
+            {(
               <>
                 <div className="space-y-2.5 border-t border-[#e2edfc] pt-3">
                   <SectionHeading icon={ScanSearch} title="Private Text Check" />
@@ -1457,12 +1526,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     const FILL_OPTIONS: Array<{
                       id: 'color' | 'auto-bg' | 'pixelate' | 'pattern' | 'mask-stars';
                       label: string;
+                      Icon: typeof Palette;
                       active: boolean;
                       onClick: () => void;
                     }> = [
                       {
                         id: 'color',
                         label: 'Color',
+                        Icon: Palette,
                         active: isColorTab,
                         onClick: () => {
                           const mode = resolveSolidColorMode(displayColor);
@@ -1474,6 +1545,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       {
                         id: 'auto-bg',
                         label: 'Erase',
+                        Icon: Eraser,
                         active: displayMode === 'auto-bg',
                         onClick: () => {
                           onEyedropperActiveChange(false);
@@ -1484,6 +1556,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       {
                         id: 'pixelate',
                         label: 'Blur',
+                        Icon: Grid3x3,
                         active: displayMode === 'pixelate',
                         onClick: () => {
                           onEyedropperActiveChange(false);
@@ -1498,6 +1571,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       {
                         id: 'pattern',
                         label: 'Pattern',
+                        Icon: Hash,
                         active: displayMode === 'pattern',
                         onClick: () => {
                           onEyedropperActiveChange(false);
@@ -1511,7 +1585,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       },
                       {
                         id: 'mask-stars',
-                        label: '* Mask',
+                        label: 'Mask',
+                        Icon: Asterisk,
                         active: displayMode === 'mask-stars',
                         onClick: () => {
                           onEyedropperActiveChange(false);
@@ -1584,21 +1659,25 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
                     return (
                       <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
-                        <div className="grid grid-cols-[0.95fr_0.95fr_0.75fr_1.35fr_1.05fr] gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5 sm:grid-cols-5">
-                          {FILL_OPTIONS.map((opt) => (
-                            <button
-                              key={opt.id}
-                              type="button"
-                              onClick={opt.onClick}
-                              className={`min-h-[36px] min-w-0 whitespace-nowrap cursor-pointer rounded-lg px-0.5 py-1 text-[10px] font-bold transition-colors sm:min-h-[28px] sm:px-1 sm:text-[11px] ${
-                                opt.active
-                                  ? 'bg-[#55abff] text-slate-950'
-                                  : 'text-slate-600 hover:bg-[#f5f9ff]'
-                              }`}
-                            >
-                              {opt.label}
-                            </button>
-                          ))}
+                        <div className="grid grid-cols-5 gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                          {FILL_OPTIONS.map((opt) => {
+                            const OptIcon = opt.Icon;
+                            return (
+                              <button
+                                key={opt.id}
+                                type="button"
+                                onClick={opt.onClick}
+                                className={`inline-flex min-h-[40px] min-w-0 flex-col items-center justify-center gap-0.5 whitespace-nowrap cursor-pointer rounded-lg px-0.5 py-1 text-[10px] font-bold transition-colors sm:min-h-[38px] ${
+                                  opt.active
+                                    ? 'bg-[#55abff] text-slate-950'
+                                    : 'text-slate-600 hover:bg-[#f5f9ff]'
+                                }`}
+                              >
+                                <OptIcon className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                                <span>{opt.label}</span>
+                              </button>
+                            );
+                          })}
                         </div>
 
                         {isColorTab && renderColorControls(displayMode)}
@@ -1617,32 +1696,36 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <div className="grid grid-cols-3 gap-1">
                               {(
                                 [
-                                  { id: 'mosaic', label: 'Mosaic' },
-                                  { id: 'smooth', label: 'Smooth' },
-                                  { id: 'bars', label: 'Scanlines' },
+                                  { id: 'mosaic', label: 'Mosaic', Icon: LayoutGrid },
+                                  { id: 'smooth', label: 'Smooth', Icon: Sparkles },
+                                  { id: 'bars', label: 'Scanlines', Icon: Rows3 },
                                 ] as const
-                              ).map((bv) => (
-                                <button
-                                  key={bv.id}
-                                  type="button"
-                                  onClick={() => {
-                                    onBlurVariantChange(bv.id);
-                                    onRedactionModeChange('pixelate');
-                                    applyBoxPatch({
-                                      mode: 'pixelate',
-                                      blurVariant: bv.id,
-                                      blurBlockSize: displayBlur,
-                                    });
-                                  }}
-                                  className={`cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
-                                    displayBlurVariant === bv.id
-                                      ? 'border-slate-900 bg-[#55abff] text-slate-950'
-                                      : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
-                                  }`}
-                                >
-                                  {bv.label}
-                                </button>
-                              ))}
+                              ).map((bv) => {
+                                const BvIcon = bv.Icon;
+                                return (
+                                  <button
+                                    key={bv.id}
+                                    type="button"
+                                    onClick={() => {
+                                      onBlurVariantChange(bv.id);
+                                      onRedactionModeChange('pixelate');
+                                      applyBoxPatch({
+                                        mode: 'pixelate',
+                                        blurVariant: bv.id,
+                                        blurBlockSize: displayBlur,
+                                      });
+                                    }}
+                                    className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border py-1 text-[11px] font-bold transition-colors ${
+                                      displayBlurVariant === bv.id
+                                        ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                        : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                                    }`}
+                                  >
+                                    <BvIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    <span>{bv.label}</span>
+                                  </button>
+                                );
+                              })}
                             </div>
                             <div className="flex items-center justify-between text-xs">
                               <label htmlFor="blur-strength" className="font-semibold text-slate-800">
@@ -1709,32 +1792,36 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <div className="grid grid-cols-3 gap-1">
                               {(
                                 [
-                                  { id: 'hatch', label: 'Hatch' },
-                                  { id: 'grid', label: 'Grid' },
-                                  { id: 'noise', label: 'Grain' },
+                                  { id: 'hatch', label: 'Hatch', Icon: Slash },
+                                  { id: 'grid', label: 'Grid', Icon: Grid2x2 },
+                                  { id: 'noise', label: 'Grain', Icon: Grip },
                                 ] as const
-                              ).map((pv) => (
-                                <button
-                                  key={pv.id}
-                                  type="button"
-                                  onClick={() => {
-                                    onPatternVariantChange(pv.id);
-                                    onRedactionModeChange('pattern');
-                                    applyBoxPatch({
-                                      mode: 'pattern',
-                                      patternVariant: pv.id,
-                                      color: displayColor,
-                                    });
-                                  }}
-                                  className={`cursor-pointer rounded-lg border py-1 text-[11px] font-bold transition-colors ${
-                                    displayPatternVariant === pv.id
-                                      ? 'border-slate-900 bg-[#55abff] text-slate-950'
-                                      : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
-                                  }`}
-                                >
-                                  {pv.label}
-                                </button>
-                              ))}
+                              ).map((pv) => {
+                                const PvIcon = pv.Icon;
+                                return (
+                                  <button
+                                    key={pv.id}
+                                    type="button"
+                                    onClick={() => {
+                                      onPatternVariantChange(pv.id);
+                                      onRedactionModeChange('pattern');
+                                      applyBoxPatch({
+                                        mode: 'pattern',
+                                        patternVariant: pv.id,
+                                        color: displayColor,
+                                      });
+                                    }}
+                                    className={`inline-flex cursor-pointer items-center justify-center gap-1 rounded-lg border py-1 text-[11px] font-bold transition-colors ${
+                                      displayPatternVariant === pv.id
+                                        ? 'border-slate-900 bg-[#55abff] text-slate-950'
+                                        : 'border-[#dcebfa] bg-white text-slate-600 hover:bg-[#eef5ff]'
+                                    }`}
+                                  >
+                                    <PvIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                    <span>{pv.label}</span>
+                                  </button>
+                                );
+                              })}
                             </div>
                             {renderColorControls('pattern')}
                           </div>
@@ -1781,11 +1868,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
                                 {(
                                   [
-                                    { id: 'rect', label: 'Square' },
-                                    { id: 'rounded', label: 'Rounded' },
-                                    { id: 'oval', label: 'Oval' },
+                                    { id: 'rect', label: 'Square', Icon: Square },
+                                    { id: 'rounded', label: 'Rounded', Icon: RectangleHorizontal },
+                                    { id: 'oval', label: 'Oval', Icon: Circle },
                                   ] as const
                                 ).map((sh) => {
+                                  const ShIcon = sh.Icon;
                                   const uniformShape = getUniformSelectionAttr(
                                     selectedOnPage,
                                     (b) => b.shape ?? 'rect'
@@ -1796,13 +1884,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                       key={sh.id}
                                       type="button"
                                       onClick={() => applyBoxPatch({ shape: sh.id })}
-                                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                      className={`inline-flex cursor-pointer items-center gap-1 rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
                                         active
                                           ? 'bg-[#55abff] text-slate-950'
                                           : 'text-slate-600 hover:bg-[#eef5ff]'
                                       }`}
                                     >
-                                      {sh.label}
+                                      <ShIcon className="h-3 w-3 shrink-0" aria-hidden="true" />
+                                      <span>{sh.label}</span>
                                     </button>
                                   );
                                 })}
@@ -2463,7 +2552,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             )}
           </div>
         )}
-        {activeTab === 'watermark' && (
+        {toolMode !== 'crop' && activeTab === 'watermark' && (
           <button
             type="button"
             onClick={() => {
@@ -2476,7 +2565,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
-        {activeTab === 'redact' && (
+        {toolMode !== 'crop' && activeTab === 'redact' && (
           <button
             type="button"
             onClick={() => {
