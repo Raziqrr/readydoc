@@ -1,5 +1,5 @@
 import type { Canvas2DLike, RenderBounds, WatermarkLayer, WatermarkLayerRenderer } from '../types';
-import { buildLayerLines, getReferenceScale, toRadians } from './textFormat';
+import { buildLayerLines, clampNorm, clampOpacity, getReferenceScale, toRadians } from './textFormat';
 
 export const stampRenderer: WatermarkLayerRenderer = {
   style: 'stamp',
@@ -12,40 +12,50 @@ export const stampRenderer: WatermarkLayerRenderer = {
     const lineStep = fontPx * 1.28;
 
     ctx.save();
-    ctx.globalAlpha = layer.opacity;
+    ctx.globalAlpha = clampOpacity(layer.opacity);
     ctx.strokeStyle = layer.color;
     ctx.fillStyle = layer.color;
     ctx.lineWidth = Math.max(1.5, layer.lineWidth * scale);
 
-    let maxWidth = 0;
+    const maxAllowedW =
+      (Math.abs(layer.angle) >= 30 ? Math.min(bounds.width, bounds.height) : bounds.width) * 0.85;
+
+    let measuredMaxW = 0;
     lines.forEach((line, i) => {
       const size = i === 0 ? fontPx : Math.max(8, Math.round(fontPx * 0.82));
       ctx.font = `${i === 0 ? '700' : '600'} ${size}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      maxWidth = Math.max(maxWidth, ctx.measureText(line).width);
+      measuredMaxW = Math.max(measuredMaxW, ctx.measureText(line).width);
     });
 
-    const boxW = maxWidth + padX * 2;
+    const boxW = Math.min(maxAllowedW, measuredMaxW + padX * 2);
+    const innerMaxTextW = Math.max(24, boxW - padX * 2);
     const boxH = lines.length * lineStep + padY * 1.6;
     const margin = 20 * scale;
+    const rad = toRadians(layer.angle);
+    const absCos = Math.abs(Math.cos(rad));
+    const absSin = Math.abs(Math.sin(rad));
+    const halfEx = (boxW / 2) * absCos + (boxH / 2) * absSin;
+    const halfEy = (boxW / 2) * absSin + (boxH / 2) * absCos;
+
     const anchor = layer.cornerAnchor ?? 'br';
     const defaultCx =
-      anchor === 'center'
+      anchor === 'center' || halfEx * 2 + margin * 2 > bounds.width
         ? bounds.width / 2
         : anchor === 'tl' || anchor === 'bl'
-          ? boxW / 2 + margin
-          : bounds.width - boxW / 2 - margin;
+          ? halfEx + margin
+          : bounds.width - halfEx - margin;
     const defaultCy =
-      anchor === 'center'
+      anchor === 'center' || halfEy * 2 + margin * 2 > bounds.height
         ? bounds.height / 2
         : anchor === 'tl' || anchor === 'tr'
-          ? boxH / 2 + margin
-          : bounds.height - boxH / 2 - margin;
+          ? halfEy + margin
+          : bounds.height - halfEy - margin;
 
-    const cx = layer.posX !== undefined ? bounds.width * layer.posX : defaultCx;
-    const cy = layer.posY !== undefined ? bounds.height * layer.posY : defaultCy;
+    const cx = layer.posX !== undefined ? bounds.width * clampNorm(layer.posX, 0.5) : defaultCx;
+    const cy = layer.posY !== undefined ? bounds.height * clampNorm(layer.posY, 0.5) : defaultCy;
 
     ctx.translate(cx, cy);
-    ctx.rotate(toRadians(layer.angle));
+    ctx.rotate(rad);
 
     if (layer.showRails !== false) {
       ctx.strokeRect(-boxW / 2, -boxH / 2, boxW, boxH);
@@ -57,7 +67,7 @@ export const stampRenderer: WatermarkLayerRenderer = {
     lines.forEach((line, i) => {
       const size = i === 0 ? fontPx : Math.max(8, Math.round(fontPx * 0.82));
       ctx.font = `${i === 0 ? '700' : '600'} ${size}px ui-monospace, SFMono-Regular, Menlo, monospace`;
-      ctx.fillText(line, 0, startY + i * lineStep);
+      ctx.fillText(line, 0, startY + i * lineStep, innerMaxTextW);
     });
 
     ctx.restore();

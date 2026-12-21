@@ -7,6 +7,7 @@ export interface CompressedCanvasResult {
   width: number;
   height: number;
   lowResolutionWarning: boolean;
+  budgetExceeded: boolean;
 }
 
 export type BlobFromCanvasFn = (
@@ -17,7 +18,8 @@ export type BlobFromCanvasFn = (
 
 /**
  * Compresses a rendered page canvas to stay strictly under `maxBytes` (when set).
- * Uses binary search over JPEG quality, then steps down dimensions if still over budget.
+ * Preserves `preferredMime` cleanly (JPEG uses quality binary search + scale step-down;
+ * PNG steps down dimensions while preserving lossless PNG & transparency).
  */
 export async function compressCanvasToBudget(
   sourceCanvas: CanvasLike,
@@ -34,19 +36,39 @@ export async function compressCanvasToBudget(
       width: sourceCanvas.width,
       height: sourceCanvas.height,
       lowResolutionWarning: Math.max(sourceCanvas.width, sourceCanvas.height) < 900,
+      budgetExceeded: false,
     };
   }
 
-  // Target-size enforcement uses JPEG to hit tight MB/KB caps predictably.
-  const mime: 'image/jpeg' = 'image/jpeg';
-  const scales = [1.0, 0.85, 0.72, 0.58, 0.45];
+  const mime: 'image/jpeg' | 'image/png' = preferredMime;
+  const scales = [1.0, 0.85, 0.72, 0.58, 0.45, 0.34, 0.25];
 
   let smallestCandidate: CompressedCanvasResult | null = null;
 
   for (const scale of scales) {
     const working = scale === 1.0 ? sourceCanvas : createResizedCanvas(sourceCanvas, scale);
     try {
-      let low = 0.4;
+      if (mime === 'image/png') {
+        // Browser PNG encoding is lossless and ignores quality; only dimension scaling shrinks size.
+        const pngBlob = await encodeBlob(working, mime, 1.0);
+        const candidate: CompressedCanvasResult = {
+          bytes: new Uint8Array(await pngBlob.arrayBuffer()),
+          mime,
+          width: working.width,
+          height: working.height,
+          lowResolutionWarning: Math.max(working.width, working.height) < 900,
+          budgetExceeded: pngBlob.size > maxBytes,
+        };
+        if (!smallestCandidate || candidate.bytes.byteLength < smallestCandidate.bytes.byteLength) {
+          smallestCandidate = candidate;
+        }
+        if (pngBlob.size <= maxBytes) {
+          return candidate;
+        }
+        continue;
+      }
+
+      let low = 0.35;
       let high = 0.92;
       let bestForScale: CompressedCanvasResult | null = null;
 
@@ -59,6 +81,7 @@ export async function compressCanvasToBudget(
           width: working.width,
           height: working.height,
           lowResolutionWarning: Math.max(working.width, working.height) < 900,
+          budgetExceeded: false,
         };
       }
 
@@ -72,6 +95,7 @@ export async function compressCanvasToBudget(
           width: working.width,
           height: working.height,
           lowResolutionWarning: Math.max(working.width, working.height) < 900,
+          budgetExceeded: blob.size > maxBytes,
         };
 
         if (!smallestCandidate || candidate.bytes.byteLength < smallestCandidate.bytes.byteLength) {
@@ -87,7 +111,7 @@ export async function compressCanvasToBudget(
       }
 
       if (bestForScale) {
-        return bestForScale;
+        return { ...bestForScale, budgetExceeded: false };
       }
     } finally {
       if (working !== sourceCanvas) {
@@ -99,5 +123,8 @@ export async function compressCanvasToBudget(
   if (!smallestCandidate) {
     throw new Error('Compression produced no output.');
   }
-  return smallestCandidate;
+  return {
+    ...smallestCandidate,
+    budgetExceeded: smallestCandidate.bytes.byteLength > maxBytes,
+  };
 }

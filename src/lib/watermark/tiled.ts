@@ -1,5 +1,5 @@
 import type { Canvas2DLike, RenderBounds, WatermarkLayer, WatermarkLayerRenderer } from '../types';
-import { buildLayerLines, getReferenceScale, toRadians } from './textFormat';
+import { buildLayerLines, clampOpacity, getReferenceScale, toRadians } from './textFormat';
 
 export const tiledRenderer: WatermarkLayerRenderer = {
   style: 'tiled',
@@ -10,14 +10,18 @@ export const tiledRenderer: WatermarkLayerRenderer = {
     const diagonal = Math.hypot(bounds.width, bounds.height);
 
     ctx.save();
-    ctx.globalAlpha = layer.opacity;
+    ctx.globalAlpha = clampOpacity(layer.opacity);
     ctx.fillStyle = layer.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `700 ${fontPx}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
 
-    const primaryWidth = Math.max(fontPx * 4, ctx.measureText(lines[0]).width);
-    const stepX = primaryWidth + fontPx * 2.2 * layer.spacing;
+    let maxLineWidth = fontPx * 4;
+    lines.forEach((line, i) => {
+      const size = i === 0 ? fontPx : Math.max(8, Math.round(fontPx * 0.72));
+      ctx.font = `${i === 0 ? '700' : '500'} ${size}px ui-sans-serif, system-ui, -apple-system, sans-serif`;
+      maxLineWidth = Math.max(maxLineWidth, ctx.measureText(line).width);
+    });
+    const stepX = maxLineWidth + fontPx * 2.2 * layer.spacing;
     const stepY = fontPx * (lines.length * 1.45 + 1.8) * layer.spacing;
 
     ctx.translate(bounds.width / 2, bounds.height / 2);

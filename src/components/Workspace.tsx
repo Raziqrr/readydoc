@@ -10,6 +10,7 @@ import {
   FolderOpen,
   Keyboard,
   Layers,
+  Lock,
   Minimize2,
   Redo2,
   Undo2,
@@ -21,6 +22,7 @@ import type {
   DocumentPage,
   ExportArtifact,
   ExportFormat,
+  ExportMode,
   MaskChar,
   NormalizedRect,
   PatternVariant,
@@ -31,6 +33,8 @@ import type {
 } from '../lib/types';
 import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from '../lib/constants';
 import { trackToolEvent } from '../lib/analytics';
+import { SessionRamVault, type SealedPayload } from '../lib/ramVault';
+import type { LockedPdfPromptFile } from '../lib/ingest';
 import { doesLayerApplyToPage } from '../lib/compositor';
 import { clamp01, getOrientedDimensions, rotateStep } from '../lib/geometry';
 import {
@@ -58,6 +62,7 @@ import type { ExportReceiptSummary, InspectorTab } from './InspectorPanel';
 import { IntakeSpecimenPreview } from './IntakeSpecimenPreview';
 import { MobileBottomDock } from './MobileBottomDock';
 import { MobilePagesSheet } from './MobilePagesSheet';
+import { OfflineStatusPill } from './OfflineStatusPill';
 import { PresetThumb, type PresetThumbKind } from './PresetThumb';
 import type { StageToolMode } from './StageCanvas';
 
@@ -127,6 +132,8 @@ export interface WorkspaceProps {
   initialTargetBytes?: number | null;
   initialExportFormat?: Exclude<ExportFormat, 'zip'>;
   lockExportFormat?: boolean;
+  initialPdfPasswordEnabled?: boolean;
+  getInitialPassword?: (blob: Blob) => Promise<string | undefined>;
   studioBadge?: string;
   studioHeadline?: string;
   initialFiles?: File[];
@@ -175,6 +182,8 @@ export function Workspace({
   initialTargetBytes = 1_000_000,
   initialExportFormat = 'pdf',
   lockExportFormat = false,
+  initialPdfPasswordEnabled = false,
+  getInitialPassword,
   studioBadge = 'STUDIO',
   studioHeadline = 'Watermark, redact and compress IDs and PDFs for free.',
   initialFiles,
@@ -302,8 +311,10 @@ export function Workspace({
   const [selectedRedactionIds, setSelectedRedactionIds] = useState<string[]>([]);
 
   const [exportFormat, setExportFormat] = useState<Exclude<ExportFormat, 'zip'>>(initialExportFormat);
+  const [exportMode, setExportMode] = useState<ExportMode>('combined');
   const [formatTouched, setFormatTouched] = useState<boolean>(false);
   const [bundleZip, setBundleZip] = useState<boolean>(false);
+  const [hasCompletedExport, setHasCompletedExport] = useState<boolean>(false);
   const [targetBytes, setTargetBytes] = useState<number | null>(initialTargetBytes);
   const [baseFilename, setBaseFilename] = useState<string>('document-readydoc');
   const [filenameTouched, setFilenameTouched] = useState<boolean>(false);
@@ -321,15 +332,46 @@ export function Workspace({
   const [confirmResetOpen, setConfirmResetOpen] = useState<boolean>(false);
   const [lastExportSummary, setLastExportSummary] = useState<ExportReceiptSummary | null>(null);
   const [pendingBlockedExport, setPendingBlockedExport] = useState<{
-    artifact: ExportArtifact;
+    artifact?: ExportArtifact;
+    sealedBlob?: SealedPayload | Blob;
+    filename: string;
+    mime: string;
+    totalBytes: number;
+    lowResolutionWarning: boolean;
+    usedMaxEdge: number;
+    verification?: ExportArtifact['verification'];
     reason: string;
     targetBytes: number | null;
     resolvedFormat: ExportFormat;
+    isOverBudget?: boolean;
+    isVerificationBlocked?: boolean;
   } | null>(null);
+  const ramVaultRef = useRef<SessionRamVault>(new SessionRamVault());
+  const [pdfPasswordEnabled, setPdfPasswordEnabled] = useState<boolean>(initialPdfPasswordEnabled);
+  const [pdfPassword, setPdfPassword] = useState<string>('');
+  const [lockedPdfFiles, setLockedPdfFiles] = useState<LockedPdfPromptFile[]>([]);
+  const [unlockInputs, setUnlockInputs] = useState<Record<string, string>>({});
+  const getPdfPassword = useCallback(
+    (blob: Blob) => ramVaultRef.current.getPassword(blob),
+    []
+  );
+  const clearPendingExport = useCallback(() => {
+    setPendingBlockedExport((prev) => {
+      if (prev?.sealedBlob && !(prev.sealedBlob instanceof Blob)) {
+        prev.sealedBlob.iv.fill(0);
+      }
+      return null;
+    });
+  }, []);
 
   const [piiScansByPage, setPiiScansByPage] = useState<Record<string, PiiPageScanResult>>({});
   const [ignoredPiiIds, setIgnoredPiiIds] = useState<string[]>([]);
   const [piiScanning, setPiiScanning] = useState<boolean>(false);
+
+  const uniqueSourceCount = useMemo(
+    () => new Set(pages.map((p) => p.sourceFileId || p.sourceBlob)).size,
+    [pages]
+  );
 
   const activeIndex = Math.max(
     0,
@@ -419,8 +461,9 @@ export function Workspace({
           future: [],
         };
       });
+      clearPendingExport();
     },
-    []
+    [clearPendingExport]
   );
 
   const refreshPageThumbnail = useCallback(
@@ -438,10 +481,16 @@ export function Workspace({
             import('../lib/canvasLifecycle'),
           ]);
         purgeCanvasFn = canvasLifecycle.purgeCanvas;
+        const pw =
+          pageSnapshot.sourceType === 'pdf'
+            ? await ramVaultRef.current.getPassword(pageSnapshot.sourceBlob)
+            : undefined;
         src = await decodePageSourceToCanvas(
           pageSnapshot,
           360,
-          canvasLifecycle.browserCanvasFactory
+          canvasLifecycle.browserCanvasFactory,
+          undefined,
+          pw
         );
         if (thumbJobGenRef.current.get(pageSnapshot.id) !== nextGen) return;
         rendered = renderPageToCanvas(
@@ -592,7 +641,12 @@ export function Workspace({
     setShortcutsHelpOpen(false);
     setSelectedRedactionIds([]);
     setLastExportSummary(null);
-    setPendingBlockedExport(null);
+    clearPendingExport();
+    setPdfPasswordEnabled(initialPdfPasswordEnabled);
+    setPdfPassword('');
+    setLockedPdfFiles([]);
+    setUnlockInputs({});
+    ramVaultRef.current.clearAll();
     setConfirmResetOpen(false);
     setStatusToast(null);
     setExportStep(null);
@@ -604,6 +658,7 @@ export function Workspace({
     setBaseFilename('document-readydoc');
     setFormatTouched(false);
     setExportFormat(initialExportFormat);
+    setExportMode('combined');
     setTargetBytes(initialTargetBytes);
     setActiveTab(initialTab);
     setToolMode(initialTab === 'export' && initialToolMode === 'preview' ? 'inspect' : initialToolMode);
@@ -619,10 +674,34 @@ export function Workspace({
       void import('./InspectorPanel');
       void import('./PageStrip');
       try {
+        if (getInitialPassword) {
+          for (const f of files) {
+            const existing = await getInitialPassword(f);
+            if (existing !== undefined && existing.length > 0) {
+              await ramVaultRef.current.setPassword(f, existing);
+            }
+          }
+        }
+        const passwordSnapshot = await ramVaultRef.current.exportPasswordSnapshot(files);
         const { ingestFiles } = await import('../lib/ingest');
-        const result = await ingestFiles(files, (msg) => setIngestMessage(msg));
+        const result = await ingestFiles(files, (msg) => setIngestMessage(msg), {
+          pdfPasswords: passwordSnapshot,
+        });
+        passwordSnapshot.clear();
         if (result.errors.length > 0) setErrors(result.errors);
+        if (result.lockedFiles && result.lockedFiles.length > 0) {
+          setLockedPdfFiles((prev) => {
+            const merged = new Map<string, LockedPdfPromptFile>();
+            for (const item of prev) merged.set(`${item.file.name}:${item.file.size}`, item);
+            for (const item of result.lockedFiles!) {
+              merged.set(`${item.file.name}:${item.file.size}`, item);
+            }
+            return Array.from(merged.values());
+          });
+        }
         if (result.pages.length > 0) {
+          const loadedBlobs = new Set<Blob>(result.pages.map((p) => p.sourceBlob));
+          setLockedPdfFiles((prev) => prev.filter((item) => !loadedBlobs.has(item.file)));
           for (const p of result.pages) {
             if (p.thumbnailUrl) createdThumbUrlsRef.current.add(p.thumbnailUrl);
           }
@@ -644,9 +723,14 @@ export function Workspace({
             const firstPdf = result.pages.find((p) => p.sourceType === 'pdf');
             if (firstPdf) {
               try {
-                const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
-                const scanned = await scanDocumentPagesForPii([firstPdf]);
-                setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
+                const pwSnap = await ramVaultRef.current.exportPasswordSnapshot([firstPdf.sourceBlob]);
+                try {
+                  const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
+                  const scanned = await scanDocumentPagesForPii([firstPdf], undefined, pwSnap);
+                  setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
+                } finally {
+                  pwSnap.clear();
+                }
               } catch {
                 // Non-fatal background PII scan: keep imported pages editable.
               }
@@ -659,7 +743,7 @@ export function Workspace({
         setPendingLargeFiles(null);
       }
     },
-    [activeTab, filenameTouched, formatTouched, leakNotice, lockExportFormat, updatePresent]
+    [activeTab, filenameTouched, formatTouched, getInitialPassword, leakNotice, lockExportFormat, updatePresent]
   );
 
   async function handleTrySample() {
@@ -1077,7 +1161,16 @@ export function Workspace({
 
     try {
       const { searchDocumentPagesForKeyword } = await import('../lib/pii/pdfTextScanner');
-      const matchesByPage = await searchDocumentPagesForKeyword(pdfPages, query);
+      const pwSnap = await ramVaultRef.current.exportPasswordSnapshot(
+        Array.from(new Set(pdfPages.map((p) => p.sourceBlob)))
+      );
+      let matchesByPage: Record<string, import('../lib/pii/types').PiiMatch[]>;
+      try {
+        const res = await searchDocumentPagesForKeyword(pdfPages, query, undefined, pwSnap);
+        matchesByPage = res.matchesByPage;
+      } finally {
+        pwSnap.clear();
+      }
 
       let boxCount = 0;
       let pageCount = 0;
@@ -1149,7 +1242,9 @@ export function Workspace({
       unverifiedOverride,
       verification: artifact.verification,
       files,
+      perFileSummaries: artifact.perFileSummaries,
     });
+    setHasCompletedExport(true);
     trackToolEvent('export_downloaded', {
       format: resolvedFormat,
       page_count: pagesRef.current.length,
@@ -1162,13 +1257,38 @@ export function Workspace({
     );
   }
 
-  function handleDownloadBlockedAnyway() {
+  async function handleDownloadBlockedAnyway() {
     if (!pendingBlockedExport) return;
+    let artifact = pendingBlockedExport.artifact;
+    if (!artifact && pendingBlockedExport.sealedBlob) {
+      try {
+        const blob = await ramVaultRef.current.unsealBlob(
+          pendingBlockedExport.sealedBlob,
+          pendingBlockedExport.mime
+        );
+        artifact = {
+          filename: pendingBlockedExport.filename,
+          blob,
+          mime: pendingBlockedExport.mime,
+          totalBytes: pendingBlockedExport.totalBytes,
+          lowResolutionWarning: pendingBlockedExport.lowResolutionWarning,
+          usedMaxEdge: pendingBlockedExport.usedMaxEdge,
+          verification: pendingBlockedExport.verification,
+        };
+      } catch (err) {
+        setErrors([err instanceof Error ? err.message : 'Unable to unseal staged export from RAM.']);
+        return;
+      }
+    }
+    if (!artifact) return;
+    if (pendingBlockedExport.sealedBlob && !(pendingBlockedExport.sealedBlob instanceof Blob)) {
+      pendingBlockedExport.sealedBlob.iv.fill(0);
+    }
     deliverExportArtifact(
-      pendingBlockedExport.artifact,
+      artifact,
       pendingBlockedExport.targetBytes,
       pendingBlockedExport.resolvedFormat,
-      true
+      Boolean(pendingBlockedExport.isVerificationBlocked)
     );
   }
 
@@ -1183,7 +1303,8 @@ export function Workspace({
       for (const file of lastExportSummary.files) {
         entries[file.filename] = new Uint8Array(await file.blob.arrayBuffer());
       }
-      const zipped = zipSync(entries, { level: 6 });
+      // Level 0 (STORE): outputs (PDF/JPG/PNG) are already compressed, avoiding mobile CPU/RAM spikes.
+      const zipped = zipSync(entries, { level: 0 });
       const blob = new Blob([new Uint8Array(zipped)], { type: 'application/zip' });
       triggerBlobDownload(blob, `${sanitizeFilename(baseFilename)}.zip`);
     } catch (err) {
@@ -1193,42 +1314,134 @@ export function Workspace({
 
   async function handleExport() {
     if (pages.length === 0 || exporting || pendingBlockedExport || confirmResetOpen) return;
+    if (exportFormat === 'pdf' && pdfPasswordEnabled && pdfPassword.length === 0) {
+      setErrors(['Enter a password or uncheck "Protect PDF with password" before downloading.']);
+      setActiveTab('export');
+      return;
+    }
+    const activePdfPassword =
+      exportFormat === 'pdf' && pdfPasswordEnabled ? pdfPassword : undefined;
     setExporting(true);
     setExportProgress('Preparing files in browser…');
     setExportStep({ current: 0, total: pages.length });
     setErrors([]);
-    setPendingBlockedExport(null);
+    clearPendingExport();
     try {
       const resolvedFormat: ExportFormat =
         (exportFormat === 'jpg' || exportFormat === 'png') && bundleZip && pages.length > 1
           ? 'zip'
           : exportFormat;
 
-      const { exportDocumentPack } = await import('../lib/exporter');
-      const artifact = await exportDocumentPack(
-        pages,
-        layers,
-        {
-          format: resolvedFormat,
-          imageMime: exportFormat === 'png' ? 'image/png' : 'image/jpeg',
-          targetBytes,
-          baseFilename,
-        },
-        (current, total, notice) => {
-          setExportStep({ current, total });
-          setExportProgress(notice ?? `Processing ${current}/${total} in browser…`);
+      const sourceBlobs = Array.from(new Set(pages.map((p) => p.sourceBlob)));
+      const snap = await ramVaultRef.current.exportPasswordSnapshot(sourceBlobs);
+
+      if (exportMode === 'per-document' && uniqueSourceCount > 1) {
+        const { exportDocumentBundles } = await import('../lib/exporter');
+        let bundle;
+        try {
+          bundle = await exportDocumentBundles(
+            pages,
+            layers,
+            {
+              format: exportFormat,
+              imageMime: exportFormat === 'png' ? 'image/png' : 'image/jpeg',
+              targetBytes,
+              baseFilename,
+              exportMode: 'per-document',
+              ...(activePdfPassword !== undefined ? { password: activePdfPassword } : {}),
+              pdfPasswords: snap,
+            },
+            (current, total, notice) => {
+              setExportStep({ current, total });
+              setExportProgress(notice ?? `Preparing file ${current}/${total}…`);
+            }
+          );
+        } finally {
+          snap.clear();
         }
+        setLastExportSummary({
+          filename: `${bundle.files.length} files`,
+          fileCount: bundle.files.length,
+          totalBytes: bundle.totalBytes,
+          targetBytes,
+          lowRes: bundle.lowResolutionWarning,
+          unverifiedOverride: bundle.anyVerificationFailed,
+          files: bundle.files,
+          perFileSummaries: bundle.summaries,
+        });
+        setHasCompletedExport(true);
+        setActiveTab('export');
+        trackToolEvent('export_downloaded', {
+          format: exportFormat,
+          page_count: pagesRef.current.length,
+          per_document: true,
+        });
+        showStatusToast(`${bundle.files.length} files ready to download`);
+        return;
+      }
+
+      const { exportDocumentPack } = await import('../lib/exporter');
+      let artifact: ExportArtifact;
+      try {
+        artifact = await exportDocumentPack(
+          pages,
+          layers,
+          {
+            format: resolvedFormat,
+            imageMime: exportFormat === 'png' ? 'image/png' : 'image/jpeg',
+            targetBytes,
+            baseFilename,
+            ...(activePdfPassword !== undefined ? { password: activePdfPassword } : {}),
+            pdfPasswords: snap,
+          },
+          (current, total, notice) => {
+            setExportStep({ current, total });
+            setExportProgress(notice ?? `Processing ${current}/${total} in browser…`);
+          }
+        );
+      } finally {
+        snap.clear();
+      }
+
+      const isVerificationBlocked = Boolean(artifact.verification && !artifact.verification.passed);
+      const isOverBudget = Boolean(
+        targetBytes !== null && (artifact.overBudget || artifact.totalBytes > targetBytes)
       );
 
-      if (artifact.verification && !artifact.verification.passed) {
+      if (isVerificationBlocked || isOverBudget) {
         setLastExportSummary(null);
+        const reasons: string[] = [];
+        if (isVerificationBlocked) {
+          reasons.push(
+            artifact.verification?.failureReason ??
+              'Safety check flagged copyable text or camera metadata headers in the exported file.'
+          );
+        }
+        if (isOverBudget && targetBytes !== null) {
+          const actualKb = Math.ceil(artifact.totalBytes / 1000);
+          const capKb = Math.floor(targetBytes / 1000);
+          reasons.push(`Smallest readable export (${actualKb} KB) exceeded your ${capKb} KB limit.`);
+        }
+        let sealedBlob: SealedPayload | Blob | undefined;
+        let stagedArtifact: ExportArtifact | undefined = artifact;
+        if (activePdfPassword && !artifact.extraFiles) {
+          sealedBlob = await ramVaultRef.current.sealBlob(artifact.blob);
+          stagedArtifact = undefined;
+        }
         setPendingBlockedExport({
-          artifact,
-          reason:
-            artifact.verification.failureReason ??
-            'Safety check flagged copyable text or camera metadata headers in the exported file.',
+          artifact: stagedArtifact,
+          sealedBlob,
+          filename: artifact.filename,
+          mime: artifact.mime,
+          totalBytes: artifact.totalBytes,
+          lowResolutionWarning: artifact.lowResolutionWarning,
+          usedMaxEdge: artifact.usedMaxEdge,
+          verification: artifact.verification,
+          reason: reasons.join(' '),
           targetBytes,
           resolvedFormat,
+          isOverBudget,
+          isVerificationBlocked,
         });
         return;
       }
@@ -1488,7 +1701,7 @@ export function Workspace({
           <div className="flex flex-wrap items-center gap-2">
             <button
               type="button"
-              onClick={handleDownloadBlockedAnyway}
+              onClick={() => void handleDownloadBlockedAnyway()}
               className="pop-pill-btn cursor-pointer rounded-lg bg-[#55abff] px-3 py-1.5 font-bold text-slate-950 hover:bg-[#70b9ff]"
             >
               Download anyway
@@ -1505,12 +1718,75 @@ export function Workspace({
             </button>
             <button
               type="button"
-              onClick={() => setPendingBlockedExport(null)}
+              onClick={clearPendingExport}
               className="cursor-pointer rounded-lg px-2 py-1.5 font-semibold text-amber-800 hover:bg-amber-100"
             >
               Dismiss
             </button>
           </div>
+        </div>
+      )}
+
+      {lockedPdfFiles.length > 0 && (
+        <div
+          role="region"
+          aria-label="Password required for locked PDFs"
+          className="space-y-2.5 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-4 py-3 text-xs text-slate-900"
+        >
+          {lockedPdfFiles.map((item) => {
+            const key = `${item.file.name}:${item.file.size}`;
+            const val = unlockInputs[key] ?? '';
+            return (
+              <form
+                key={key}
+                onSubmit={async (e) => {
+                  e.preventDefault();
+                  if (!val) return;
+                  await ramVaultRef.current.setPassword(item.file, val);
+                  setUnlockInputs((prev) => {
+                    const next = { ...prev };
+                    delete next[key];
+                    return next;
+                  });
+                  await handleFilesConfirmed([item.file]);
+                }}
+                className="flex flex-wrap items-center gap-2"
+              >
+                <Lock className="h-4 w-4 shrink-0 text-[#155ec2]" aria-hidden="true" />
+                <div className="min-w-0 flex-1">
+                  <span className="font-bold">{item.file.name}</span>{' '}
+                  <span className="text-slate-600">
+                    {item.incorrectPassword
+                      ? '— password rejected, try again.'
+                      : '— password required to open locally.'}
+                  </span>
+                </div>
+                <input
+                  type="password"
+                  aria-label={`Password for ${item.file.name}`}
+                  autoComplete="new-password"
+                  value={val}
+                  onChange={(e) => setUnlockInputs((prev) => ({ ...prev, [key]: e.target.value }))}
+                  placeholder="Enter password"
+                  className="min-w-[140px] rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs text-slate-900"
+                />
+                <button
+                  type="submit"
+                  disabled={!val || ingesting}
+                  className="pop-pill-btn cursor-pointer rounded-lg bg-[#55abff] px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
+                >
+                  Unlock
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setLockedPdfFiles((prev) => prev.filter((x) => x.file !== item.file))}
+                  className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-white"
+                >
+                  Skip
+                </button>
+              </form>
+            );
+          })}
         </div>
       )}
 
@@ -1825,6 +2101,10 @@ export function Workspace({
             </div>
           </div>
 
+          <div className="flex flex-wrap items-center justify-end gap-1.5 px-1 lg:hidden">
+            <OfflineStatusPill showInstallPrompt={hasCompletedExport} />
+          </div>
+
           {(ingesting || exporting || statusToast) && (
             <div className="px-1 lg:hidden" aria-live="polite">
               {ingesting ? (
@@ -1942,7 +2222,9 @@ export function Workspace({
                 <span className="rd-receipt-in truncate rounded-lg border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#155ec2]">
                   {statusToast}
                 </span>
-              ) : null}
+              ) : (
+                <OfflineStatusPill showInstallPrompt={hasCompletedExport} />
+              )}
             </div>
 
             <button
@@ -2202,6 +2484,7 @@ export function Workspace({
                   }
                   piiSuggestions={activePiiSuggestions}
                   onApplyPiiSuggestion={handleApplyPiiSuggestion}
+                  getPdfPassword={getPdfPassword}
                 />
               )}
             </div>
@@ -2297,12 +2580,22 @@ export function Workspace({
               exportFormat={exportFormat}
               onExportFormatChange={(fmt) => {
                 setFormatTouched(true);
+                clearPendingExport();
                 setExportFormat(fmt);
               }}
+              exportMode={exportMode}
+              onExportModeChange={(mode) => {
+                clearPendingExport();
+                setExportMode(mode);
+              }}
+              uniqueSourceCount={uniqueSourceCount}
               bundleZip={bundleZip}
               onBundleZipChange={setBundleZip}
               targetBytes={targetBytes}
-              onTargetBytesChange={setTargetBytes}
+              onTargetBytesChange={(bytes) => {
+                clearPendingExport();
+                setTargetBytes(bytes);
+              }}
               baseFilename={baseFilename}
               onBaseFilenameChange={(val) => {
                 setFilenameTouched(true);
@@ -2315,13 +2608,23 @@ export function Workspace({
               pendingBlockedExport={
                 pendingBlockedExport
                   ? {
-                      filename: pendingBlockedExport.artifact.filename,
+                      filename: pendingBlockedExport.filename,
                       reason: pendingBlockedExport.reason,
                     }
                   : null
               }
-              onDownloadAnyway={handleDownloadBlockedAnyway}
-              onDismissBlockedExport={() => setPendingBlockedExport(null)}
+              pdfPasswordEnabled={pdfPasswordEnabled}
+              onPdfPasswordEnabledChange={(enabled) => {
+                clearPendingExport();
+                setPdfPasswordEnabled(enabled);
+              }}
+              pdfPassword={pdfPassword}
+              onPdfPasswordChange={(pw) => {
+                clearPendingExport();
+                setPdfPassword(pw);
+              }}
+              onDownloadAnyway={() => void handleDownloadBlockedAnyway()}
+              onDismissBlockedExport={clearPendingExport}
               onDownloadExportFile={(f) => triggerBlobDownload(f.blob, f.filename)}
               onSaveExportAsZip={() => void handleSaveSummaryAsZip()}
               onExport={() => void handleExport()}

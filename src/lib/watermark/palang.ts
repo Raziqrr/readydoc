@@ -1,5 +1,5 @@
 import type { Canvas2DLike, RenderBounds, WatermarkLayer, WatermarkLayerRenderer } from '../types';
-import { buildLayerLines, getReferenceScale, toRadians } from './textFormat';
+import { buildLayerLines, clampNorm, clampOpacity, getReferenceScale, toRadians } from './textFormat';
 
 export const palangRenderer: WatermarkLayerRenderer = {
   style: 'palang',
@@ -23,8 +23,8 @@ export const palangRenderer: WatermarkLayerRenderer = {
               : { x: bounds.width * 0.32, y: bounds.height * 0.3 };
 
     const anchorCoords = {
-      x: layer.posX !== undefined ? bounds.width * layer.posX : defaultCoords.x,
-      y: layer.posY !== undefined ? bounds.height * layer.posY : defaultCoords.y,
+      x: layer.posX !== undefined ? bounds.width * clampNorm(layer.posX, 0.5) : defaultCoords.x,
+      y: layer.posY !== undefined ? bounds.height * clampNorm(layer.posY, 0.5) : defaultCoords.y,
     };
 
     // Extend lines past the farthest canvas corner from anchorCoords so rotated rails never cut off mid-page.
@@ -41,7 +41,7 @@ export const palangRenderer: WatermarkLayerRenderer = {
       layer.fontWeight === 'normal' ? '500' : layer.fontWeight === 'heavy' ? '900' : '700';
 
     ctx.save();
-    ctx.globalAlpha = layer.opacity;
+    ctx.globalAlpha = clampOpacity(layer.opacity);
     ctx.strokeStyle = layer.color;
     ctx.fillStyle = layer.color;
     ctx.lineWidth = lineThickness;

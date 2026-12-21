@@ -1,7 +1,10 @@
 import type { DocumentPage } from '../types';
 import { clamp01, normalizeRect } from '../geometry';
 import { MAX_SCAN_LINE_LENGTH, PII_RULES } from './rules';
-import type { PdfTextRun, PiiMatch, PiiPageScanResult } from './types';
+import type { PdfTextRun, PiiMatch, PiiPageScanResult, TextRunDirection } from './types';
+
+export const MAX_VALIDATED_MATCHES_PER_LINE = 200;
+export const MAX_SCAN_ITERATIONS_PER_LINE = 1000;
 
 interface IndexedRunSegment {
   run: PdfTextRun;
@@ -11,8 +14,9 @@ interface IndexedRunSegment {
 
 interface TextLineGroup {
   runs: PdfTextRun[];
-  centerY: number;
-  maxHeight: number;
+  baselineCenter: number;
+  thickness: number;
+  direction: TextRunDirection;
 }
 
 function makeMatchId(category: string, rect: { x: number; y: number }): string {
@@ -21,37 +25,64 @@ function makeMatchId(category: string, rect: { x: number; y: number }): string {
   return `pii-${category}-${rx}-${ry}-${Math.random().toString(36).slice(2, 6)}`;
 }
 
+function isVerticalDir(dir: TextRunDirection | undefined): boolean {
+  return dir === 'ttb' || dir === 'btt';
+}
+
 function groupRunsIntoLines(runs: PdfTextRun[]): TextLineGroup[] {
   const nonEmpty = runs.filter((r) => r.text.length > 0);
   if (nonEmpty.length === 0) return [];
 
-  const sorted = [...nonEmpty].sort((a, b) => {
-    const cyA = a.rawRect.y + a.rawRect.height / 2;
-    const cyB = b.rawRect.y + b.rawRect.height / 2;
-    if (Math.abs(cyA - cyB) > Math.max(a.rawRect.height, b.rawRect.height) * 0.45) {
-      return cyA - cyB;
-    }
-    return a.rawRect.x - b.rawRect.x;
-  });
+  const groupsByDir = new Map<TextRunDirection, PdfTextRun[]>();
+  for (const r of nonEmpty) {
+    const dir = r.direction ?? 'ltr';
+    const arr = groupsByDir.get(dir) ?? [];
+    arr.push(r);
+    groupsByDir.set(dir, arr);
+  }
 
   const lines: TextLineGroup[] = [];
-  for (const run of sorted) {
-    const cy = run.rawRect.y + run.rawRect.height / 2;
-    const last = lines[lines.length - 1];
-    if (
-      last &&
-      Math.abs(cy - last.centerY) <= Math.max(last.maxHeight, run.rawRect.height) * 0.55
-    ) {
-      last.runs.push(run);
-      last.maxHeight = Math.max(last.maxHeight, run.rawRect.height);
-    } else {
-      lines.push({ runs: [run], centerY: cy, maxHeight: run.rawRect.height });
+  for (const [dir, dirRuns] of groupsByDir.entries()) {
+    const vert = isVerticalDir(dir);
+    const sorted = [...dirRuns].sort((a, b) => {
+      const baseA = vert ? a.rawRect.x + a.rawRect.width / 2 : a.rawRect.y + a.rawRect.height / 2;
+      const baseB = vert ? b.rawRect.x + b.rawRect.width / 2 : b.rawRect.y + b.rawRect.height / 2;
+      const thickMax = vert
+        ? Math.max(a.rawRect.width, b.rawRect.width)
+        : Math.max(a.rawRect.height, b.rawRect.height);
+      if (Math.abs(baseA - baseB) > thickMax * 0.45) {
+        return baseA - baseB;
+      }
+      if (dir === 'rtl') return b.rawRect.x - a.rawRect.x;
+      if (dir === 'btt') return b.rawRect.y - a.rawRect.y;
+      if (dir === 'ttb') return a.rawRect.y - b.rawRect.y;
+      return a.rawRect.x - b.rawRect.x;
+    });
+
+    const dirLines: TextLineGroup[] = [];
+    for (const run of sorted) {
+      const base = vert ? run.rawRect.x + run.rawRect.width / 2 : run.rawRect.y + run.rawRect.height / 2;
+      const thick = vert ? run.rawRect.width : run.rawRect.height;
+      const last = dirLines[dirLines.length - 1];
+      if (last && Math.abs(base - last.baselineCenter) <= Math.max(last.thickness, thick) * 0.55) {
+        last.runs.push(run);
+        last.thickness = Math.max(last.thickness, thick);
+      } else {
+        dirLines.push({ runs: [run], baselineCenter: base, thickness: thick, direction: dir });
+      }
+    }
+
+    for (const line of dirLines) {
+      line.runs.sort((a, b) => {
+        if (dir === 'rtl') return b.rawRect.x - a.rawRect.x;
+        if (dir === 'btt') return b.rawRect.y - a.rawRect.y;
+        if (dir === 'ttb') return a.rawRect.y - b.rawRect.y;
+        return a.rawRect.x - b.rawRect.x;
+      });
+      lines.push(line);
     }
   }
 
-  for (const line of lines) {
-    line.runs.sort((a, b) => a.rawRect.x - b.rawRect.x);
-  }
   return lines;
 }
 
@@ -62,13 +93,37 @@ function sliceRunSubRect(
 ): { x: number; y: number; x2: number; y2: number } {
   const len = Math.max(1, run.text.length);
   const f1 = Math.min(1, Math.max(0, relStart / len));
-  const f2 = Math.min(1, Math.max(f1, relEnd / len));
-  const x = run.rawRect.x + run.rawRect.width * f1;
-  const x2 = run.rawRect.x + run.rawRect.width * Math.max(f1 + 0.02, f2);
+  const f2 = Math.min(1, Math.max(Math.min(1, f1 + 0.02), relEnd / len));
+  const dir = run.direction ?? 'ltr';
+
+  if (dir === 'rtl') {
+    return {
+      x: run.rawRect.x + run.rawRect.width * (1 - f2),
+      y: run.rawRect.y,
+      x2: run.rawRect.x + run.rawRect.width * (1 - f1),
+      y2: run.rawRect.y + run.rawRect.height,
+    };
+  }
+  if (dir === 'ttb') {
+    return {
+      x: run.rawRect.x,
+      y: run.rawRect.y + run.rawRect.height * f1,
+      x2: run.rawRect.x + run.rawRect.width,
+      y2: run.rawRect.y + run.rawRect.height * f2,
+    };
+  }
+  if (dir === 'btt') {
+    return {
+      x: run.rawRect.x,
+      y: run.rawRect.y + run.rawRect.height * (1 - f2),
+      x2: run.rawRect.x + run.rawRect.width,
+      y2: run.rawRect.y + run.rawRect.height * (1 - f1),
+    };
+  }
   return {
-    x,
+    x: run.rawRect.x + run.rawRect.width * f1,
     y: run.rawRect.y,
-    x2,
+    x2: run.rawRect.x + run.rawRect.width * f2,
     y2: run.rawRect.y + run.rawRect.height,
   };
 }
@@ -87,29 +142,44 @@ function rectsOverlap(
   return inter / minArea >= 0.4;
 }
 
-function indexLineSegments(line: TextLineGroup): { lineText: string; segments: IndexedRunSegment[] } {
+function indexLineSegments(line: TextLineGroup): {
+  lineText: string;
+  segments: IndexedRunSegment[];
+  truncated: boolean;
+} {
   const segments: IndexedRunSegment[] = [];
   let lineText = '';
+  let truncated = false;
+  const dir = line.direction;
 
   for (let i = 0; i < line.runs.length; i += 1) {
     const run = line.runs[i];
     if (i > 0 && lineText.length < MAX_SCAN_LINE_LENGTH) {
       const prev = line.runs[i - 1];
-      const gap = run.rawRect.x - (prev.rawRect.x + prev.rawRect.width);
-      // Add space separator when spans are visually separated horizontally
-      if (gap > Math.max(0.002, run.rawRect.height * 0.16) && !lineText.endsWith(' ') && !run.text.startsWith(' ')) {
+      let gap = 0;
+      if (dir === 'rtl') gap = prev.rawRect.x - (run.rawRect.x + run.rawRect.width);
+      else if (dir === 'ttb') gap = run.rawRect.y - (prev.rawRect.y + prev.rawRect.height);
+      else if (dir === 'btt') gap = prev.rawRect.y - (run.rawRect.y + run.rawRect.height);
+      else gap = run.rawRect.x - (prev.rawRect.x + prev.rawRect.width);
+      const thick = isVerticalDir(dir) ? run.rawRect.width : run.rawRect.height;
+      // Add space separator when spans are visually separated along the reading axis
+      if (gap > Math.max(0.002, thick * 0.16) && !lineText.endsWith(' ') && !run.text.startsWith(' ')) {
         lineText += ' ';
       }
     }
-    if (lineText.length >= MAX_SCAN_LINE_LENGTH) break;
+    if (lineText.length >= MAX_SCAN_LINE_LENGTH) {
+      truncated = true;
+      break;
+    }
     const room = MAX_SCAN_LINE_LENGTH - lineText.length;
+    if (run.text.length > room) truncated = true;
     const sliced = run.text.slice(0, room);
     const start = lineText.length;
     lineText += sliced;
     segments.push({ run, start, end: start + sliced.length });
   }
 
-  return { lineText, segments };
+  return { lineText, segments, truncated };
 }
 
 function buildSpanRect(segments: IndexedRunSegment[], spanStart: number, spanEnd: number) {
@@ -137,23 +207,28 @@ function buildSpanRect(segments: IndexedRunSegment[], spanStart: number, spanEnd
   });
 }
 
-/**
- * Pure line-reconstruction & ReDoS-bounded regex PII scanner over normalized PDF text runs.
- */
-export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
+function scanPiiMatchesInternal(runs: PdfTextRun[]): { matches: PiiMatch[]; truncated: boolean } {
   const lines = groupRunsIntoLines(runs);
   const candidates: Array<PiiMatch & { priority: number; spanStart: number; spanEnd: number; lineIdx: number }> = [];
+  let truncated = false;
 
   lines.forEach((line, lineIdx) => {
-    const { lineText, segments } = indexLineSegments(line);
+    const indexed = indexLineSegments(line);
+    if (indexed.truncated) truncated = true;
+    const { lineText, segments } = indexed;
 
     for (const rule of PII_RULES) {
       for (const pattern of rule.patterns) {
         const re = new RegExp(pattern.source, pattern.flags);
         let hit: RegExpExecArray | null;
-        let guard = 0;
-        while ((hit = re.exec(lineText)) !== null && guard < 200) {
-          guard += 1;
+        let iterations = 0;
+        let accepted = 0;
+        while (
+          (hit = re.exec(lineText)) !== null &&
+          accepted < MAX_VALIDATED_MATCHES_PER_LINE &&
+          iterations < MAX_SCAN_ITERATIONS_PER_LINE
+        ) {
+          iterations += 1;
           if (hit[0].length === 0) {
             re.lastIndex += 1;
             continue;
@@ -163,7 +238,7 @@ export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
           let matchedText = hit[0];
           let spanStart = hit.index;
           if (hit.length > 1 && typeof hit[1] === 'string' && hit[1].length > 0) {
-            const innerOffset = hit[0].indexOf(hit[1]);
+            const innerOffset = hit[0].lastIndexOf(hit[1]);
             if (innerOffset >= 0) {
               matchedText = hit[1];
               spanStart = hit.index + innerOffset;
@@ -178,6 +253,7 @@ export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
           const rawRect = buildSpanRect(segments, spanStart, spanEnd);
           if (!rawRect) continue;
 
+          accepted += 1;
           candidates.push({
             id: makeMatchId(rule.category, rawRect),
             category: rule.category,
@@ -189,6 +265,9 @@ export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
             spanEnd,
             lineIdx,
           });
+        }
+        if (hit !== null) {
+          truncated = true;
         }
       }
     }
@@ -209,15 +288,25 @@ export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
     }
   }
 
-  return kept
-    .sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x)
-    .map(({ id, category, label, maskedPreview, rawRect }) => ({
-      id,
-      category,
-      label,
-      maskedPreview,
-      rawRect,
-    }));
+  return {
+    matches: kept
+      .sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x)
+      .map(({ id, category, label, maskedPreview, rawRect }) => ({
+        id,
+        category,
+        label,
+        maskedPreview,
+        rawRect,
+      })),
+    truncated,
+  };
+}
+
+/**
+ * Pure line-reconstruction & ReDoS-bounded regex PII scanner over normalized PDF text runs.
+ */
+export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
+  return scanPiiMatchesInternal(runs).matches;
 }
 
 type PdfJsModule = typeof import('pdfjs-dist');
@@ -254,53 +343,63 @@ async function extractRunsFromPdfPage(
     const verticalMag = Math.hypot(tm[2], tm[3]);
     const fontHeight = Math.max(6, verticalMag || item.height || horizontalMag || 10);
 
-    // Handle horizontal vs 90deg rotated PDF text streams cleanly
-    const isHorizontal = Math.abs(tm[0]) >= Math.abs(tm[1]);
-    let rawX: number;
-    let rawY: number;
-    let rawW: number;
-    let rawH: number;
+    // Normalize CTM basis vectors so 0°, 90°, 180°, and 270° rotated text boxes align tightly over glyphs.
+    const hLen = horizontalMag || 1;
+    const vLen = verticalMag || 1;
+    const ux = tm[0] / hLen;
+    const uy = tm[1] / hLen;
+    const vx = tm[2] / vLen;
+    const vy = tm[3] / vLen;
+    const span = Math.max(4, item.width || trimmed.length * fontHeight * 0.52);
 
-    if (isHorizontal) {
-      const spanW = Math.max(4, item.width || trimmed.length * fontHeight * 0.52);
-      rawX = (tm[0] >= 0 ? tx : tx - spanW) / viewW;
-      rawY = (ty - fontHeight * 0.85) / viewH;
-      rawW = spanW / viewW;
-      rawH = (fontHeight * 1.12) / viewH;
-    } else {
-      const spanH = Math.max(4, item.width || trimmed.length * fontHeight * 0.52);
-      rawX = (tx - fontHeight * 0.85) / viewW;
-      rawY = (tm[1] >= 0 ? ty : ty - spanH) / viewH;
-      rawW = (fontHeight * 1.12) / viewW;
-      rawH = spanH / viewH;
-    }
+    const corners = [
+      [tx + vx * (-0.22 * fontHeight), ty + vy * (-0.22 * fontHeight)],
+      [tx + ux * span + vx * (-0.22 * fontHeight), ty + uy * span + vy * (-0.22 * fontHeight)],
+      [tx + vx * (0.9 * fontHeight), ty + vy * (0.9 * fontHeight)],
+      [tx + ux * span + vx * (0.9 * fontHeight), ty + uy * span + vy * (0.9 * fontHeight)],
+    ];
+    const minX = Math.min(...corners.map((c) => c[0]));
+    const maxX = Math.max(...corners.map((c) => c[0]));
+    const minY = Math.min(...corners.map((c) => c[1]));
+    const maxY = Math.max(...corners.map((c) => c[1]));
+
+    const direction: TextRunDirection =
+      Math.abs(ux) >= Math.abs(uy) ? (ux >= 0 ? 'ltr' : 'rtl') : uy >= 0 ? 'ttb' : 'btt';
 
     runs.push({
       text: trimmed,
-      rawRect: normalizeRect({ x: rawX, y: rawY, width: rawW, height: rawH }),
+      rawRect: normalizeRect({
+        x: minX / viewW,
+        y: minY / viewH,
+        width: (maxX - minX) / viewW,
+        height: (maxY - minY) / viewH,
+      }),
+      direction,
     });
   }
 
   return { textItemCount, runs };
 }
 
-/**
- * Searches normalized PDF text lines for exact case-insensitive literal occurrences
- * so users can redact names, employers, or addresses across long documents.
- */
-export function buildKeywordMatchesFromRuns(runs: PdfTextRun[], query: string): PiiMatch[] {
+function scanKeywordMatchesInternal(
+  runs: PdfTextRun[],
+  query: string
+): { matches: PiiMatch[]; truncated: boolean } {
   const clean = query.trim().toLowerCase();
-  if (!clean) return [];
+  if (!clean) return { matches: [], truncated: false };
 
   const lines = groupRunsIntoLines(runs);
   const matches: PiiMatch[] = [];
+  let truncated = false;
 
   for (const line of lines) {
-    const { lineText, segments } = indexLineSegments(line);
+    const indexed = indexLineSegments(line);
+    if (indexed.truncated) truncated = true;
+    const { lineText, segments } = indexed;
     const lower = lineText.toLowerCase();
     let offset = 0;
     let guard = 0;
-    while (guard < 200) {
+    while (guard < MAX_VALIDATED_MATCHES_PER_LINE) {
       const idx = lower.indexOf(clean, offset);
       if (idx < 0) break;
       guard += 1;
@@ -317,16 +416,31 @@ export function buildKeywordMatchesFromRuns(runs: PdfTextRun[], query: string): 
       }
       offset = spanEnd;
     }
+    if (guard >= MAX_VALIDATED_MATCHES_PER_LINE && lower.indexOf(clean, offset) >= 0) {
+      truncated = true;
+    }
   }
 
-  return matches.sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x);
+  return {
+    matches: matches.sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x),
+    truncated,
+  };
+}
+
+/**
+ * Searches normalized PDF text lines for exact case-insensitive literal occurrences
+ * so users can redact names, employers, or addresses across long documents.
+ */
+export function buildKeywordMatchesFromRuns(runs: PdfTextRun[], query: string): PiiMatch[] {
+  return scanKeywordMatchesInternal(runs, query).matches;
 }
 
 async function visitPdfPageRuns(
   pages: DocumentPage[],
   pdfjsLoader: (() => Promise<PdfJsModule>) | undefined,
   onPageRuns: (page: DocumentPage, runs: PdfTextRun[], textItemCount: number) => void,
-  onNonPdfOrMissing?: (page: DocumentPage) => void
+  onNonPdfOrMissing?: (page: DocumentPage) => void,
+  pdfPasswords?: ReadonlyMap<Blob, string>
 ): Promise<void> {
   const pdfGroups = new Map<Blob, DocumentPage[]>();
 
@@ -345,7 +459,11 @@ async function visitPdfPageRuns(
   const pdfjs = await loadPdfJs(pdfjsLoader);
   for (const [blob, groupPages] of pdfGroups.entries()) {
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const loadingTask = pdfjs.getDocument({ data: bytes.slice() });
+    const password = pdfPasswords?.get(blob);
+    const loadingTask = pdfjs.getDocument({
+      data: bytes.slice(),
+      ...(password !== undefined ? { password } : {}),
+    });
     let pdfDoc: Awaited<typeof loadingTask.promise> | null = null;
     try {
       pdfDoc = await loadingTask.promise;
@@ -375,22 +493,26 @@ async function visitPdfPageRuns(
  */
 export async function scanDocumentPagesForPii(
   pages: DocumentPage[],
-  pdfjsLoader?: () => Promise<PdfJsModule>
+  pdfjsLoader?: () => Promise<PdfJsModule>,
+  pdfPasswords?: ReadonlyMap<Blob, string>
 ): Promise<Record<string, PiiPageScanResult>> {
   const results: Record<string, PiiPageScanResult> = {};
   await visitPdfPageRuns(
     pages,
     pdfjsLoader,
     (page, runs, textItemCount) => {
+      const scanned = scanPiiMatchesInternal(runs);
       results[page.id] = {
         hasTextLayer: textItemCount > 0,
         textItemCount,
-        matches: buildPiiMatchesFromRuns(runs),
+        matches: scanned.matches,
+        ...(scanned.truncated ? { truncated: true } : {}),
       };
     },
     (page) => {
       results[page.id] = { hasTextLayer: false, textItemCount: 0, matches: [] };
-    }
+    },
+    pdfPasswords
   );
   return results;
 }
@@ -401,13 +523,22 @@ export async function scanDocumentPagesForPii(
 export async function searchDocumentPagesForKeyword(
   pages: DocumentPage[],
   query: string,
-  pdfjsLoader?: () => Promise<PdfJsModule>
-): Promise<Record<string, PiiMatch[]>> {
-  const results: Record<string, PiiMatch[]> = {};
-  if (!query.trim()) return results;
-  await visitPdfPageRuns(pages, pdfjsLoader, (page, runs) => {
-    const matches = buildKeywordMatchesFromRuns(runs, query);
-    if (matches.length > 0) results[page.id] = matches;
-  });
-  return results;
+  pdfjsLoader?: () => Promise<PdfJsModule>,
+  pdfPasswords?: ReadonlyMap<Blob, string>
+): Promise<{ matchesByPage: Record<string, PiiMatch[]>; truncated: boolean }> {
+  const matchesByPage: Record<string, PiiMatch[]> = {};
+  let truncated = false;
+  if (!query.trim()) return { matchesByPage, truncated };
+  await visitPdfPageRuns(
+    pages,
+    pdfjsLoader,
+    (page, runs) => {
+      const res = scanKeywordMatchesInternal(runs, query);
+      if (res.truncated) truncated = true;
+      if (res.matches.length > 0) matchesByPage[page.id] = res.matches;
+    },
+    undefined,
+    pdfPasswords
+  );
+  return { matchesByPage, truncated };
 }

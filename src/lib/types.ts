@@ -8,6 +8,8 @@ export type RedactionMode =
   | 'pattern'
   | 'mask-stars';
 
+export type RedactionShape = 'rect' | 'rounded' | 'oval';
+
 export type BlurVariant = 'mosaic' | 'smooth' | 'bars';
 
 export type PatternVariant = 'hatch' | 'grid' | 'noise';
@@ -69,11 +71,15 @@ export interface RedactionBox extends NormalizedRect {
   blurVariant?: BlurVariant;
   patternVariant?: PatternVariant;
   maskChar?: MaskChar;
+  shape?: RedactionShape;
+  borderWidth?: number; // 0 - 8 thickness relative to 1000px reference edge
+  borderColor?: string;
   label?: string;
 }
 
 export interface DocumentPage {
   id: string;
+  sourceFileId?: string;
   sourceName: string;
   sourceType: 'image' | 'pdf';
   sourceBlob: Blob;
@@ -91,12 +97,17 @@ export interface CompressionTarget {
   label: string;
 }
 
+export type ExportMode = 'combined' | 'per-document';
+
 export interface ExportOptions {
   format: ExportFormat;
   imageMime: 'image/jpeg' | 'image/png';
   targetBytes: number | null;
   baseFilename: string;
   maxExportEdge?: number;
+  password?: string;
+  pdfPasswords?: ReadonlyMap<Blob, string>;
+  exportMode?: ExportMode;
 }
 
 export interface RenderBounds {
@@ -115,9 +126,21 @@ export interface Canvas2DLike {
   rotate(angleRad: number): void;
   scale(x: number, y: number): void;
   beginPath(): void;
+  closePath?(): void;
   moveTo(x: number, y: number): void;
   lineTo(x: number, y: number): void;
+  fill?(): void;
   stroke(): void;
+  ellipse?(
+    x: number,
+    y: number,
+    radiusX: number,
+    radiusY: number,
+    rotation: number,
+    startAngle: number,
+    endAngle: number
+  ): void;
+  roundRect?(x: number, y: number, w: number, h: number, radii?: number | number[]): void;
   fillRect(x: number, y: number, w: number, h: number): void;
   strokeRect(x: number, y: number, w: number, h: number): void;
   clearRect(x: number, y: number, w: number, h: number): void;
@@ -157,7 +180,12 @@ export interface WatermarkLayerRenderer {
 
 export interface RedactionRenderer {
   readonly mode: RedactionMode;
-  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: NormalizedRect, bounds: RenderBounds): void;
+  draw(
+    ctx: Canvas2DLike,
+    sourceCanvas: CanvasLike,
+    box: Partial<RedactionBox> & NormalizedRect,
+    bounds: RenderBounds
+  ): void;
 }
 
 export interface EncodedPage {
@@ -180,9 +208,18 @@ export interface ExportVerificationReport {
   annotations: number;
   metadataTags: number;
   exifGpsFound: boolean;
+  passwordVerified?: boolean;
   summaryText: string;
   failureReason?: string;
   checks: ExportVerificationCheck[];
+}
+
+export interface PerFileExportSummary {
+  filename: string;
+  bytes: number;
+  overBudget: boolean;
+  verificationPassed: boolean;
+  failureReason?: string;
 }
 
 export interface ExportArtifact {
@@ -190,13 +227,16 @@ export interface ExportArtifact {
   blob: Blob;
   mime: string;
   totalBytes: number;
+  targetBytes?: number | null;
+  overBudget?: boolean;
   lowResolutionWarning: boolean;
   usedMaxEdge: number;
   extraFiles?: Array<{ filename: string; blob: Blob }>;
+  perFileSummaries?: PerFileExportSummary[];
   verification?: ExportVerificationReport;
 }
 
 export interface DocumentExporter {
   readonly format: ExportFormat;
-  package(pages: EncodedPage[], baseFilename: string): Promise<ExportArtifact>;
+  package(pages: EncodedPage[], baseFilename: string, password?: string): Promise<ExportArtifact>;
 }

@@ -20,6 +20,7 @@ import {
   Image,
   Landmark,
   Layers,
+  Lock,
   Move,
   Palette,
   Pipette,
@@ -48,10 +49,12 @@ import type {
   BlurVariant,
   DocumentPage,
   ExportFormat,
+  ExportMode,
   ExportVerificationReport,
   MaskChar,
   NormalizedRect,
   PatternVariant,
+  PerFileExportSummary,
   RedactionBox,
   RedactionMode,
   WatermarkLayer,
@@ -76,6 +79,7 @@ export interface ExportReceiptSummary {
   unverifiedOverride?: boolean;
   verification?: ExportVerificationReport;
   files: Array<{ filename: string; blob: Blob }>;
+  perFileSummaries?: PerFileExportSummary[];
 }
 
 interface InspectorPanelProps {
@@ -118,6 +122,9 @@ interface InspectorPanelProps {
   onCancelCrop: () => void;
   exportFormat: Exclude<ExportFormat, 'zip'>;
   onExportFormatChange: (fmt: Exclude<ExportFormat, 'zip'>) => void;
+  exportMode?: ExportMode;
+  onExportModeChange?: (mode: ExportMode) => void;
+  uniqueSourceCount?: number;
   bundleZip: boolean;
   onBundleZipChange: (bundle: boolean) => void;
   targetBytes: number | null;
@@ -132,6 +139,10 @@ interface InspectorPanelProps {
     filename: string;
     reason: string;
   } | null;
+  pdfPasswordEnabled?: boolean;
+  onPdfPasswordEnabledChange?: (enabled: boolean) => void;
+  pdfPassword?: string;
+  onPdfPasswordChange?: (password: string) => void;
   onDownloadAnyway?: () => void;
   onDismissBlockedExport?: () => void;
   onDownloadExportFile?: (file: { filename: string; blob: Blob }) => void;
@@ -273,6 +284,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onCancelCrop,
     exportFormat,
     onExportFormatChange,
+    exportMode = 'combined',
+    onExportModeChange,
+    uniqueSourceCount = 1,
     bundleZip,
     onBundleZipChange,
     targetBytes,
@@ -284,6 +298,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
     exportStep = null,
     lastExportSummary,
     pendingBlockedExport = null,
+    pdfPasswordEnabled = false,
+    onPdfPasswordEnabledChange,
+    pdfPassword = '',
+    onPdfPasswordChange,
     onDownloadAnyway,
     onDismissBlockedExport,
     onDownloadExportFile,
@@ -346,6 +364,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
   const currentLimitKb = targetBytes !== null ? Math.round(targetBytes / 1000) : 1000;
   const [customKbText, setCustomKbText] = useState<string>(() => String(currentLimitKb));
   const [editingCustomKb, setEditingCustomKb] = useState<boolean>(false);
+  const [showExportPassword, setShowExportPassword] = useState<boolean>(false);
 
   useEffect(() => {
     if (!editingCustomKb) {
@@ -1754,6 +1773,76 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             </p>
                           </div>
                         )}
+
+                        {selectedOnPage.length > 0 && (
+                          <div className="space-y-2 border-t border-[#e2edfc] pt-2">
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-slate-700">Shape</span>
+                              <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                                {(
+                                  [
+                                    { id: 'rect', label: 'Square' },
+                                    { id: 'rounded', label: 'Rounded' },
+                                    { id: 'oval', label: 'Oval' },
+                                  ] as const
+                                ).map((sh) => {
+                                  const uniformShape = getUniformSelectionAttr(
+                                    selectedOnPage,
+                                    (b) => b.shape ?? 'rect'
+                                  );
+                                  const active = uniformShape === sh.id;
+                                  return (
+                                    <button
+                                      key={sh.id}
+                                      type="button"
+                                      onClick={() => applyBoxPatch({ shape: sh.id })}
+                                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                        active
+                                          ? 'bg-[#55abff] text-slate-950'
+                                          : 'text-slate-600 hover:bg-[#eef5ff]'
+                                      }`}
+                                    >
+                                      {sh.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center justify-between gap-2">
+                              <span className="text-[11px] font-semibold text-slate-700">Border</span>
+                              <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                                {(
+                                  [
+                                    { w: 0, label: 'None' },
+                                    { w: 2, label: 'Thin' },
+                                    { w: 5, label: 'Bold' },
+                                  ] as const
+                                ).map((bd) => {
+                                  const uniformBorder = getUniformSelectionAttr(
+                                    selectedOnPage,
+                                    (b) => b.borderWidth ?? 0
+                                  );
+                                  const active = uniformBorder === bd.w;
+                                  return (
+                                    <button
+                                      key={bd.label}
+                                      type="button"
+                                      onClick={() => applyBoxPatch({ borderWidth: bd.w })}
+                                      className={`cursor-pointer rounded-md px-2 py-0.5 text-[11px] font-bold transition-colors ${
+                                        active
+                                          ? 'bg-[#55abff] text-slate-950'
+                                          : 'text-slate-600 hover:bg-[#eef5ff]'
+                                      }`}
+                                    >
+                                      {bd.label}
+                                    </button>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                          </div>
+                        )}
                       </div>
                     );
                   })()}
@@ -1975,7 +2064,36 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 })}
               </div>
 
-              {(exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1 && (
+              {uniqueSourceCount > 1 && onExportModeChange && (
+                <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] p-2.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
+                    <Layers className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
+                    Output
+                  </span>
+                  <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
+                    <button
+                      type="button"
+                      onClick={() => onExportModeChange('combined')}
+                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                        exportMode === 'combined' ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
+                      }`}
+                    >
+                      Combined
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => onExportModeChange('per-document')}
+                      className={`cursor-pointer rounded-lg px-2 py-0.5 text-[11px] font-bold ${
+                        exportMode === 'per-document' ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
+                      }`}
+                    >
+                      Per document
+                    </button>
+                  </div>
+                </div>
+              )}
+
+              {exportMode === 'combined' && (exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1 && (
                 <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] p-2.5">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                     <FolderArchive className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
@@ -2001,6 +2119,71 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       Together (ZIP)
                     </button>
                   </div>
+                </div>
+              )}
+
+              {onPdfPasswordEnabledChange && onPdfPasswordChange && (
+                <div className="mt-2.5 space-y-2 rounded-xl bg-[#f5f9ff] p-2.5">
+                  {exportFormat === 'pdf' ? (
+                    <>
+                      <label className="flex cursor-pointer items-center gap-2 text-xs font-semibold text-slate-800">
+                        <input
+                          type="checkbox"
+                          checked={pdfPasswordEnabled}
+                          onChange={(e) => onPdfPasswordEnabledChange(e.target.checked)}
+                          className="h-4 w-4 cursor-pointer rounded border-[#cfe2fb] accent-[#155ec2]"
+                        />
+                        <Lock className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
+                        <span>Protect PDF with password</span>
+                      </label>
+
+                      {pdfPasswordEnabled && (
+                        <div className="space-y-1.5">
+                          <div className="flex items-center gap-1.5">
+                            <input
+                              type={showExportPassword ? 'text' : 'password'}
+                              aria-label="PDF export password"
+                              autoComplete="new-password"
+                              value={pdfPassword}
+                              onChange={(e) => onPdfPasswordChange(e.target.value)}
+                              placeholder="Enter open password"
+                              className="min-w-0 flex-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
+                            />
+                            <button
+                              type="button"
+                              onClick={() => setShowExportPassword((s) => !s)}
+                              aria-label={showExportPassword ? 'Hide password' : 'Show password'}
+                              className="inline-flex min-h-[32px] min-w-[32px] cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-white text-slate-600 hover:bg-[#eef5ff]"
+                            >
+                              {showExportPassword ? (
+                                <EyeOff className="h-3.5 w-3.5" aria-hidden="true" />
+                              ) : (
+                                <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                              )}
+                            </button>
+                          </div>
+                          {pdfPassword.length === 0 ? (
+                            <p className="text-[11px] font-semibold text-amber-900">
+                              Enter a password or uncheck Protect PDF with password.
+                            </p>
+                          ) : (
+                            <p className="text-[11px] leading-snug text-slate-600">
+                              AES-256 open password encrypted locally in RAM and verified against bypass before download.
+                            </p>
+                          )}
+                        </div>
+                      )}
+                    </>
+                  ) : (
+                    pdfPasswordEnabled && (
+                      <p className="flex items-start gap-1.5 text-[11px] font-semibold text-amber-900">
+                        <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
+                        <span>
+                          Password protection applies to PDF exports only — {exportFormat.toUpperCase()} files export unencrypted.
+                        </span>
+                      </p>
+                    )
+                  )}
                 </div>
               )}
             </div>
@@ -2229,29 +2412,51 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 {lastExportSummary.files.length > 1 && onDownloadExportFile && (
                   <div className="mt-2 space-y-1.5 border-t border-emerald-200/70 pt-2">
                     <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                      <span>If browser blocked multi-download:</span>
+                      <span>Files ready ({lastExportSummary.files.length}):</span>
                       {onSaveExportAsZip && (
                         <button
                           type="button"
                           onClick={onSaveExportAsZip}
                           className="cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-2 py-0.5 font-bold text-[#155ec2] hover:bg-[#eef5ff]"
                         >
-                          Save ZIP
+                          Download all (.zip)
                         </button>
                       )}
                     </div>
-                    <div className="flex flex-wrap gap-1">
-                      {lastExportSummary.files.map((f, idx) => (
-                        <button
-                          key={f.filename}
-                          type="button"
-                          onClick={() => onDownloadExportFile(f)}
-                          className="cursor-pointer rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[11px] font-bold text-slate-800 hover:bg-[#eef5ff]"
-                        >
-                          #{idx + 1}
-                        </button>
-                      ))}
-                    </div>
+                    <ul className="space-y-1">
+                      {lastExportSummary.files.map((f, idx) => {
+                        const meta = lastExportSummary.perFileSummaries?.[idx];
+                        const hasIssue = Boolean(meta && (!meta.verificationPassed || meta.overBudget));
+                        return (
+                          <li
+                            key={f.filename}
+                            className={`flex items-center justify-between gap-2 rounded-lg border px-2 py-1 text-[11px] ${
+                              hasIssue
+                                ? 'border-amber-300 bg-amber-50/80 text-amber-950'
+                                : 'border-slate-200 bg-white text-slate-800'
+                            }`}
+                          >
+                            <div className="min-w-0 flex-1">
+                              <div dir="auto" className="truncate font-semibold">
+                                {f.filename}
+                              </div>
+                              <div className="tabular-nums text-[10px] text-slate-600">
+                                {formatBytes(meta?.bytes ?? f.blob.size)}
+                                {meta?.overBudget ? ' · over limit' : ''}
+                                {meta && !meta.verificationPassed ? ' · flagged' : ''}
+                              </div>
+                            </div>
+                            <button
+                              type="button"
+                              onClick={() => onDownloadExportFile(f)}
+                              className="shrink-0 cursor-pointer rounded-md border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-0.5 font-bold text-[#155ec2] hover:bg-[#e4efff]"
+                            >
+                              Download
+                            </button>
+                          </li>
+                        );
+                      })}
+                    </ul>
                   </div>
                 )}
               </div>

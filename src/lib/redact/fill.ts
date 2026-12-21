@@ -81,13 +81,17 @@ export function getUniformSelectionAttr<T>(
  */
 export function getBoxListVisual(box: RedactionBox): BoxListVisual {
   const maskChar: MaskChar = box.maskChar ?? '*';
+  const shapeSuffix =
+    box.shape === 'oval' ? ' · Oval' : box.shape === 'rounded' ? ' · Rounded' : '';
+  const borderSuffix = box.borderWidth && box.borderWidth > 0 ? ' · Border' : '';
+  const suffix = `${shapeSuffix}${borderSuffix}`;
 
   if (box.mode === 'pixelate') {
     return {
       swatchKind: 'blur',
       fillColor: '#cbd5e1',
       maskChar,
-      metaLabel: `Blur (${box.blurVariant ?? 'mosaic'}) · ${box.blurBlockSize ?? 18}px`,
+      metaLabel: `Blur (${box.blurVariant ?? 'mosaic'}) · ${box.blurBlockSize ?? 18}px${suffix}`,
     };
   }
 
@@ -96,7 +100,7 @@ export function getBoxListVisual(box: RedactionBox): BoxListVisual {
       swatchKind: 'erase',
       fillColor: '#ffffff',
       maskChar,
-      metaLabel: 'Erase · Match paper',
+      metaLabel: `Erase · Match paper${suffix}`,
     };
   }
 
@@ -106,7 +110,7 @@ export function getBoxListVisual(box: RedactionBox): BoxListVisual {
       swatchKind: 'pattern',
       fillColor,
       maskChar,
-      metaLabel: `Pattern (${box.patternVariant ?? 'hatch'}) · ${fillColor.toUpperCase()}`,
+      metaLabel: `Pattern (${box.patternVariant ?? 'hatch'}) · ${fillColor.toUpperCase()}${suffix}`,
     };
   }
 
@@ -116,7 +120,7 @@ export function getBoxListVisual(box: RedactionBox): BoxListVisual {
       swatchKind: 'mask',
       fillColor,
       maskChar,
-      metaLabel: `Mask · ${maskChar.repeat(4)}`,
+      metaLabel: `Mask · ${maskChar.repeat(4)}${suffix}`,
     };
   }
 
@@ -125,6 +129,6 @@ export function getBoxListVisual(box: RedactionBox): BoxListVisual {
     swatchKind: 'color',
     fillColor,
     maskChar,
-    metaLabel: fillColor.toUpperCase(),
+    metaLabel: `${fillColor.toUpperCase()}${suffix}`,
   };
 }

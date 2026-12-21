@@ -1,6 +1,6 @@
 import type { CanvasFactory, CanvasLike } from './types';
 
-export const STEP_DOWN_EDGES = [3200, 2400, 1800, 1400] as const;
+export const STEP_DOWN_EDGES = [3200, 2400, 1800, 1400, 1000] as const;
 
 let cachedOffscreen2DSupport: boolean | null = null;
 
@@ -124,9 +124,19 @@ export interface StepDownResult<T> {
   steppedDown: boolean;
 }
 
+export function isUnrecoverableFormatError(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  return (
+    error.name === 'InvalidPDFException' ||
+    error.name === 'MissingPDFException' ||
+    /InvalidPDFException|MissingPDFException|Invalid PDF structure/i.test(error.message)
+  );
+}
+
 /**
  * Executes a memory-intensive per-page task, stepping down target edge dimensions
- * automatically if the browser throws a memory or canvas allocation failure.
+ * automatically when transient or allocation errors occur, while aborting immediately
+ * on unrecoverable malformed/missing PDF syntax errors.
  */
 export async function runWithMemoryStepDown<T>(
   preferredMaxEdge: number,
@@ -148,6 +158,9 @@ export async function runWithMemoryStepDown<T>(
       };
     } catch (error) {
       lastError = error;
+      if (isUnrecoverableFormatError(error)) {
+        break;
+      }
     }
   }
   throw lastError instanceof Error

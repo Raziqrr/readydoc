@@ -1,5 +1,5 @@
 import type { Canvas2DLike, RenderBounds, WatermarkLayer, WatermarkLayerRenderer } from '../types';
-import { buildLayerLines, getReferenceScale, toRadians } from './textFormat';
+import { buildLayerLines, clampNorm, clampOpacity, getReferenceScale, toRadians } from './textFormat';
 
 export const diagonalRenderer: WatermarkLayerRenderer = {
   style: 'diagonal',
@@ -9,12 +9,12 @@ export const diagonalRenderer: WatermarkLayerRenderer = {
     const fontPx = Math.max(12, Math.round(layer.fontSize * 1.25 * scale));
 
     ctx.save();
-    ctx.globalAlpha = layer.opacity;
+    ctx.globalAlpha = clampOpacity(layer.opacity);
     ctx.fillStyle = layer.color;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    const cx = layer.posX !== undefined ? bounds.width * layer.posX : bounds.width / 2;
-    const cy = layer.posY !== undefined ? bounds.height * layer.posY : bounds.height / 2;
+    const cx = layer.posX !== undefined ? bounds.width * clampNorm(layer.posX, 0.5) : bounds.width / 2;
+    const cy = layer.posY !== undefined ? bounds.height * clampNorm(layer.posY, 0.5) : bounds.height / 2;
     ctx.translate(cx, cy);
     ctx.rotate(toRadians(layer.angle));
 

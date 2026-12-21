@@ -1,4 +1,5 @@
 import type { CanvasFactory, CanvasLike, DocumentPage, WatermarkLayer } from './types';
+import { purgeCanvas } from './canvasLifecycle';
 import { getOrientedDimensions, normalizeRect, scaleDimensionsToMaxEdge } from './geometry';
 import { REDACTION_RENDERERS, sampleBoxPerimeterBackground } from './redact/registry';
 import { WATERMARK_RENDERERS } from './watermark/registry';
@@ -10,22 +11,26 @@ export function parsePageRange(expr: string, totalPages: number): Set<number> {
   const result = new Set<number>();
   if (totalPages <= 0) return result;
   const normalized = expr.trim().toLowerCase();
-  if (!normalized || normalized === 'all') {
+  if (!normalized) {
     for (let i = 1; i <= totalPages; i += 1) result.add(i);
-    return result;
-  }
-  if (normalized === 'odd') {
-    for (let i = 1; i <= totalPages; i += 2) result.add(i);
-    return result;
-  }
-  if (normalized === 'even') {
-    for (let i = 2; i <= totalPages; i += 2) result.add(i);
     return result;
   }
 
   for (const part of normalized.split(',')) {
     const token = part.trim();
     if (!token) continue;
+    if (token === 'all') {
+      for (let i = 1; i <= totalPages; i += 1) result.add(i);
+      continue;
+    }
+    if (token === 'odd') {
+      for (let i = 1; i <= totalPages; i += 2) result.add(i);
+      continue;
+    }
+    if (token === 'even') {
+      for (let i = 2; i <= totalPages; i += 2) result.add(i);
+      continue;
+    }
     const rangeMatch = token.match(/^(\d+)\s*-\s*(\d+)$/);
     if (rangeMatch) {
       const a = Math.max(1, parseInt(rangeMatch[1], 10));
@@ -65,6 +70,10 @@ export function doesLayerApplyToPage(
   return true;
 }
 
+export interface RenderPageOptions {
+  fillBackground?: string;
+}
+
 /**
  * Pure SOLID compositor: applies PagePrep (rotation + crop), burns per-page redactions
  * into pixels, and draws enabled WatermarkLayer strategies matching the page scope.
@@ -76,13 +85,26 @@ export function renderPageToCanvas(
   maxEdge: number,
   factory: CanvasFactory,
   pageIndex?: number,
-  totalPages?: number
+  totalPages?: number,
+  options?: RenderPageOptions
 ): CanvasLike {
   const oriented = getOrientedDimensions(sourceCanvas.width, sourceCanvas.height, page.prep);
   const scaled = scaleDimensionsToMaxEdge(oriented.width, oriented.height, maxEdge);
   const outCanvas = factory.create(scaled.width, scaled.height);
   const ctx = outCanvas.getContext('2d');
-  if (!ctx) throw new Error('Failed to create compositor 2D context.');
+  if (!ctx) {
+    purgeCanvas(outCanvas);
+    throw new Error('Failed to create compositor 2D context.');
+  }
+
+  if (options?.fillBackground) {
+    // Only fill opaque paper when flattening to alpha-less targets (e.g. JPEG);
+    // keep alpha transparent for PNG so original transparency stays intact.
+    ctx.save();
+    ctx.fillStyle = options.fillBackground;
+    ctx.fillRect(0, 0, scaled.width, scaled.height);
+    ctx.restore();
+  }
 
   // 1. Draw rotated + cropped source onto clean canvas (strips all EXIF metadata).
   const isQuarter = page.prep.rotation === 90 || page.prep.rotation === 270;
@@ -135,6 +157,7 @@ export function renderPageToCanvas(
   for (const layer of layers) {
     if (!doesLayerApplyToPage(layer, page, pageIndex, totalPages)) continue;
     const renderer = WATERMARK_RENDERERS[layer.style];
+    if (!renderer) continue;
     renderer.draw(ctx, bounds, layer);
   }
 

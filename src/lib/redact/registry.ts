@@ -5,9 +5,12 @@ import type {
   RedactionBox,
   RedactionMode,
   RedactionRenderer,
+  RedactionShape,
   RenderBounds,
 } from '../types';
 import { normalizeRect } from '../geometry';
+
+type StyledRect = Partial<RedactionBox> & NormalizedRect;
 
 function toPixelRect(box: NormalizedRect, bounds: RenderBounds) {
   const n = normalizeRect(box);
@@ -56,12 +59,109 @@ function luminance([r, g, b]: [number, number, number]): number {
   return 0.299 * r + 0.587 * g + 0.114 * b;
 }
 
-function clipRectPath(ctx: Canvas2DLike, r: { x: number; y: number; w: number; h: number }): void {
+function traceShapePath(
+  ctx: Canvas2DLike,
+  r: { x: number; y: number; w: number; h: number },
+  shape: RedactionShape
+): void {
   ctx.beginPath();
+  if (shape === 'oval' && typeof ctx.ellipse === 'function') {
+    ctx.ellipse(r.x + r.w / 2, r.y + r.h / 2, r.w / 2, r.h / 2, 0, 0, Math.PI * 2);
+    return;
+  }
+  if (shape === 'oval') {
+    // Fallback polygon approximation when running on minimal canvas mocks without ellipse().
+    const cx = r.x + r.w / 2;
+    const cy = r.y + r.h / 2;
+    const rx = r.w / 2;
+    const ry = r.h / 2;
+    const steps = 32;
+    for (let i = 0; i <= steps; i += 1) {
+      const theta = (i / steps) * Math.PI * 2;
+      const px = cx + Math.cos(theta) * rx;
+      const py = cy + Math.sin(theta) * ry;
+      if (i === 0) ctx.moveTo(px, py);
+      else ctx.lineTo(px, py);
+    }
+    ctx.closePath?.();
+    return;
+  }
+  if (shape === 'rounded' && typeof ctx.roundRect === 'function') {
+    const radius = Math.min(r.w, r.h) * 0.22;
+    ctx.roundRect(r.x, r.y, r.w, r.h, radius);
+    return;
+  }
   ctx.moveTo(r.x, r.y);
   ctx.lineTo(r.x + r.w, r.y);
   ctx.lineTo(r.x + r.w, r.y + r.h);
   ctx.lineTo(r.x, r.y + r.h);
+  ctx.closePath?.();
+}
+
+function isInsideShape(px: number, py: number, w: number, h: number, shape: RedactionShape): boolean {
+  if (shape === 'rect') return true;
+  if (shape === 'oval') {
+    const rx = Math.max(0.5, w / 2);
+    const ry = Math.max(0.5, h / 2);
+    const dx = (px + 0.5 - rx) / rx;
+    const dy = (py + 0.5 - ry) / ry;
+    return dx * dx + dy * dy <= 1;
+  }
+  // rounded rectangle with 22% corner radius
+  const rad = Math.min(w, h) * 0.22;
+  const cx = px + 0.5;
+  const cy = py + 0.5;
+  if (cx >= rad && cx <= w - rad) return true;
+  if (cy >= rad && cy <= h - rad) return true;
+  const qx = cx < rad ? rad - cx : cx - (w - rad);
+  const qy = cy < rad ? rad - cy : cy - (h - rad);
+  return qx * qx + qy * qy <= rad * rad;
+}
+
+function drawShapeBorder(
+  ctx: Canvas2DLike,
+  r: { x: number; y: number; w: number; h: number },
+  box: StyledRect,
+  bounds: RenderBounds
+): void {
+  const rawBorder = box.borderWidth ?? 0;
+  if (rawBorder <= 0) return;
+  const shape = box.shape ?? 'rect';
+  const refLongest = Math.max(bounds.width, bounds.height);
+  const lineWidth = Math.max(1, Math.round((Math.min(12, rawBorder) / 1000) * refLongest));
+  ctx.save();
+  ctx.strokeStyle = box.borderColor || '#0f172a';
+  ctx.lineWidth = lineWidth;
+  traceShapePath(ctx, r, shape);
+  ctx.stroke();
+  ctx.restore();
+}
+
+function fillShape(
+  ctx: Canvas2DLike,
+  r: { x: number; y: number; w: number; h: number },
+  shape: RedactionShape,
+  fillStyle: string
+): void {
+  ctx.fillStyle = fillStyle;
+  if (shape === 'rect') {
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+    return;
+  }
+  traceShapePath(ctx, r, shape);
+  if (typeof ctx.fill === 'function') {
+    ctx.fill();
+  } else {
+    ctx.fillRect(r.x, r.y, r.w, r.h);
+  }
+}
+
+function clipShapePath(
+  ctx: Canvas2DLike,
+  r: { x: number; y: number; w: number; h: number },
+  shape: RedactionShape
+): void {
+  traceShapePath(ctx, r, shape);
   ctx.clip?.();
 }
 
@@ -155,15 +255,16 @@ export function sampleBoxPerimeterBackground(
 
 function drawSolidBox(
   ctx: Canvas2DLike,
-  box: NormalizedRect & { color?: string },
+  box: StyledRect,
   bounds: RenderBounds,
   defaultColor: string
 ): void {
   const r = toPixelRect(box, bounds);
+  const shape = box.shape ?? 'rect';
   ctx.save();
-  ctx.fillStyle = box.color || defaultColor;
-  ctx.fillRect(r.x, r.y, r.w, r.h);
+  fillShape(ctx, r, shape, box.color || defaultColor);
   ctx.restore();
+  drawShapeBorder(ctx, r, box, bounds);
 }
 
 const solidBlackRenderer: RedactionRenderer = {
@@ -357,8 +458,9 @@ function applyScanBarsBlur(
 
 const pixelateRenderer: RedactionRenderer = {
   mode: 'pixelate',
-  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: RedactionBox, bounds: RenderBounds): void {
+  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: StyledRect, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
+    const shape = box.shape ?? 'rect';
     const refLongest = Math.max(bounds.width, bounds.height);
     const blockSize =
       typeof box.blurBlockSize === 'number' && Number.isFinite(box.blurBlockSize)
@@ -367,9 +469,9 @@ const pixelateRenderer: RedactionRenderer = {
 
     if (typeof ctx.getImageData !== 'function' || typeof ctx.putImageData !== 'function') {
       ctx.save();
-      ctx.fillStyle = '#64748b';
-      ctx.fillRect(r.x, r.y, r.w, r.h);
+      fillShape(ctx, r, shape, '#64748b');
       ctx.restore();
+      drawShapeBorder(ctx, r, box, bounds);
       return;
     }
 
@@ -381,6 +483,7 @@ const pixelateRenderer: RedactionRenderer = {
     if (safeW <= 0 || safeH <= 0) return;
 
     const img = ctx.getImageData(sx, sy, safeW, safeH);
+    const original = shape === 'rect' ? null : new Uint8ClampedArray(img.data);
     const variant = box.blurVariant ?? 'mosaic';
     if (variant === 'smooth') {
       const radius = Math.min(26, Math.max(6, Math.round(blockSize * 0.6)));
@@ -390,29 +493,45 @@ const pixelateRenderer: RedactionRenderer = {
     } else {
       applyMosaicBlock(img.data, safeW, safeH, blockSize);
     }
+    if (original) {
+      for (let py = 0; py < safeH; py += 1) {
+        for (let px = 0; px < safeW; px += 1) {
+          if (!isInsideShape(px + (sx - r.x), py + (sy - r.y), r.w, r.h, shape)) {
+            const idx = (py * safeW + px) * 4;
+            img.data[idx] = original[idx];
+            img.data[idx + 1] = original[idx + 1];
+            img.data[idx + 2] = original[idx + 2];
+            img.data[idx + 3] = original[idx + 3];
+          }
+        }
+      }
+    }
     ctx.putImageData(img, sx, sy);
+    drawShapeBorder(ctx, r, box, bounds);
   },
 };
 
 const autoBgRenderer: RedactionRenderer = {
   mode: 'auto-bg',
-  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: RedactionBox, bounds: RenderBounds): void {
+  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: StyledRect, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
+    const shape = box.shape ?? 'rect';
     // Transient box.color may be injected pre-draw by compositor to prevent adjacent box bleed.
     const bgCss = box.color
       ? box.color
       : samplePerimeterBackground(ctx, sourceCanvas, r, '#ffffff').css;
     ctx.save();
-    ctx.fillStyle = bgCss;
-    ctx.fillRect(r.x, r.y, r.w, r.h);
+    fillShape(ctx, r, shape, bgCss);
     ctx.restore();
+    drawShapeBorder(ctx, r, box, bounds);
   },
 };
 
 const patternRenderer: RedactionRenderer = {
   mode: 'pattern',
-  draw(ctx: Canvas2DLike, _sourceCanvas: CanvasLike, box: RedactionBox, bounds: RenderBounds): void {
+  draw(ctx: Canvas2DLike, _sourceCanvas: CanvasLike, box: StyledRect, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
+    const shape = box.shape ?? 'rect';
     const baseHex = box.color || '#0f172a';
     const baseRgb = parseRgbColor(baseHex);
     const isDark = luminance(baseRgb) < 140;
@@ -421,10 +540,8 @@ const patternRenderer: RedactionRenderer = {
     const variant = box.patternVariant ?? 'hatch';
 
     ctx.save();
-    ctx.fillStyle = baseHex;
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-
-    clipRectPath(ctx, r);
+    fillShape(ctx, r, shape, baseHex);
+    clipShapePath(ctx, r, shape);
 
     if (variant === 'noise') {
       const cell = Math.max(3, Math.round(Math.min(bounds.width, bounds.height) * 0.005));
@@ -458,13 +575,15 @@ const patternRenderer: RedactionRenderer = {
       ctx.stroke();
     }
     ctx.restore();
+    drawShapeBorder(ctx, r, box, bounds);
   },
 };
 
 const maskStarsRenderer: RedactionRenderer = {
   mode: 'mask-stars',
-  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: RedactionBox, bounds: RenderBounds): void {
+  draw(ctx: Canvas2DLike, sourceCanvas: CanvasLike, box: StyledRect, bounds: RenderBounds): void {
     const r = toPixelRect(box, bounds);
+    const shape = box.shape ?? 'rect';
     const bg = box.color
       ? { css: box.color, rgb: parseRgbColor(box.color) }
       : samplePerimeterBackground(ctx, sourceCanvas, r, '#ffffff');
@@ -472,9 +591,8 @@ const maskStarsRenderer: RedactionRenderer = {
     const ch = box.maskChar ?? '*';
 
     ctx.save();
-    ctx.fillStyle = bg.css;
-    ctx.fillRect(r.x, r.y, r.w, r.h);
-    clipRectPath(ctx, r);
+    fillShape(ctx, r, shape, bg.css);
+    clipShapePath(ctx, r, shape);
 
     const fontPx = Math.max(7, Math.min(36, Math.round(r.h * 0.64)));
     ctx.fillStyle = isLightBg ? '#0f172a' : '#ffffff';
@@ -487,6 +605,7 @@ const maskStarsRenderer: RedactionRenderer = {
     const maskString = ch.repeat(Math.min(48, repeatCount));
     ctx.fillText(maskString, r.x + r.w / 2, r.y + r.h / 2 + fontPx * 0.06, Math.max(6, r.w - 4));
     ctx.restore();
+    drawShapeBorder(ctx, r, box, bounds);
   },
 };
 

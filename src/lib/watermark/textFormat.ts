@@ -25,3 +25,13 @@ export function buildLayerLines(layer: WatermarkLayer): string[] {
 export function toRadians(deg: number): number {
   return (deg * Math.PI) / 180;
 }
+
+export function clampOpacity(opacity: number): number {
+  if (!Number.isFinite(opacity)) return 0.35;
+  return Math.min(1, Math.max(0.05, opacity));
+}
+
+export function clampNorm(value: number | undefined, fallback: number): number {
+  if (value === undefined || !Number.isFinite(value)) return fallback;
+  return Math.min(1, Math.max(0, value));
+}

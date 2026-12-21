@@ -39,7 +39,7 @@ export function projectPiiSuggestions(
     if (!stageRect) continue;
 
     const alreadyCovered = page.redactions.some(
-      (box) => overlapRatio(stageRect, box) >= 0.45
+      (box) => overlapRatio(stageRect, box) >= 0.85
     );
     if (alreadyCovered) continue;
 

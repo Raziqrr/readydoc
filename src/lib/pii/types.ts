@@ -11,16 +11,21 @@ export interface PiiMatch {
   rawRect: NormalizedRect;
 }
 
+export type TextRunDirection = 'ltr' | 'rtl' | 'ttb' | 'btt';
+
 export interface PdfTextRun {
   text: string;
   /** Unrotated, uncropped [0..1] normalized bounding box on source page. */
   rawRect: NormalizedRect;
+  /** Reading direction along page axis (defaults to 'ltr'). */
+  direction?: TextRunDirection;
 }
 
 export interface PiiPageScanResult {
   hasTextLayer: boolean;
   textItemCount: number;
   matches: PiiMatch[];
+  truncated?: boolean;
 }
 
 export interface PiiDetectorRule {

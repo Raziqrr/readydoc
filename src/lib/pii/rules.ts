@@ -71,6 +71,7 @@ export const PII_RULES: readonly PiiDetectorRule[] = [
     priority: 100,
     patterns: [
       /(?<![\d-])\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,7}(?![\d-])/g,
+      /(?<![\d-])\d{4}[ -]\d{6}[ -]\d{5}(?![\d-])/g,
       /(?<![\d-])\d{13,19}(?![\d-])/g,
     ],
     validate: (candidate) => luhnCheck(candidate),

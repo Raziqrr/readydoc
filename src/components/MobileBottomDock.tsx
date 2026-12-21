@@ -40,7 +40,7 @@ export function MobileBottomDock({
   return (
     <nav
       aria-label="Studio tools"
-      className="fixed inset-x-0 bottom-0 z-30 border-t-[1.5px] border-slate-900 bg-white/95 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.1)] backdrop-blur-xs lg:hidden"
+      className="fixed inset-x-0 bottom-0 z-40 border-t-[1.5px] border-slate-900 bg-white/95 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.1)] backdrop-blur-xs lg:hidden"
     >
       <div className="mx-auto flex max-w-lg items-center gap-1">
         <div className="grid min-w-0 flex-1 grid-cols-4 gap-1">

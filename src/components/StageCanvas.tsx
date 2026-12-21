@@ -120,6 +120,7 @@ interface StageCanvasProps {
   onRedactPointerToolChange?: (tool: RedactPointerTool) => void;
   tempPanActive?: boolean;
   onPointerCanvasHoverChange?: (hovered: boolean) => void;
+  getPdfPassword?: (blob: Blob) => Promise<string | undefined>;
 }
 
 const PREVIEW_MAX_EDGE = 1100;
@@ -260,6 +261,7 @@ export function StageCanvas({
   onRedactPointerToolChange,
   tempPanActive = false,
   onPointerCanvasHoverChange,
+  getPdfPassword,
 }: StageCanvasProps) {
   const displayCanvasRef = useRef<HTMLCanvasElement | null>(null);
   const sourceCacheRef = useRef<{ pageId: string; canvas: CanvasLike } | null>(null);
@@ -385,7 +387,14 @@ export function StageCanvas({
       setDecoding(true);
       setDecodeError(null);
       try {
-        const src = await decodePageSourceToCanvas(page, PREVIEW_MAX_EDGE, browserCanvasFactory);
+        const pw = page.sourceType === 'pdf' && getPdfPassword ? await getPdfPassword(page.sourceBlob) : undefined;
+        const src = await decodePageSourceToCanvas(
+          page,
+          PREVIEW_MAX_EDGE,
+          browserCanvasFactory,
+          undefined,
+          pw
+        );
         if (cancelled) {
           purgeCanvas(src);
           return;
