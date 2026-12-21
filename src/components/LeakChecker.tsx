@@ -6,6 +6,7 @@ import {
   Eye,
   EyeOff,
   FileSearch,
+  FileText,
   FileUp,
   Lock,
   ShieldAlert,
@@ -15,6 +16,7 @@ import {
 import { PdfPasswordRequiredError, type LeakCheckReport } from '../lib/leakCheck';
 import { SessionRamVault } from '../lib/ramVault';
 import { trackToolEvent } from '../lib/analytics';
+import type { DocumentPage } from '../lib/types';
 
 const Workspace = lazy(() => import('./Workspace').then((m) => ({ default: m.Workspace })));
 
@@ -76,6 +78,9 @@ export function LeakChecker() {
   const [dragOver, setDragOver] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<LeakCheckReport | null>(null);
+  const [previewUrl, setPreviewUrl] = useState<string | null>(null);
+  const [previewLoading, setPreviewLoading] = useState(false);
+  const [isSampleReport, setIsSampleReport] = useState(false);
   const [fixInStudio, setFixInStudio] = useState(false);
   const [lockedFilePrompt, setLockedFilePrompt] = useState<{
     file: File;
@@ -101,6 +106,78 @@ export function LeakChecker() {
     }
   }, []);
 
+  useEffect(() => {
+    let cancelled = false;
+    let localUrl: string | null = null;
+    if (!report) {
+      setPreviewUrl(null);
+      setPreviewLoading(false);
+      return;
+    }
+
+    async function renderPreview(target: LeakCheckReport) {
+      setPreviewLoading(true);
+      setPreviewUrl(null);
+      let canvasToPurge: import('../lib/types').CanvasLike | null = null;
+      let purgeCanvasFn: ((canvas: import('../lib/types').CanvasLike) => void) | null = null;
+      try {
+        const [{ decodePageSourceToCanvas }, { browserCanvasFactory, canvasToBlob, purgeCanvas }] =
+          await Promise.all([import('../lib/ingest'), import('../lib/canvasLifecycle')]);
+        purgeCanvasFn = purgeCanvas;
+        const pw =
+          target.kind === 'pdf'
+            ? await ramVaultRef.current.getPassword(target.file)
+            : undefined;
+        const pageDescriptor: DocumentPage = {
+          id: `leak-preview-${target.file.name}`,
+          sourceName: target.file.name,
+          sourceType: target.kind === 'pdf' ? 'pdf' : 'image',
+          sourceBlob: target.file,
+          thumbnailUrl: '',
+          ...(target.kind === 'pdf' ? { pdfPageNumber: 1 } : {}),
+          width: 480,
+          height: 480,
+          prep: { rotation: 0, crop: null },
+          redactions: [],
+          applyWatermark: false,
+        };
+        const canvas = await decodePageSourceToCanvas(
+          pageDescriptor,
+          480,
+          browserCanvasFactory,
+          undefined,
+          pw
+        );
+        canvasToPurge = canvas;
+        if (cancelled) {
+          purgeCanvas(canvas);
+          canvasToPurge = null;
+          return;
+        }
+        const previewMime = target.kind === 'pdf' ? 'image/jpeg' : 'image/png';
+        const blob = await canvasToBlob(canvas, previewMime, previewMime === 'image/png' ? 1 : 0.85);
+        purgeCanvas(canvas);
+        canvasToPurge = null;
+        if (cancelled) return;
+        localUrl = URL.createObjectURL(blob);
+        setPreviewUrl(localUrl);
+      } catch {
+        if (!cancelled) setPreviewUrl(null);
+      } finally {
+        if (canvasToPurge && purgeCanvasFn) {
+          purgeCanvasFn(canvasToPurge);
+        }
+        if (!cancelled) setPreviewLoading(false);
+      }
+    }
+
+    void renderPreview(report);
+    return () => {
+      cancelled = true;
+      if (localUrl) URL.revokeObjectURL(localUrl);
+    };
+  }, [report]);
+
   async function runInspection(file: File, password?: string) {
     setChecking(true);
     setError(null);
@@ -123,6 +200,7 @@ export function LeakChecker() {
       setLockedFilePrompt(null);
       setUnlockPasswordInput('');
       setReport(nextReport);
+      setIsSampleReport(false);
       trackToolEvent('leak_check_run', { verdict: nextReport.verdict, is_sample: false });
     } catch (err) {
       setReport(null);
@@ -168,6 +246,7 @@ export function LeakChecker() {
       const sampleFile = await createLeakySamplePdfFile();
       const nextReport = await inspectDocumentFile(sampleFile);
       setReport(nextReport);
+      setIsSampleReport(true);
       trackToolEvent('sample_tried', { tool_tab: 'leak_checker' });
       trackToolEvent('leak_check_run', { verdict: nextReport.verdict, is_sample: true });
     } catch (err) {
@@ -414,6 +493,37 @@ export function LeakChecker() {
                   {(report.fileSizeBytes / 1024).toFixed(1)} KB · {report.kind.toUpperCase()}
                 </div>
               </div>
+            </div>
+          </div>
+
+          <div className="flex flex-col gap-3 rounded-xl border border-[#dcebfa] bg-[#f8fbff] p-3.5 sm:flex-row sm:items-center">
+            <div className="flex h-36 w-full shrink-0 items-center justify-center overflow-hidden rounded-lg border border-slate-200 bg-white sm:h-32 sm:w-44">
+              {previewUrl ? (
+                <img
+                  src={previewUrl}
+                  alt={`Preview of page 1 of ${report.file.name}`}
+                  className="h-full w-full object-contain"
+                />
+              ) : previewLoading ? (
+                <span className="text-[11px] font-semibold text-[#155ec2]">Rendering preview…</span>
+              ) : (
+                <div className="flex flex-col items-center gap-1 text-slate-400">
+                  <FileText className="h-6 w-6" aria-hidden="true" />
+                  <span className="text-[10px] font-semibold">No preview</span>
+                </div>
+              )}
+            </div>
+            <div className="min-w-0 flex-1 space-y-1 text-xs">
+              <div className="font-bold text-slate-950">
+                {report.kind === 'pdf' ? 'Page 1 visual preview' : 'Image preview'}
+              </div>
+              <p className="leading-relaxed text-slate-600">
+                {isSampleReport
+                  ? 'This synthetic bank statement looks covered by a black box visually, yet the account number and metadata remain extractable underneath.'
+                  : report.kind === 'pdf'
+                    ? 'Rendered locally in browser RAM from page 1 of your PDF without uploading the file.'
+                    : 'Rendered locally in browser RAM from your selected image without uploading the file.'}
+              </p>
             </div>
           </div>
 
