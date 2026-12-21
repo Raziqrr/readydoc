@@ -1,9 +1,10 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { PDFDocument } from 'pdf-lib';
 import { describe, expect, it } from 'vitest';
 import {
+  inspectDocumentFile,
   READYDOC_PRESETS,
   redactPdfFile,
   resolveSafePath,
@@ -11,9 +12,45 @@ import {
 } from '../packages/mcp-local/src/core';
 
 describe('Local stdio MCP package (@readydoc/mcp)', () => {
-  it('lists ReadyDoc presets and blocks path traversal', () => {
+  it('lists ReadyDoc presets and enforces root directory containment', () => {
     expect(READYDOC_PRESETS.length).toBeGreaterThanOrEqual(4);
     expect(() => resolveSafePath('../../secret.pdf', '/tmp/readydoc-work')).toThrow(/Access denied/);
+    expect(() => resolveSafePath('../readydoc-work-evil/x.pdf', '/tmp/readydoc-work')).toThrow(
+      /Access denied/
+    );
+    expect(() => resolveSafePath('..', '/tmp/readydoc-work')).toThrow(/Access denied/);
+    expect(() => resolveSafePath('/etc/passwd', '/tmp/readydoc-work')).toThrow(/Access denied/);
+    expect(resolveSafePath('..notes.pdf', '/tmp/readydoc-work')).toBe(
+      resolve('/tmp/readydoc-work', '..notes.pdf')
+    );
+    if (process.platform === 'win32') {
+      expect(() => resolveSafePath('D:\\secret.pdf', 'C:\\tmp\\readydoc-work')).toThrow(
+        /Access denied/
+      );
+    }
+  });
+
+  it('blocks symlink and junction escapes and rejects non-regular files', async () => {
+    const parent = await mkdtemp(join(tmpdir(), 'readydoc-mcp-sec-'));
+    try {
+      const workDir = join(parent, 'work');
+      const outsideDir = join(parent, 'outside');
+      await mkdir(workDir, { recursive: true });
+      await mkdir(outsideDir, { recursive: true });
+      await writeFile(join(outsideDir, 'secret.pdf'), 'secret');
+
+      const linkPath = join(workDir, 'escape-dir');
+      await symlink(outsideDir, linkPath, process.platform === 'win32' ? 'junction' : 'dir');
+
+      expect(() => resolveSafePath('escape-dir/secret.pdf', workDir)).toThrow(/Access denied/);
+      expect(() => resolveSafePath('escape-dir/new-out.pdf', workDir)).toThrow(/Access denied/);
+
+      const subdir = join(workDir, 'subdir');
+      await mkdir(subdir, { recursive: true });
+      await expect(inspectDocumentFile('subdir', workDir)).rejects.toThrow(/Not a regular file/);
+    } finally {
+      await rm(parent, { recursive: true, force: true });
+    }
   });
 
   it('watermarks and redacts a local PDF without network calls', async () => {

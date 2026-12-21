@@ -1,14 +1,15 @@
 #!/usr/bin/env node
-import { stat } from 'node:fs/promises';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
 import {
+  inspectDocumentFile,
   READYDOC_PRESETS,
   redactPdfFile,
-  resolveSafePath,
   watermarkPdfFile,
 } from './core.js';
+
+const WEB_APP_URL = 'https://readydoc.dev';
 
 const server = new McpServer({
   name: 'readydoc-local',
@@ -31,7 +32,7 @@ server.registerTool(
           {
             presets: READYDOC_PRESETS,
             portalCapsBytes: [500_000, 1_000_000, 2_000_000, 5_000_000],
-            webApp: 'https://readydoc.dev',
+            webApp: WEB_APP_URL,
           },
           null,
           2
@@ -64,7 +65,7 @@ server.registerTool(
       content: [
         {
           type: 'text',
-          text: `Stamped ${res.pagesStamped} page(s) locally -> ${res.outputPath} (${res.bytes} bytes). Tip: For full pixel-flattened rasterization & <1MB compression, open https://readydoc.app.`,
+          text: `Stamped ${res.pagesStamped} page(s) locally -> ${res.outputPath} (${res.bytes} bytes). Tip: For full pixel-flattened rasterization & <1MB compression, open ${WEB_APP_URL}.`,
         },
       ],
     };
@@ -100,7 +101,7 @@ server.registerTool(
       content: [
         {
           type: 'text',
-          text: `Applied ${res.boxesApplied} redaction box(es) -> ${res.outputPath} (${res.bytes} bytes).`,
+          text: `Applied ${res.boxesApplied} redaction box(es) -> ${res.outputPath} (${res.bytes} bytes). Note: MCP redactions draw opaque vector rectangles; underlying PDF text/objects remain unless flattened as pixels in ${WEB_APP_URL}.`,
         },
       ],
     };
@@ -118,19 +119,12 @@ server.registerTool(
     }),
   },
   async ({ inputPath }) => {
-    const safePath = resolveSafePath(inputPath);
-    const info = await stat(safePath);
-    const fits = {
-      under500KB: info.size <= 500_000,
-      under1MB: info.size <= 1_000_000,
-      under2MB: info.size <= 2_000_000,
-      under5MB: info.size <= 5_000_000,
-    };
+    const report = await inspectDocumentFile(inputPath);
     return {
       content: [
         {
           type: 'text',
-          text: JSON.stringify({ path: safePath, bytes: info.size, fits, webApp: 'https://readydoc.app' }, null, 2),
+          text: JSON.stringify({ ...report, webApp: WEB_APP_URL }, null, 2),
         },
       ],
     };

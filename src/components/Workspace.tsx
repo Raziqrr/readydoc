@@ -56,6 +56,7 @@ import {
   buildLayerForStyle,
   formatDefaultDate,
   getDefaultWatermarkPos,
+  shouldCoalesceLayerPatch,
   WATERMARK_TYPES,
 } from '../lib/presets';
 import type { ExportReceiptSummary, InspectorTab } from './InspectorPanel';
@@ -2511,24 +2512,12 @@ export function Workspace({
               }
               onUpdateLayer={(id, patch) => {
                 const keys = Object.keys(patch).sort().join(',');
-                const shouldCoalesce =
-                  keys === 'text' ||
-                  keys === 'recipient' ||
-                  keys === 'dateText' ||
-                  keys === 'opacity' ||
-                  keys === 'fontSize' ||
-                  keys === 'rotation' ||
-                  keys === 'lineWidth' ||
-                  keys === 'bandGap' ||
-                  keys === 'posX' ||
-                  keys === 'posY' ||
-                  keys === 'color';
                 applyStudioEdit(
                   (cur) => ({
                     ...cur,
                     layers: cur.layers.map((l) => (l.id === id ? { ...l, ...patch } : l)),
                   }),
-                  shouldCoalesce ? `layer-${id}-${keys}` : undefined
+                  shouldCoalesceLayerPatch(patch) ? `layer-${id}-${keys}` : undefined
                 );
               }}
               toolMode={toolMode}

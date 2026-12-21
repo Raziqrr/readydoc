@@ -1,5 +1,6 @@
-import { readFile, writeFile } from 'node:fs/promises';
-import { basename, dirname, join, relative, resolve } from 'node:path';
+import { existsSync, lstatSync, realpathSync } from 'node:fs';
+import { readFile, stat, writeFile } from 'node:fs/promises';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { PDFDocument, StandardFonts, degrees, rgb } from 'pdf-lib';
 
 export interface PresetSummary {
@@ -36,14 +37,89 @@ export const READYDOC_PRESETS: PresetSummary[] = [
   },
 ];
 
+function isWithinBase(base: string, candidate: string): boolean {
+  const rel = relative(base, candidate);
+  return rel !== '..' && !rel.startsWith(`..${sep}`) && !isAbsolute(rel);
+}
+
 export function resolveSafePath(targetPath: string, rootDir: string = process.cwd()): string {
   const base = resolve(rootDir);
   const candidate = resolve(base, targetPath);
-  const rel = relative(base, candidate);
-  if (rel.startsWith('..') || rel.includes(`..${join('a', 'b').slice(1, 2)}`)) {
+  if (!isWithinBase(base, candidate)) {
     throw new Error(`Access denied outside working directory: ${targetPath}`);
   }
+
+  // Enforce symlink/junction containment (CWE-59) when rootDir exists on disk.
+  if (existsSync(base)) {
+    const realBase = realpathSync(base);
+    const candidateLstat = lstatSync(candidate, { throwIfNoEntry: false });
+    if (candidateLstat?.isSymbolicLink() && !existsSync(candidate)) {
+      throw new Error(`Access denied outside working directory: ${targetPath}`);
+    }
+    if (existsSync(candidate)) {
+      const realCandidate = realpathSync(candidate);
+      if (!isWithinBase(realBase, realCandidate)) {
+        throw new Error(`Access denied outside working directory: ${targetPath}`);
+      }
+    } else {
+      let probe = dirname(candidate);
+      while (true) {
+        const probeLstat = lstatSync(probe, { throwIfNoEntry: false });
+        if (probeLstat?.isSymbolicLink() && !existsSync(probe)) {
+          throw new Error(`Access denied outside working directory: ${targetPath}`);
+        }
+        if (existsSync(probe)) {
+          const realProbe = realpathSync(probe);
+          if (!isWithinBase(realBase, realProbe)) {
+            throw new Error(`Access denied outside working directory: ${targetPath}`);
+          }
+          break;
+        }
+        const parent = dirname(probe);
+        if (parent === probe) break;
+        probe = parent;
+      }
+    }
+  }
+
   return candidate;
+}
+
+export interface InspectDocumentResult {
+  path: string;
+  bytes: number;
+  fits: {
+    under500KB: boolean;
+    under1MB: boolean;
+    under2MB: boolean;
+    under5MB: boolean;
+  };
+}
+
+export async function assertRegularFile(safePath: string, displayPath: string) {
+  const info = await stat(safePath);
+  if (!info.isFile()) {
+    throw new Error(`Not a regular file: ${displayPath}`);
+  }
+  return info;
+}
+
+export async function inspectDocumentFile(
+  inputPath: string,
+  rootDir: string = process.cwd()
+): Promise<InspectDocumentResult> {
+  const safePath = resolveSafePath(inputPath, rootDir);
+  const info = await assertRegularFile(safePath, inputPath);
+  return {
+    path: safePath,
+    bytes: info.size,
+    fits: {
+      under500KB: info.size <= 500_000,
+      under1MB: info.size <= 1_000_000,
+      under2MB: info.size <= 2_000_000,
+      under5MB: info.size <= 5_000_000,
+    },
+  };
 }
 
 export function isPdfBytes(bytes: Uint8Array): boolean {
