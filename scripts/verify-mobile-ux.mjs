@@ -1,6 +1,6 @@
 import { mkdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
-import { chromium } from 'playwright';
+import { chromium } from '@playwright/test';
 import { resolveChromeExecutablePath, startStaticDistServer } from './lib/staticDistServer.mjs';
 
 const DIST_DIR = resolve(process.cwd(), 'dist');

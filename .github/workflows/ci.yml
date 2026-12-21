@@ -29,7 +29,7 @@ jobs:
           /tmp/gitleaks git --redact --verbose --exit-code 2
 
   test-and-build:
-    name: Typecheck, Audit, Test & Build
+    name: Typecheck, File Matrix, Benchmark, Mobile, E2E & Lighthouse
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -41,15 +41,44 @@ jobs:
       - run: npm ci
       - run: npm audit --audit-level=high
       - run: npm run check
-      - run: npm run test
+      - run: npx tsc --noEmit -p workers/ci-logs/tsconfig.json
+      - run: npm --workspace packages/mcp-local run build
+
+      - name: Run Unit & 5-Format File Matrix Tests
+        run: npx vitest run --reporter=default --reporter=json --outputFile=artifacts/vitest-report.json
+
       - run: npm run build
 
-      - name: Verify Build Output
-        run: |
-          test -f dist/index.html
-          test -f dist/_headers
-          test -f dist/ads.txt
-          test -f dist/manifest.webmanifest
-          test -f dist/pdf.worker.min.mjs
-          test -f dist/privacy/index.html
-          test -f dist/guides/watermark-id-safely/index.html
+      - name: Verify Build Output, CSP, Links & JSON-LD
+        run: node scripts/verify-dist.mjs --json artifacts/dist-audit.json
+
+      - name: Run Engine Benchmark & ReadyDoc Score Index
+        run: node scripts/bench-pipeline.mjs --json artifacts/bench-report.json --min-index 60
+
+      - name: Install Playwright Chromium Browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Run Mobile UX Gate
+        run: npm run verify:mobile
+
+      - name: Run Real-Browser Pixel, Zero-Upload & E2E Tests
+        run: npm run test:e2e
+
+      - name: Run Google Lighthouse Standardized Audit
+        run: node scripts/run-lighthouse.mjs --json artifacts/lighthouse-report.json
+
+      - name: Publish Structured Test & Benchmark Logs to Cloudflare
+        if: always()
+        env:
+          CF_CI_LOGS_URL: ${{ secrets.CF_CI_LOGS_URL }}
+          CF_CI_LOGS_TOKEN: ${{ secrets.CF_CI_LOGS_TOKEN }}
+          CI_JOB_STATUS: ${{ job.status }}
+        run: node scripts/publish-cf-logs.mjs
+
+      - name: Upload CI Benchmark & Test Reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: readydoc-ci-reports
+          path: artifacts/
+          retention-days: 14

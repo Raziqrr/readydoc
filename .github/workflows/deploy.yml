@@ -21,6 +21,8 @@ jobs:
           cache: npm
 
       - run: npm ci
+      - run: npm run check
+      - run: npm --workspace packages/mcp-local run build
       - run: npm run test
       - run: npm run build
         env:
@@ -38,6 +40,9 @@ jobs:
           PUB_ID="${{ vars.PUBLIC_ADSENSE_CLIENT_ID }}"
           PUB_ID="${PUB_ID#ca-}"
           printf "google.com, %s, DIRECT, f08c47fec0942fa0\n" "$PUB_ID" > dist/ads.txt
+
+      - name: Verify Build Output, CSP, Links & JSON-LD
+        run: node scripts/verify-dist.mjs
 
       - name: Deploy to Cloudflare Workers Static Assets
         uses: cloudflare/wrangler-action@953926a2e2182532811c01a25e53647d93bf07c0 # v4.1.3
