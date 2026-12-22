@@ -7,7 +7,12 @@ const MAX_LAYOUT_SHIFT = 0.1;
 /** Long enough for the page to paint with fallback fonts and unstyled content, if it is going to. */
 const ASSET_DELAY_MS = 400;
 
-const ROUTES = ['/', `/guides/${GUIDES[0].slug}/`, ...TOOL_LANDINGS.map((tool) => `/${tool.slug}/`)];
+const ROUTES = [
+  '/',
+  '/check-pdf-redaction/',
+  `/guides/${GUIDES[0].slug}/`,
+  ...TOOL_LANDINGS.map((tool) => `/${tool.slug}/`),
+];
 const VIEWPORTS = [
   { name: 'desktop', width: 1350, height: 940 },
   { name: 'mobile', width: 390, height: 844 },
@@ -47,7 +52,8 @@ for (const { name, width, height } of VIEWPORTS) {
         forceLayout();
       });
 
-      await page.goto(route, { waitUntil: 'load' });
+      const response = await page.goto(route, { waitUntil: 'load' });
+      expect(response?.ok()).toBe(true);
       await page.evaluate(() => document.fonts.ready);
       await page.waitForTimeout(500);
 
