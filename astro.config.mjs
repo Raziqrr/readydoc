@@ -37,25 +37,12 @@ export default defineConfig({
           },
         ],
       },
-      generateSW: {
-        navigateFallback: undefined,
+      strategies: 'buildSW',
+      buildSW: {
+        swSrc: 'src/sw.ts',
         globPatterns: ['offline/index.html', '**/*.{js,css,svg,mjs}'],
         globIgnores: ['**/heic-to*'],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
-        cleanupOutdatedCaches: true,
-        skipWaiting: true,
-        clientsClaim: true,
-        runtimeCaching: [
-          {
-            urlPattern: ({ request, sameOrigin }) => sameOrigin && request.mode === 'navigate',
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'readydoc-pages',
-              networkTimeoutSeconds: 4,
-              expiration: { maxEntries: 50, maxAgeSeconds: 604800 },
-            },
-          },
-        ],
       },
     }),
   ],
