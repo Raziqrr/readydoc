@@ -54,7 +54,7 @@ export function getOfflineProofContent(variant: OfflineProofVariant): OfflinePro
           number: '3',
           title: 'Confirm zero leaks',
           detail:
-            'Watch DevTools stay at 0 network requests, check the Verified clean receipt, or re-test the exported file in the Leak Checker.',
+            'Watch DevTools stay at 0 network requests, check the "No hidden text or metadata" line on the receipt, or re-test the exported file in the Leak Checker.',
         },
       ],
       actions: [

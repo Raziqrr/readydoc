@@ -97,6 +97,7 @@ export type ReadyDocToolEvent =
   | 'sample_tried'
   | 'file_added'
   | 'leak_check_run'
+  | 'pre_export_check'
   | 'export_downloaded';
 
 export type ToolEventParams = Record<string, string | number | boolean>;

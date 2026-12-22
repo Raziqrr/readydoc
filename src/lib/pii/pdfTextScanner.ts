@@ -1,15 +1,87 @@
-import type { DocumentPage } from '../types';
-import { clamp01, normalizeRect } from '../geometry';
+import { createAbortError, isAbortError, mapWithConcurrency } from '../async';
+import { boundingRect, clampRect } from '../geometry';
+import type { DocumentPage, NormalizedRect } from '../types';
+import {
+  getPiiScanConcurrency,
+  PII_AXIS_ALIGNED_MAX_SINE,
+  PII_BOX_PAD_MIN_EM,
+  PII_BOX_PAD_ALONG_EM,
+  PII_BOX_PAD_CROSS_EM,
+  PII_BOX_PAD_RUN_SHARE,
+  PII_DUPLICATE_OVERLAP_RATIO,
+  PII_FALLBACK_PAD_X,
+  PII_FALLBACK_PAD_Y,
+  PII_GLYPH_ASCENT_EM,
+  PII_GLYPH_TOLERANCE_ALONG_EM,
+  PII_GLYPH_TOLERANCE_CROSS_EM,
+  PII_JOIN_WINDOW_CHARS,
+  PII_LINE_BASELINE_TOLERANCE,
+  PII_LINE_SORT_TOLERANCE,
+  PII_MIN_SLICE_FRACTION,
+  PII_MIN_WORD_GAP,
+  PII_PLAIN_ASCII_TEXT,
+  PII_RUN_ASCENT_EM,
+  PII_RUN_DESCENT_EM,
+  PII_SINGLE_CHAR_TOKEN_MIN_COUNT,
+  PII_UNDRAWN_ANNOTATION_TYPES,
+  PII_WORD_GAP_EM,
+  PII_WRAP_MAX_LINE_GAP,
+} from './constants';
+import { annotationRect, placeTextPieces, readDrawnPage, type DrawnPage, type TextPiece } from './drawnText';
+import { normalizeForScan } from './normalize';
 import { MAX_SCAN_LINE_LENGTH, PII_RULES } from './rules';
-import type { PdfTextRun, PiiMatch, PiiPageScanResult, TextRunDirection } from './types';
+import {
+  buildMeasureFontCss,
+  charCountMeasurer,
+  getDefaultTextMeasurer,
+  type TextWidthMeasurer,
+} from './textMeasure';
+import type {
+  PdfTextRun,
+  PiiDetectorRule,
+  PiiMatch,
+  PiiMatchPart,
+  PiiPageScanResult,
+  TextRunDirection,
+} from './types';
 
 export const MAX_VALIDATED_MATCHES_PER_LINE = 200;
 export const MAX_SCAN_ITERATIONS_PER_LINE = 1000;
 
+export interface PiiScanOptions {
+  /** Places match boundaries by glyph width. Defaults to equal-width characters. */
+  measurer?: TextWidthMeasurer;
+}
+
+export interface DocumentScanOptions extends PiiScanOptions {
+  /** Stops scanning (rejecting with an AbortError) when aborted. */
+  signal?: AbortSignal;
+  /** Called with each page's result as soon as that page is scanned. */
+  onPageScanned?: (page: DocumentPage, result: PiiPageScanResult) => void;
+  /** Called for a page that could not be read. It gets no result, and the other pages are still scanned. */
+  onPageFailed?: (page: DocumentPage, error: unknown) => void;
+  /** Pages scanned at once per PDF. Defaults to a device-based value. */
+  concurrency?: number;
+}
+
 interface IndexedRunSegment {
   run: PdfTextRun;
+  /** Offsets of this segment inside the scanned line text. */
   start: number;
   end: number;
+  /** Index inside the run's normalized text that `start` corresponds to. */
+  runOffset: number;
+  /** Normalized-character -> original run text offsets (see normalizeForScan). */
+  starts: number[];
+  ends: number[];
+  /** 0 for the first line of a scanned text, 1 for the line it was joined with. */
+  lineIndex: number;
+}
+
+interface IndexedLine {
+  lineText: string;
+  segments: IndexedRunSegment[];
+  truncated: boolean;
 }
 
 interface TextLineGroup {
@@ -17,6 +89,32 @@ interface TextLineGroup {
   baselineCenter: number;
   thickness: number;
   direction: TextRunDirection;
+  /** An annotation or form field: scanned on its own, never as part of the page's lines. */
+  isAnnotation?: boolean;
+}
+
+interface EdgeInsets {
+  x: number;
+  y: number;
+}
+
+/** Where one run's share of a match sits. */
+interface RunSlice {
+  box: NormalizedRect;
+  glyphs: NormalizedRect;
+  /** Trimmed off the glyph rectangle before it is judged as covered or not. */
+  tolerance: EdgeInsets;
+}
+
+interface MatchCandidate extends PiiMatch {
+  parts: PiiMatchPart[];
+  priority: number;
+  crossesLines: boolean;
+  isAnnotation: boolean;
+  spanStart: number;
+  spanEnd: number;
+  /** Candidates only share text coordinates with others from the same variant. */
+  variant: string;
 }
 
 function makeMatchId(category: string, rect: { x: number; y: number }): string {
@@ -27,6 +125,23 @@ function makeMatchId(category: string, rect: { x: number; y: number }): string {
 
 function isVerticalDir(dir: TextRunDirection | undefined): boolean {
   return dir === 'ttb' || dir === 'btt';
+}
+
+/**
+ * Page text grouped into visual lines, followed by each annotation as a line of its own. An annotation
+ * can be taller than several lines of text, so grouping it with them would shuffle their words.
+ */
+function buildTextLines(runs: PdfTextRun[]): TextLineGroup[] {
+  const annotationLines = runs
+    .filter((run) => run.atomic && run.text.length > 0)
+    .map((run): TextLineGroup => ({
+      runs: [run],
+      baselineCenter: run.rawRect.y + run.rawRect.height / 2,
+      thickness: run.rawRect.height,
+      direction: 'ltr',
+      isAnnotation: true,
+    }));
+  return [...groupRunsIntoLines(runs.filter((run) => !run.atomic)), ...annotationLines];
 }
 
 function groupRunsIntoLines(runs: PdfTextRun[]): TextLineGroup[] {
@@ -50,7 +165,7 @@ function groupRunsIntoLines(runs: PdfTextRun[]): TextLineGroup[] {
       const thickMax = vert
         ? Math.max(a.rawRect.width, b.rawRect.width)
         : Math.max(a.rawRect.height, b.rawRect.height);
-      if (Math.abs(baseA - baseB) > thickMax * 0.45) {
+      if (Math.abs(baseA - baseB) > thickMax * PII_LINE_SORT_TOLERANCE) {
         return baseA - baseB;
       }
       if (dir === 'rtl') return b.rawRect.x - a.rawRect.x;
@@ -64,7 +179,7 @@ function groupRunsIntoLines(runs: PdfTextRun[]): TextLineGroup[] {
       const base = vert ? run.rawRect.x + run.rawRect.width / 2 : run.rawRect.y + run.rawRect.height / 2;
       const thick = vert ? run.rawRect.width : run.rawRect.height;
       const last = dirLines[dirLines.length - 1];
-      if (last && Math.abs(base - last.baselineCenter) <= Math.max(last.thickness, thick) * 0.55) {
+      if (last && Math.abs(base - last.baselineCenter) <= Math.max(last.thickness, thick) * PII_LINE_BASELINE_TOLERANCE) {
         last.runs.push(run);
         last.thickness = Math.max(last.thickness, thick);
       } else {
@@ -86,45 +201,140 @@ function groupRunsIntoLines(runs: PdfTextRun[]): TextLineGroup[] {
   return lines;
 }
 
-function sliceRunSubRect(
-  run: PdfTextRun,
-  relStart: number,
-  relEnd: number
-): { x: number; y: number; x2: number; y2: number } {
-  const len = Math.max(1, run.text.length);
-  const f1 = Math.min(1, Math.max(0, relStart / len));
-  const f2 = Math.min(1, Math.max(Math.min(1, f1 + 0.02), relEnd / len));
-  const dir = run.direction ?? 'ltr';
-
-  if (dir === 'rtl') {
-    return {
-      x: run.rawRect.x + run.rawRect.width * (1 - f2),
-      y: run.rawRect.y,
-      x2: run.rawRect.x + run.rawRect.width * (1 - f1),
-      y2: run.rawRect.y + run.rawRect.height,
-    };
-  }
-  if (dir === 'ttb') {
-    return {
-      x: run.rawRect.x,
-      y: run.rawRect.y + run.rawRect.height * f1,
-      x2: run.rawRect.x + run.rawRect.width,
-      y2: run.rawRect.y + run.rawRect.height * f2,
-    };
-  }
-  if (dir === 'btt') {
-    return {
-      x: run.rawRect.x,
-      y: run.rawRect.y + run.rawRect.height * (1 - f2),
-      x2: run.rawRect.x + run.rawRect.width,
-      y2: run.rawRect.y + run.rawRect.height * (1 - f1),
-    };
-  }
+/** Empty space (in em) between a match and the nearest character on each side of it in the same run. */
+function gapsAround(run: PdfTextRun, origStart: number, origEnd: number): { before: number; after: number } {
+  const offsets = run.glyphOffsets;
+  if (!offsets) return { before: 0, after: 0 };
+  let previousEnd = origStart;
+  while (previousEnd > 0 && /\s/.test(run.text[previousEnd - 1])) previousEnd -= 1;
+  let nextStart = origEnd;
+  while (nextStart < run.text.length && /\s/.test(run.text[nextStart])) nextStart += 1;
   return {
-    x: run.rawRect.x + run.rawRect.width * f1,
-    y: run.rawRect.y,
-    x2: run.rawRect.x + run.rawRect.width * f2,
-    y2: run.rawRect.y + run.rawRect.height,
+    before: previousEnd > 0 ? offsets[origStart] - offsets[previousEnd] : Infinity,
+    after: nextStart < run.text.length ? offsets[nextStart] - offsets[origEnd] : Infinity,
+  };
+}
+
+/** Safety margin (page share) before, after and across one run's slice. */
+function slicePadding(run: PdfTextRun, origStart: number, origEnd: number) {
+  if (run.emX === undefined || run.emY === undefined) {
+    const [along, cross] = isVerticalDir(run.direction)
+      ? [PII_FALLBACK_PAD_Y, PII_FALLBACK_PAD_X]
+      : [PII_FALLBACK_PAD_X, PII_FALLBACK_PAD_Y];
+    return { before: along, after: along, cross };
+  }
+  const vertical = isVerticalDir(run.direction);
+  const alongEm = vertical ? run.emY : run.emX;
+  const cross = PII_BOX_PAD_CROSS_EM * (vertical ? run.emX : run.emY);
+
+  if (!run.glyphOffsets || run.positionIsGuess) {
+    const runLength = vertical ? run.rawRect.height : run.rawRect.width;
+    const along = PII_BOX_PAD_ALONG_EM * alongEm + PII_BOX_PAD_RUN_SHARE * runLength;
+    return { before: along, after: along, cross };
+  }
+  // The glyphs' real place is known, so stop before the neighbouring word.
+  const gaps = gapsAround(run, origStart, origEnd);
+  const upTo = (gap: number) => Math.max(PII_BOX_PAD_MIN_EM, Math.min(PII_BOX_PAD_ALONG_EM, gap)) * alongEm;
+  return { before: upTo(gaps.before), after: upTo(gaps.after), cross };
+}
+
+/** Grows a slice by its margins; "before" and "after" follow the reading direction. */
+function padSlice(
+  slice: NormalizedRect,
+  direction: TextRunDirection | undefined,
+  { before, after, cross }: { before: number; after: number; cross: number }
+): NormalizedRect {
+  const reversed = direction === 'rtl' || direction === 'btt';
+  const [low, high] = reversed ? [after, before] : [before, after];
+  return isVerticalDir(direction)
+    ? { x: slice.x - cross, y: slice.y - low, width: slice.width + cross * 2, height: slice.height + low + high }
+    : { x: slice.x - low, y: slice.y - cross, width: slice.width + low + high, height: slice.height + cross * 2 };
+}
+
+/** Where `[origStart, origEnd)` starts and ends along the run, as shares (0..1) of its length. */
+function sliceFractions(
+  run: PdfTextRun,
+  origStart: number,
+  origEnd: number,
+  measurer: TextWidthMeasurer
+): [number, number] {
+  if (run.atomic) return [0, 1];
+
+  let start: number;
+  let end: number;
+  if (run.glyphOffsets === null) return [0, 1]; // position unknown: cover the whole run rather than guess
+  if (run.glyphOffsets) {
+    const offsets = run.glyphOffsets;
+    const total = offsets[run.text.length];
+    start = offsets[origStart] / total;
+    end = offsets[origEnd] / total;
+  } else {
+    const fontCss = run.fontCss ?? '';
+    const active = run.fontCss ? measurer : charCountMeasurer;
+    const total = active.measure(run.text, fontCss);
+    if (!(total > 0)) return [0, 1];
+    start = active.measure(run.text.slice(0, origStart), fontCss) / total;
+    end = active.measure(run.text.slice(0, origEnd), fontCss) / total;
+  }
+  const from = Math.min(1, Math.max(0, start));
+  return [from, Math.min(1, Math.max(from + PII_MIN_SLICE_FRACTION, end))];
+}
+
+/** The run's rectangle cut to a share of its length along the reading direction. */
+function cutAlongRun(run: PdfTextRun, from: number, to: number): NormalizedRect {
+  const { x, y, width, height } = run.rawRect;
+  switch (run.direction ?? 'ltr') {
+    case 'rtl':
+      return { x: x + width * (1 - to), y, width: width * (to - from), height };
+    case 'ttb':
+      return { x, y: y + height * from, width, height: height * (to - from) };
+    case 'btt':
+      return { x, y: y + height * (1 - to), width, height: height * (to - from) };
+    default:
+      return { x: x + width * from, y, width: width * (to - from), height };
+  }
+}
+
+/** Trims the empty space above the glyphs off a slice, when it is known which side is up. */
+function trimToGlyphHeight(rect: NormalizedRect, run: PdfTextRun, text: string): NormalizedRect {
+  if (!run.topSide) return rect;
+  const runHeightEm = PII_RUN_ASCENT_EM + PII_RUN_DESCENT_EM;
+  // Only the top is trimmed: digits hang below the line in some fonts, and a PDF does not say in which.
+  const above = PII_PLAIN_ASCII_TEXT.test(text) ? (PII_RUN_ASCENT_EM - PII_GLYPH_ASCENT_EM) / runHeightEm : 0;
+  const share = 1 - above;
+  switch (run.topSide) {
+    case 'top':
+      return { ...rect, y: rect.y + rect.height * above, height: rect.height * share };
+    case 'bottom':
+      return { ...rect, height: rect.height * share };
+    case 'left':
+      return { ...rect, x: rect.x + rect.width * above, width: rect.width * share };
+    case 'right':
+      return { ...rect, width: rect.width * share };
+  }
+}
+
+function coverageTolerance(run: PdfTextRun): EdgeInsets {
+  if (run.atomic || run.emX === undefined || run.emY === undefined) return { x: 0, y: 0 };
+  return isVerticalDir(run.direction)
+    ? { x: PII_GLYPH_TOLERANCE_CROSS_EM * run.emX, y: PII_GLYPH_TOLERANCE_ALONG_EM * run.emY }
+    : { x: PII_GLYPH_TOLERANCE_ALONG_EM * run.emX, y: PII_GLYPH_TOLERANCE_CROSS_EM * run.emY };
+}
+
+/**
+ * Places `[origStart, origEnd)` of the run's original text on the page: a padded box to draw, and the
+ * glyphs that box has to hide.
+ */
+function sliceRun(run: PdfTextRun, origStart: number, origEnd: number, measurer: TextWidthMeasurer): RunSlice {
+  const [from, to] = sliceFractions(run, origStart, origEnd, measurer);
+  const slice = cutAlongRun(run, from, to);
+  const glyphs = trimToGlyphHeight(slice, run, run.text.slice(origStart, origEnd));
+  // A picture under a hidden text layer may be taller than that text, so it keeps the full line height.
+  const cover = run.positionIsGuess ? slice : glyphs;
+  return {
+    box: padSlice(cover, run.direction, slicePadding(run, origStart, origEnd)),
+    glyphs,
+    tolerance: coverageTolerance(run),
   };
 }
 
@@ -139,14 +349,10 @@ function rectsOverlap(
   if (ix2 <= ix1 || iy2 <= iy1) return false;
   const inter = (ix2 - ix1) * (iy2 - iy1);
   const minArea = Math.max(1e-6, Math.min(a.width * a.height, b.width * b.height));
-  return inter / minArea >= 0.4;
+  return inter / minArea >= PII_DUPLICATE_OVERLAP_RATIO;
 }
 
-function indexLineSegments(line: TextLineGroup): {
-  lineText: string;
-  segments: IndexedRunSegment[];
-  truncated: boolean;
-} {
+function indexLineSegments(line: TextLineGroup): IndexedLine {
   const segments: IndexedRunSegment[] = [];
   let lineText = '';
   let truncated = false;
@@ -154,6 +360,7 @@ function indexLineSegments(line: TextLineGroup): {
 
   for (let i = 0; i < line.runs.length; i += 1) {
     const run = line.runs[i];
+    const normalized = normalizeForScan(run.text);
     if (i > 0 && lineText.length < MAX_SCAN_LINE_LENGTH) {
       const prev = line.runs[i - 1];
       let gap = 0;
@@ -163,7 +370,11 @@ function indexLineSegments(line: TextLineGroup): {
       else gap = run.rawRect.x - (prev.rawRect.x + prev.rawRect.width);
       const thick = isVerticalDir(dir) ? run.rawRect.width : run.rawRect.height;
       // Add space separator when spans are visually separated along the reading axis
-      if (gap > Math.max(0.002, thick * 0.16) && !lineText.endsWith(' ') && !run.text.startsWith(' ')) {
+      if (
+        gap > Math.max(PII_MIN_WORD_GAP, thick * PII_WORD_GAP_EM) &&
+        !lineText.endsWith(' ') &&
+        !normalized.text.startsWith(' ')
+      ) {
         lineText += ' ';
       }
     }
@@ -172,131 +383,321 @@ function indexLineSegments(line: TextLineGroup): {
       break;
     }
     const room = MAX_SCAN_LINE_LENGTH - lineText.length;
-    if (run.text.length > room) truncated = true;
-    const sliced = run.text.slice(0, room);
+    if (normalized.text.length > room) truncated = true;
+    const sliced = normalized.text.slice(0, room);
     const start = lineText.length;
     lineText += sliced;
-    segments.push({ run, start, end: start + sliced.length });
+    segments.push({
+      run,
+      start,
+      end: start + sliced.length,
+      runOffset: 0,
+      starts: normalized.starts,
+      ends: normalized.ends,
+      lineIndex: 0,
+    });
   }
 
   return { lineText, segments, truncated };
 }
 
-function buildSpanRect(segments: IndexedRunSegment[], spanStart: number, spanEnd: number) {
-  const boxes = segments
-    .filter((seg) => seg.end > spanStart && seg.start < spanEnd)
-    .map((seg) =>
-      sliceRunSubRect(
-        seg.run,
-        Math.max(0, spanStart - seg.start),
-        Math.min(seg.end - seg.start, spanEnd - seg.start)
-      )
-    );
-  if (boxes.length === 0) return null;
-
-  const minX = clamp01(Math.min(...boxes.map((b) => b.x)) - 0.005);
-  const minY = clamp01(Math.min(...boxes.map((b) => b.y)) - 0.003);
-  const maxX = clamp01(Math.max(...boxes.map((b) => b.x2)) + 0.006);
-  const maxY = clamp01(Math.max(...boxes.map((b) => b.y2)) + 0.003);
-
-  return normalizeRect({
-    x: minX,
-    y: minY,
-    width: maxX - minX,
-    height: maxY - minY,
-  });
+/** Positions of single-character tokens ("4 1 1 1") separated by one space, in text order. */
+function singleCharTokenCount(text: string): number {
+  return text.split(' ').filter((token) => token.length === 1).length;
 }
 
-function scanPiiMatchesInternal(runs: PdfTextRun[]): { matches: PiiMatch[]; truncated: boolean } {
-  const lines = groupRunsIntoLines(runs);
-  const candidates: Array<PiiMatch & { priority: number; spanStart: number; spanEnd: number; lineIdx: number }> = [];
+/**
+ * Letter-spaced text ("4 1 1 1  1 1 1 1") reads as one number to a person. Returns a copy of the
+ * line with the spaces between single-character tokens removed, offsets remapped so a match in the
+ * glued text still lands over the original glyphs.
+ */
+function glueSingleCharTokens(indexed: IndexedLine): IndexedLine {
+  const text = indexed.lineText;
+  const removed = new Array<boolean>(text.length).fill(false);
+  for (let i = 1; i < text.length - 1; i += 1) {
+    if (text[i] !== ' ') continue;
+    const beforeSingle = i === 1 || text[i - 2] === ' ';
+    const afterSingle = i + 2 >= text.length || text[i + 2] === ' ';
+    if (text[i - 1] !== ' ' && text[i + 1] !== ' ' && beforeSingle && afterSingle) removed[i] = true;
+  }
+
+  const newIndex = new Array<number>(text.length + 1).fill(0);
+  let kept = 0;
+  let gluedText = '';
+  for (let i = 0; i < text.length; i += 1) {
+    newIndex[i] = kept;
+    if (!removed[i]) {
+      gluedText += text[i];
+      kept += 1;
+    }
+  }
+  newIndex[text.length] = kept;
+
+  const segments: IndexedRunSegment[] = [];
+  for (const seg of indexed.segments) {
+    let pieceStart = -1;
+    for (let i = seg.start; i <= seg.end; i += 1) {
+      const keep = i < seg.end && !removed[i];
+      if (keep && pieceStart < 0) pieceStart = i;
+      if (!keep && pieceStart >= 0) {
+        segments.push({
+          ...seg,
+          start: newIndex[pieceStart],
+          end: newIndex[pieceStart] + (i - pieceStart),
+          runOffset: seg.runOffset + (pieceStart - seg.start),
+        });
+        pieceStart = -1;
+      }
+    }
+  }
+  return { lineText: gluedText, segments, truncated: false };
+}
+
+/** Sub-range of an indexed line, with segment offsets rebased to the window start. */
+function windowLine(indexed: IndexedLine, from: number, to: number): IndexedLine {
+  const segments: IndexedRunSegment[] = [];
+  for (const seg of indexed.segments) {
+    const cutStart = Math.max(from, seg.start);
+    const cutEnd = Math.min(to, seg.end);
+    if (cutEnd <= cutStart) continue;
+    segments.push({
+      ...seg,
+      start: cutStart - from,
+      end: cutEnd - from,
+      runOffset: seg.runOffset + (cutStart - seg.start),
+    });
+  }
+  return { lineText: indexed.lineText.slice(from, to), segments, truncated: false };
+}
+
+/** Two lines read as one text by placing a single space between them. */
+function joinLines(first: IndexedLine, second: IndexedLine): IndexedLine {
+  const shift = first.lineText.length + 1;
+  return {
+    lineText: `${first.lineText} ${second.lineText}`,
+    segments: [
+      ...first.segments,
+      ...second.segments.map((seg) => ({ ...seg, start: seg.start + shift, end: seg.end + shift, lineIndex: 1 })),
+    ],
+    truncated: false,
+  };
+}
+
+/** Shrinks a rectangle on every side, never past its own centre. */
+function shrink(rect: NormalizedRect, by: EdgeInsets): NormalizedRect {
+  const x = Math.min(by.x, rect.width / 4);
+  const y = Math.min(by.y, rect.height / 4);
+  return { x: rect.x + x, y: rect.y + y, width: rect.width - x * 2, height: rect.height - y * 2 };
+}
+
+/** Rectangles for a match, one part per line of text, plus the outline around all of them. */
+function buildSpanParts(
+  segments: IndexedRunSegment[],
+  spanStart: number,
+  spanEnd: number,
+  measurer: TextWidthMeasurer
+): { rawRect: NormalizedRect; parts: PiiMatchPart[] } | null {
+  const slicesByLine = new Map<number, RunSlice[]>();
+  for (const seg of segments) {
+    if (seg.end <= spanStart || seg.start >= spanEnd) continue;
+    const first = seg.runOffset + Math.max(0, spanStart - seg.start);
+    const last = seg.runOffset + Math.min(seg.end - seg.start, spanEnd - seg.start) - 1;
+    const origStart = seg.starts[first];
+    const origEnd = seg.ends[last];
+    if (origStart === undefined || origEnd === undefined) continue;
+    const slices = slicesByLine.get(seg.lineIndex) ?? [];
+    slices.push(sliceRun(seg.run, origStart, origEnd, measurer));
+    slicesByLine.set(seg.lineIndex, slices);
+  }
+  if (slicesByLine.size === 0) return null;
+
+  const parts = [...slicesByLine.values()].map(
+    (slices): PiiMatchPart => ({
+      box: clampRect(boundingRect(slices.map((slice) => slice.box))),
+      glyphs: clampRect(
+        shrink(boundingRect(slices.map((slice) => slice.glyphs)), {
+          x: Math.min(...slices.map((slice) => slice.tolerance.x)),
+          y: Math.min(...slices.map((slice) => slice.tolerance.y)),
+        })
+      ),
+    })
+  );
+  return { rawRect: clampRect(boundingRect(parts.map((part) => part.box))), parts };
+}
+
+function collectPiiCandidates(
+  indexed: IndexedLine,
+  variant: string,
+  measurer: TextWidthMeasurer,
+  options: { mustCrossAt?: number; isAnnotation?: boolean } = {}
+): { candidates: MatchCandidate[]; truncated: boolean } {
+  const { lineText, segments } = indexed;
+  const { mustCrossAt, isAnnotation = false } = options;
+  const crossesLines = mustCrossAt !== undefined;
+  const rules: readonly PiiDetectorRule[] = crossesLines
+    ? PII_RULES.filter((rule) => rule.matchesAcrossLines !== false)
+    : PII_RULES;
+  const candidates: MatchCandidate[] = [];
   let truncated = false;
 
+  for (const rule of rules) {
+    for (const pattern of rule.patterns) {
+      const re = new RegExp(pattern.source, pattern.flags);
+      let hit: RegExpExecArray | null;
+      let iterations = 0;
+      let accepted = 0;
+      while (
+        (hit = re.exec(lineText)) !== null &&
+        accepted < MAX_VALIDATED_MATCHES_PER_LINE &&
+        iterations < MAX_SCAN_ITERATIONS_PER_LINE
+      ) {
+        iterations += 1;
+        if (hit[0].length === 0) {
+          re.lastIndex += 1;
+          continue;
+        }
+
+        // If rule captures an inner value (e.g., group 1 after "ID No:"), box only the secret
+        let matchedText = hit[0];
+        let spanStart = hit.index;
+        if (hit.length > 1 && typeof hit[1] === 'string' && hit[1].length > 0) {
+          const innerOffset = hit[0].lastIndexOf(hit[1]);
+          if (innerOffset >= 0) {
+            matchedText = hit[1];
+            spanStart = hit.index + innerOffset;
+          }
+        }
+        // Spaces at the ends belong to the text around the secret, so the box must not start in them.
+        spanStart += matchedText.length - matchedText.trimStart().length;
+        matchedText = matchedText.trim();
+        const secret = rule.narrow?.(matchedText) ?? matchedText;
+        if (secret.length < matchedText.length) {
+          matchedText = secret;
+          re.lastIndex = spanStart + secret.length; // what was cut off may start the next match
+        }
+        const spanEnd = spanStart + matchedText.length;
+
+        // Across-a-wrap scans only keep matches that actually straddle the line break.
+        if (mustCrossAt !== undefined && !(spanStart < mustCrossAt && spanEnd > mustCrossAt + 1)) continue;
+
+        if (rule.validate && !rule.validate(matchedText, lineText, spanStart)) {
+          continue;
+        }
+
+        const placed = buildSpanParts(segments, spanStart, spanEnd, measurer);
+        if (!placed) continue;
+
+        accepted += 1;
+        candidates.push({
+          id: makeMatchId(rule.category, placed.rawRect),
+          category: rule.category,
+          label: rule.label,
+          maskedPreview: rule.mask(matchedText),
+          confidence: rule.confidence?.(matchedText, lineText, spanStart) ?? 'high',
+          ...placed,
+          crossesLines,
+          isAnnotation,
+          priority: rule.priority,
+          spanStart,
+          spanEnd,
+          variant,
+        });
+      }
+      if (hit !== null) {
+        truncated = true;
+      }
+    }
+  }
+
+  return { candidates, truncated };
+}
+
+/**
+ * True when `kept` already reports what `item` found. Every part has to be reported: a match on two
+ * lines is not a duplicate only because one of its halves is.
+ */
+function isDuplicate(item: MatchCandidate, kept: MatchCandidate): boolean {
+  if (item.isAnnotation !== kept.isAnnotation) {
+    // Text on the page and in a form field over it both print, so only the same secret is a duplicate.
+    if (item.category !== kept.category || item.maskedPreview !== kept.maskedPreview) return false;
+  }
+  if (item.variant === kept.variant) {
+    if (Math.max(kept.spanStart, item.spanStart) < Math.min(kept.spanEnd, item.spanEnd)) return true;
+  }
+  const isReported = (part: PiiMatchPart) => kept.parts.some((other) => rectsOverlap(other.box, part.box));
+  return item.category === kept.category ? item.parts.some(isReported) : item.parts.every(isReported);
+}
+
+/** Surest match first, then the more specific rule, then the longer text on a single line. */
+function byRelevance(a: MatchCandidate, b: MatchCandidate): number {
+  return (
+    Number(a.confidence === 'low') - Number(b.confidence === 'low') ||
+    b.priority - a.priority ||
+    Number(a.crossesLines) - Number(b.crossesLines) ||
+    b.rawRect.width - a.rawRect.width
+  );
+}
+
+function scanPiiMatchesInternal(
+  runs: PdfTextRun[],
+  measurer: TextWidthMeasurer
+): { matches: PiiMatch[]; truncated: boolean } {
+  const lines = buildTextLines(runs);
+  const candidates: MatchCandidate[] = [];
+  let truncated = false;
+  const indexedLines = lines.map((line) => indexLineSegments(line));
+
   lines.forEach((line, lineIdx) => {
-    const indexed = indexLineSegments(line);
+    const indexed = indexedLines[lineIdx];
+    const scope = { isAnnotation: line.isAnnotation };
     if (indexed.truncated) truncated = true;
-    const { lineText, segments } = indexed;
 
-    for (const rule of PII_RULES) {
-      for (const pattern of rule.patterns) {
-        const re = new RegExp(pattern.source, pattern.flags);
-        let hit: RegExpExecArray | null;
-        let iterations = 0;
-        let accepted = 0;
-        while (
-          (hit = re.exec(lineText)) !== null &&
-          accepted < MAX_VALIDATED_MATCHES_PER_LINE &&
-          iterations < MAX_SCAN_ITERATIONS_PER_LINE
-        ) {
-          iterations += 1;
-          if (hit[0].length === 0) {
-            re.lastIndex += 1;
-            continue;
-          }
+    const plain = collectPiiCandidates(indexed, `line:${lineIdx}`, measurer, scope);
+    candidates.push(...plain.candidates);
+    if (plain.truncated) truncated = true;
 
-          // If rule captures an inner value (e.g., group 1 after "ID No:"), box only the secret
-          let matchedText = hit[0];
-          let spanStart = hit.index;
-          if (hit.length > 1 && typeof hit[1] === 'string' && hit[1].length > 0) {
-            const innerOffset = hit[0].lastIndexOf(hit[1]);
-            if (innerOffset >= 0) {
-              matchedText = hit[1];
-              spanStart = hit.index + innerOffset;
-            }
-          }
-          const spanEnd = spanStart + matchedText.length;
+    // Letter-spaced text ("4 1 1 1") reads with a gap between every glyph; also scan it glued together.
+    if (singleCharTokenCount(indexed.lineText) >= PII_SINGLE_CHAR_TOKEN_MIN_COUNT) {
+      const glued = collectPiiCandidates(glueSingleCharTokens(indexed), `glued:${lineIdx}`, measurer, scope);
+      candidates.push(...glued.candidates);
+      if (glued.truncated) truncated = true;
+    }
 
-          if (rule.validate && !rule.validate(matchedText, lineText, spanStart)) {
-            continue;
-          }
-
-          const rawRect = buildSpanRect(segments, spanStart, spanEnd);
-          if (!rawRect) continue;
-
-          accepted += 1;
-          candidates.push({
-            id: makeMatchId(rule.category, rawRect),
-            category: rule.category,
-            label: rule.label,
-            maskedPreview: rule.mask(matchedText),
-            rawRect,
-            priority: rule.priority,
-            spanStart,
-            spanEnd,
-            lineIdx,
-          });
-        }
-        if (hit !== null) {
-          truncated = true;
-        }
+    // A number wrapped onto the next line: scan the end of this line joined to the start of the next.
+    const next = lines[lineIdx + 1];
+    if (next && next.direction === line.direction && !next.isAnnotation && !line.isAnnotation) {
+      const gap = next.baselineCenter - line.baselineCenter;
+      const maxGap = Math.max(line.thickness, next.thickness) * PII_WRAP_MAX_LINE_GAP;
+      if (gap > 0 && gap <= maxGap) {
+        const nextIndexed = indexedLines[lineIdx + 1];
+        const tail = windowLine(indexed, Math.max(0, indexed.lineText.length - PII_JOIN_WINDOW_CHARS), indexed.lineText.length);
+        const head = windowLine(nextIndexed, 0, PII_JOIN_WINDOW_CHARS);
+        const wrapped = collectPiiCandidates(joinLines(tail, head), `wrap:${lineIdx}`, measurer, {
+          mustCrossAt: tail.lineText.length,
+        });
+        candidates.push(...wrapped.candidates);
+        if (wrapped.truncated) truncated = true;
       }
     }
   });
 
-  // Deduplicate overlapping matches cleanly by highest rule priority first
-  candidates.sort((a, b) => b.priority - a.priority || b.rawRect.width - a.rawRect.width);
-  const kept: typeof candidates = [];
+  candidates.sort(byRelevance);
+  const kept: MatchCandidate[] = [];
   for (const item of candidates) {
-    const duplicateSpan = kept.some(
-      (k) =>
-        (k.lineIdx === item.lineIdx &&
-          Math.max(k.spanStart, item.spanStart) < Math.min(k.spanEnd, item.spanEnd)) ||
-        rectsOverlap(k.rawRect, item.rawRect)
-    );
-    if (!duplicateSpan) {
-      kept.push(item);
-    }
+    if (!kept.some((other) => isDuplicate(item, other))) kept.push(item);
   }
 
   return {
     matches: kept
       .sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x)
-      .map(({ id, category, label, maskedPreview, rawRect }) => ({
+      .map(({ id, category, label, maskedPreview, confidence, rawRect, parts }) => ({
         id,
         category,
         label,
         maskedPreview,
+        confidence,
         rawRect,
+        parts,
       })),
     truncated,
   };
@@ -305,11 +706,13 @@ function scanPiiMatchesInternal(runs: PdfTextRun[]): { matches: PiiMatch[]; trun
 /**
  * Pure line-reconstruction & ReDoS-bounded regex PII scanner over normalized PDF text runs.
  */
-export function buildPiiMatchesFromRuns(runs: PdfTextRun[]): PiiMatch[] {
-  return scanPiiMatchesInternal(runs).matches;
+export function buildPiiMatchesFromRuns(runs: PdfTextRun[], options: PiiScanOptions = {}): PiiMatch[] {
+  return scanPiiMatchesInternal(runs, options.measurer ?? charCountMeasurer).matches;
 }
 
 type PdfJsModule = typeof import('pdfjs-dist');
+type PdfJsDocument = Awaited<ReturnType<PdfJsModule['getDocument']>['promise']>;
+type PdfJsPage = Awaited<ReturnType<PdfJsDocument['getPage']>>;
 
 async function loadPdfJs(pdfjsLoader?: () => Promise<PdfJsModule>): Promise<PdfJsModule> {
   const pdfjs = pdfjsLoader ? await pdfjsLoader() : await import('pdfjs-dist');
@@ -319,15 +722,56 @@ async function loadPdfJs(pdfjsLoader?: () => Promise<PdfJsModule>): Promise<PdfJ
   return pdfjs;
 }
 
+/** True when the page has annotations or form fields that may draw something. */
+async function hasDrawnAnnotations(pdfPage: PdfJsPage): Promise<boolean> {
+  const annotations = (await pdfPage.getAnnotations({ intent: 'display' })) as Array<{ subtype?: string }>;
+  return annotations.some(({ subtype }) => !PII_UNDRAWN_ANNOTATION_TYPES.includes(subtype ?? ''));
+}
+
+/** What annotations and form fields show, read as drawn: the stored value may say something else. */
+function annotationRuns({ annotations }: DrawnPage, viewport: ReturnType<PdfJsPage['getViewport']>): PdfTextRun[] {
+  return annotations
+    .filter(({ text }) => text.trim().length > 0)
+    .map(({ rect, text }) => ({
+      text,
+      rawRect: clampRect(annotationRect(rect, viewport)),
+      direction: 'ltr',
+      atomic: true,
+    }));
+}
+
+interface ExtractedPage {
+  textItemCount: number;
+  annotationTextCount: number;
+  annotationPictureCount: number;
+  /** Known only when the page has annotations, because only then its drawing is read up front. */
+  hasPicture: boolean;
+  runs: PdfTextRun[];
+  /**
+   * The same runs with the real place of every glyph, for placing boxes exactly. Reads the page's
+   * drawing operators, so it is only worth calling once something was found.
+   */
+  loadMeasuredRuns: () => Promise<PdfTextRun[]>;
+}
+
+/** The page side the tops of the letters face, or undefined for slanted text. */
+function letterTopSide(upX: number, upY: number): PdfTextRun['topSide'] {
+  if (Math.abs(upX) < PII_AXIS_ALIGNED_MAX_SINE) return upY < 0 ? 'top' : 'bottom';
+  if (Math.abs(upY) < PII_AXIS_ALIGNED_MAX_SINE) return upX < 0 ? 'left' : 'right';
+  return undefined;
+}
+
 async function extractRunsFromPdfPage(
-  pdfPage: Awaited<ReturnType<Awaited<ReturnType<PdfJsModule['getDocument']>['promise']>['getPage']>>,
-  Util: PdfJsModule['Util']
-): Promise<{ textItemCount: number; runs: PdfTextRun[] }> {
+  pdfPage: PdfJsPage,
+  pdfjs: PdfJsModule
+): Promise<ExtractedPage> {
+  const { Util, OPS } = pdfjs;
   const baseViewport = pdfPage.getViewport({ scale: 1 });
   const viewW = Math.max(1, baseViewport.width);
   const viewH = Math.max(1, baseViewport.height);
   const content = await pdfPage.getTextContent();
   const runs: PdfTextRun[] = [];
+  const pieces: TextPiece[] = [];
   let textItemCount = 0;
 
   for (const item of content.items) {
@@ -350,13 +794,16 @@ async function extractRunsFromPdfPage(
     const uy = tm[1] / hLen;
     const vx = tm[2] / vLen;
     const vy = tm[3] / vLen;
-    const span = Math.max(4, item.width || trimmed.length * fontHeight * 0.52);
+    // Viewport pixels per PDF point (not 1 when the document sets its own user unit).
+    const originalMag = Math.hypot(item.transform[0], item.transform[1]) || 1;
+    const unitScale = horizontalMag / originalMag || 1;
+    const span = Math.max(4, item.width * unitScale || trimmed.length * fontHeight * 0.52);
 
     const corners = [
-      [tx + vx * (-0.22 * fontHeight), ty + vy * (-0.22 * fontHeight)],
-      [tx + ux * span + vx * (-0.22 * fontHeight), ty + uy * span + vy * (-0.22 * fontHeight)],
-      [tx + vx * (0.9 * fontHeight), ty + vy * (0.9 * fontHeight)],
-      [tx + ux * span + vx * (0.9 * fontHeight), ty + uy * span + vy * (0.9 * fontHeight)],
+      [tx + vx * (-PII_RUN_DESCENT_EM * fontHeight), ty + vy * (-PII_RUN_DESCENT_EM * fontHeight)],
+      [tx + ux * span + vx * (-PII_RUN_DESCENT_EM * fontHeight), ty + uy * span + vy * (-PII_RUN_DESCENT_EM * fontHeight)],
+      [tx + vx * (PII_RUN_ASCENT_EM * fontHeight), ty + vy * (PII_RUN_ASCENT_EM * fontHeight)],
+      [tx + ux * span + vx * (PII_RUN_ASCENT_EM * fontHeight), ty + uy * span + vy * (PII_RUN_ASCENT_EM * fontHeight)],
     ];
     const minX = Math.min(...corners.map((c) => c[0]));
     const maxX = Math.max(...corners.map((c) => c[0]));
@@ -366,29 +813,65 @@ async function extractRunsFromPdfPage(
     const direction: TextRunDirection =
       Math.abs(ux) >= Math.abs(uy) ? (ux >= 0 ? 'ltr' : 'rtl') : uy >= 0 ? 'ttb' : 'btt';
 
-    runs.push({
+    const topSide = letterTopSide(vx, vy);
+    const fontCss = buildMeasureFontCss(content.styles[item.fontName]?.fontFamily);
+    const run: PdfTextRun = {
       text: trimmed,
-      rawRect: normalizeRect({
+      rawRect: clampRect({
         x: minX / viewW,
         y: minY / viewH,
         width: (maxX - minX) / viewW,
         height: (maxY - minY) / viewH,
       }),
       direction,
+      ...(fontCss ? { fontCss } : {}),
+      ...(topSide ? { topSide } : {}),
+      emX: fontHeight / viewW,
+      emY: fontHeight / viewH,
+    };
+    runs.push(run);
+    pieces.push({
+      text: trimmed,
+      origin: [item.transform[4], item.transform[5]],
+      along: [item.transform[0] / originalMag, item.transform[1] / originalMag],
+      width: item.width,
+      em: fontHeight / unitScale,
     });
   }
 
-  return { textItemCount, runs };
+  let drawnPage: Promise<DrawnPage> | null = null;
+  const readDrawing = () => (drawnPage ??= pdfPage.getOperatorList().then((operators) => readDrawnPage(operators, OPS)));
+
+  const drawnFirst = (await hasDrawnAnnotations(pdfPage)) ? await readDrawing() : null;
+  const fromAnnotations = drawnFirst ? annotationRuns(drawnFirst, baseViewport) : [];
+  const loadMeasuredRuns = async () => {
+    const placed = placeTextPieces(pieces, (await readDrawing()).glyphs);
+    const measured = runs.map((run, index) => ({
+      ...run,
+      glyphOffsets: placed[index]?.offsets ?? null,
+      positionIsGuess: placed[index]?.invisible ?? true,
+    }));
+    return [...measured, ...fromAnnotations];
+  };
+  return {
+    textItemCount,
+    annotationTextCount: fromAnnotations.length,
+    annotationPictureCount: drawnFirst?.annotations.filter((item) => item.hasPicture && !item.text.trim()).length ?? 0,
+    hasPicture: drawnFirst?.hasPicture ?? false,
+    runs: [...runs, ...fromAnnotations],
+    loadMeasuredRuns,
+  };
 }
 
 function scanKeywordMatchesInternal(
   runs: PdfTextRun[],
-  query: string
+  query: string,
+  measurer: TextWidthMeasurer
 ): { matches: PiiMatch[]; truncated: boolean } {
-  const clean = query.trim().toLowerCase();
+  const clean = normalizeForScan(query).text.trim().toLowerCase();
   if (!clean) return { matches: [], truncated: false };
 
-  const lines = groupRunsIntoLines(runs);
+  const lines = buildTextLines(runs);
   const matches: PiiMatch[] = [];
   let truncated = false;
 
@@ -404,14 +887,14 @@ function scanKeywordMatchesInternal(
       if (idx < 0) break;
       guard += 1;
       const spanEnd = idx + clean.length;
-      const rawRect = buildSpanRect(segments, idx, spanEnd);
-      if (rawRect) {
+      const placed = buildSpanParts(segments, idx, spanEnd, measurer);
+      if (placed) {
         matches.push({
-          id: makeMatchId('keyword', rawRect),
+          id: makeMatchId('keyword', placed.rawRect),
           category: 'national-id',
           label: 'Keyword match',
           maskedPreview: lineText.slice(idx, spanEnd),
-          rawRect,
+          ...placed,
         });
       }
       offset = spanEnd;
@@ -431,16 +914,28 @@ function scanKeywordMatchesInternal(
  * Searches normalized PDF text lines for exact case-insensitive literal occurrences
  * so users can redact names, employers, or addresses across long documents.
  */
-export function buildKeywordMatchesFromRuns(runs: PdfTextRun[], query: string): PiiMatch[] {
-  return scanKeywordMatchesInternal(runs, query).matches;
+export function buildKeywordMatchesFromRuns(
+  runs: PdfTextRun[],
+  query: string,
+  options: PiiScanOptions = {}
+): PiiMatch[] {
+  return scanKeywordMatchesInternal(runs, query, options.measurer ?? charCountMeasurer).matches;
+}
+
+interface PageVisit {
+  signal?: AbortSignal;
+  concurrency?: number;
+  pdfPasswords?: ReadonlyMap<Blob, string>;
+  /** Receives pages that could not be read. Without it, the first such error ends the visit. */
+  onPageFailed?: (page: DocumentPage, error: unknown) => void;
 }
 
 async function visitPdfPageRuns(
   pages: DocumentPage[],
   pdfjsLoader: (() => Promise<PdfJsModule>) | undefined,
-  onPageRuns: (page: DocumentPage, runs: PdfTextRun[], textItemCount: number) => void,
-  onNonPdfOrMissing?: (page: DocumentPage) => void,
-  pdfPasswords?: ReadonlyMap<Blob, string>
+  onPageText: (page: DocumentPage, extracted: ExtractedPage) => Promise<void>,
+  onNonPdfOrMissing: ((page: DocumentPage) => void) | undefined,
+  visit: PageVisit = {}
 ): Promise<void> {
   const pdfGroups = new Map<Blob, DocumentPage[]>();
 
@@ -455,32 +950,54 @@ async function visitPdfPageRuns(
   }
 
   if (pdfGroups.size === 0) return;
+  if (visit.signal?.aborted) throw createAbortError();
 
   const pdfjs = await loadPdfJs(pdfjsLoader);
+  const concurrency = visit.concurrency ?? getPiiScanConcurrency();
+  const failPage = (page: DocumentPage, error: unknown) => {
+    if (!visit.onPageFailed || isAbortError(error) || visit.signal?.aborted) throw error;
+    visit.onPageFailed(page, error);
+  };
+
   for (const [blob, groupPages] of pdfGroups.entries()) {
+    if (visit.signal?.aborted) throw createAbortError();
     const bytes = new Uint8Array(await blob.arrayBuffer());
-    const password = pdfPasswords?.get(blob);
+    const password = visit.pdfPasswords?.get(blob);
     const loadingTask = pdfjs.getDocument({
       data: bytes.slice(),
       ...(password !== undefined ? { password } : {}),
     });
-    let pdfDoc: Awaited<typeof loadingTask.promise> | null = null;
+    let pdfDoc: PdfJsDocument | null = null;
     try {
-      pdfDoc = await loadingTask.promise;
-      for (const page of groupPages) {
-        const pageNum = page.pdfPageNumber ?? 1;
-        if (pageNum < 1 || pageNum > pdfDoc.numPages) {
-          onNonPdfOrMissing?.(page);
-          continue;
-        }
-        const pdfPage = await pdfDoc.getPage(pageNum);
-        try {
-          const { textItemCount, runs } = await extractRunsFromPdfPage(pdfPage, pdfjs.Util);
-          onPageRuns(page, runs, textItemCount);
-        } finally {
-          pdfPage.cleanup();
-        }
+      try {
+        pdfDoc = await loadingTask.promise;
+      } catch (error) {
+        for (const page of groupPages) failPage(page, error);
+        continue;
       }
+      const openDoc = pdfDoc;
+      await mapWithConcurrency(
+        groupPages,
+        concurrency,
+        async (page) => {
+          const pageNum = page.pdfPageNumber ?? 1;
+          if (pageNum < 1 || pageNum > openDoc.numPages) {
+            onNonPdfOrMissing?.(page);
+            return;
+          }
+          try {
+            const pdfPage = await openDoc.getPage(pageNum);
+            try {
+              await onPageText(page, await extractRunsFromPdfPage(pdfPage, pdfjs));
+            } finally {
+              pdfPage.cleanup();
+            }
+          } catch (error) {
+            failPage(page, error);
+          }
+        },
+        visit.signal
+      );
     } finally {
       await pdfDoc?.cleanup();
       await loadingTask.destroy();
@@ -489,30 +1006,48 @@ async function visitPdfPageRuns(
 }
 
 /**
- * Scans selected studio DocumentPages (grouping by underlying PDF Blob so each PDF opens once).
+ * Scans selected studio DocumentPages (grouping by underlying PDF Blob so each PDF opens once,
+ * then reading its pages a few at a time). Results can stream out per page via `onPageScanned`.
+ * A page that cannot be read is left out of the result, so callers must treat "no result" as unknown.
  */
 export async function scanDocumentPagesForPii(
   pages: DocumentPage[],
   pdfjsLoader?: () => Promise<PdfJsModule>,
-  pdfPasswords?: ReadonlyMap<Blob, string>
+  pdfPasswords?: ReadonlyMap<Blob, string>,
+  options: DocumentScanOptions = {}
 ): Promise<Record<string, PiiPageScanResult>> {
   const results: Record<string, PiiPageScanResult> = {};
+  const measurer = options.measurer ?? getDefaultTextMeasurer();
+  const record = (page: DocumentPage, result: PiiPageScanResult) => {
+    results[page.id] = result;
+    options.onPageScanned?.(page, result);
+  };
+
   await visitPdfPageRuns(
     pages,
     pdfjsLoader,
-    (page, runs, textItemCount) => {
-      const scanned = scanPiiMatchesInternal(runs);
-      results[page.id] = {
+    async (page, { runs, textItemCount, annotationTextCount, annotationPictureCount, hasPicture, loadMeasuredRuns }) => {
+      let scanned = scanPiiMatchesInternal(runs, measurer);
+      if (scanned.matches.length > 0) scanned = scanPiiMatchesInternal(await loadMeasuredRuns(), measurer);
+      record(page, {
         hasTextLayer: textItemCount > 0,
         textItemCount,
         matches: scanned.matches,
+        ...(annotationTextCount > 0 ? { annotationTextCount } : {}),
+        ...(annotationPictureCount > 0 ? { annotationPictureCount } : {}),
+        ...(hasPicture ? { hasPicture } : {}),
         ...(scanned.truncated ? { truncated: true } : {}),
-      };
+      });
     },
     (page) => {
-      results[page.id] = { hasTextLayer: false, textItemCount: 0, matches: [] };
+      record(page, { hasTextLayer: false, textItemCount: 0, matches: [] });
     },
-    pdfPasswords
+    {
+      signal: options.signal,
+      concurrency: options.concurrency,
+      pdfPasswords,
+      onPageFailed: options.onPageFailed ?? (() => undefined),
+    }
   );
   return results;
 }
@@ -524,21 +1059,24 @@ export async function searchDocumentPagesForKeyword(
   pages: DocumentPage[],
   query: string,
   pdfjsLoader?: () => Promise<PdfJsModule>,
-  pdfPasswords?: ReadonlyMap<Blob, string>
+  pdfPasswords?: ReadonlyMap<Blob, string>,
+  options: PiiScanOptions = {}
 ): Promise<{ matchesByPage: Record<string, PiiMatch[]>; truncated: boolean }> {
   const matchesByPage: Record<string, PiiMatch[]> = {};
   let truncated = false;
   if (!query.trim()) return { matchesByPage, truncated };
+  const measurer = options.measurer ?? getDefaultTextMeasurer();
   await visitPdfPageRuns(
     pages,
     pdfjsLoader,
-    (page, runs) => {
-      const res = scanKeywordMatchesInternal(runs, query);
+    async (page, { runs, loadMeasuredRuns }) => {
+      let res = scanKeywordMatchesInternal(runs, query, measurer);
+      if (res.matches.length > 0) res = scanKeywordMatchesInternal(await loadMeasuredRuns(), query, measurer);
       if (res.truncated) truncated = true;
       if (res.matches.length > 0) matchesByPage[page.id] = res.matches;
     },
     undefined,
-    pdfPasswords
+    { pdfPasswords }
   );
   return { matchesByPage, truncated };
 }

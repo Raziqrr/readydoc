@@ -92,6 +92,71 @@ async function readCornerRgbaInBrowser(
   );
 }
 
+/** Lets a test hold back every file read, so the check stays busy for as long as it needs to. */
+async function holdFileReads(page: import('@playwright/test').Page) {
+  type Gated = { __hold?: Promise<void>; __release?: () => void };
+  await page.addInitScript(() => {
+    const read = Blob.prototype.arrayBuffer;
+    Blob.prototype.arrayBuffer = async function hold(this: Blob) {
+      await (window as unknown as Gated).__hold;
+      return read.call(this);
+    };
+  });
+  return {
+    hold: () =>
+      page.evaluate(() => {
+        const gated = window as unknown as Gated;
+        gated.__hold = new Promise((resolve) => (gated.__release = resolve));
+      }),
+    release: () => page.evaluate(() => (window as unknown as Gated).__release?.()),
+  };
+}
+
+/** Starts a page scan and then a download, whose check has to wait for that scan. */
+async function downloadDuringScan(page: import('@playwright/test').Page) {
+  await page.getByRole('tab', { name: /Hide/i }).click();
+  await page.getByRole('button', { name: /Find private text|Re-scan page/i }).first().click();
+  await page.getByRole('tab', { name: /^Export$/i }).click();
+  await page.getByRole('button', { name: /Download PDF/i }).first().click();
+  await expect(page.getByRole('button', { name: /Download PDF/i })).toHaveCount(0); // busy from the click on
+}
+
+/** Number of dark pixels in each page preview, in page order. */
+function countDarkPreviewPixels(page: import('@playwright/test').Page): Promise<number[]> {
+  return page.getByRole('button', { name: /Select page \d/i }).locator('img').evaluateAll((images) =>
+    images.map((image) => {
+      const source = image as HTMLImageElement;
+      const canvas = document.createElement('canvas');
+      canvas.width = source.naturalWidth;
+      canvas.height = source.naturalHeight;
+      const ctx = canvas.getContext('2d')!;
+      ctx.drawImage(source, 0, 0);
+      const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height);
+      let dark = 0;
+      for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 150) dark += 1;
+      return dark;
+    })
+  );
+}
+
+/** Opens the studio on a PDF with the given page texts, in a desktop window. */
+async function openPdfInStudio(
+  page: import('@playwright/test').Page,
+  pageTexts: string[],
+  { height = 840, route = '/', beforeUpload = async () => {} } = {}
+) {
+  await page.setViewportSize({ width: 1280, height });
+  await page.goto(route);
+  await page.waitForLoadState('networkidle'); // the studio must be hydrated before a file is chosen
+  await beforeUpload();
+  await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
+    name: 'fixture.pdf',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from(await buildSyntheticPdf({ pageTexts })),
+  });
+  await expect(page.getByRole('tab', { name: /^Export$/i })).toBeVisible();
+}
+
 test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suite', () => {
   test('never uploads files over network and preserves PNG alpha vs JPG white backdrop pixels', async ({
     page,
@@ -194,6 +259,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
       author: 'QA Studio',
     });
 
+    await page.getByRole('button', { name: /^Tiled grid/i }).click(); // a watermark is only added when chosen
     await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles([
       { name: 'scan.webp', mimeType: 'image/webp', buffer: webpBuf },
       { name: 'statement.pdf', mimeType: 'application/pdf', buffer: Buffer.from(pdfBytes) },
@@ -217,6 +283,18 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await skipBtn.click();
 
     await page.locator('nav[aria-label="Studio tools"]').getByRole('button', { name: /^Export$/i }).click();
+
+    // Page 1 still holds an email and a phone number nobody covered, so the leak check pauses the download.
+    const check = page.getByTestId('pre-export-check');
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    await expect(check.getByRole('alert')).toContainText(/still readable/i);
+    await expect(check.getByRole('alert')).toContainText(/Page 2/);
+    // The pinned page preview must not sit on top of the warning on a phone.
+    await expect(check.getByText(/still readable/i)).toBeInViewport({ ratio: 1 });
+    await check.getByText(/still readable/i).click({ trial: true });
+    await check.getByRole('button', { name: /^Hide all/i }).click();
+    await expect(check.getByText(/no readable secrets found/i)).toBeVisible();
+
     const [pdfDownload] = await Promise.all([
       page.waitForEvent('download'),
       page.getByRole('button', { name: /Download PDF/i }).first().click(),
@@ -224,7 +302,281 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     const pdfPath = await pdfDownload.path();
     const outPdf = readFileSync(pdfPath!);
     expect(outPdf.subarray(0, 5).toString()).toBe('%PDF-');
-    await expect(page.getByText(/Verified clean/i)).toBeVisible();
+    await expect(page.getByText(/No hidden text or metadata/i)).toBeVisible();
+  });
+
+  test('flags a secret on page 2 before export without any manual scan, then fixes it and exports a clean file', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto('/');
+
+    await page.waitForLoadState('networkidle'); // the studio must be hydrated before a file is chosen
+    const pdfBytes = await buildSyntheticPdf({
+      pageTexts: ['Quarterly summary. Nothing private on this page.', 'Card: 4111 1111 1111 1111'],
+    });
+    await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
+      name: 'two-pages.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(pdfBytes),
+    });
+
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    const check = page.getByTestId('pre-export-check');
+    await expect(check.getByRole('checkbox', { name: /Check for leaks before export/i })).toBeChecked();
+
+    // No download may start while a detected card number is uncovered.
+    let downloadStarted = false;
+    page.on('download', () => {
+      downloadStarted = true;
+    });
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    const alert = check.getByRole('alert');
+    await expect(alert).toContainText(/1 secret is still readable/i);
+    await expect(alert).toContainText(/Page 2/);
+    await expect(alert).toContainText(/Card number/i);
+    expect(downloadStarted).toBe(false);
+
+    await alert.getByRole('button', { name: /^Hide it$/i }).click();
+    await expect(check.getByText(/no readable secrets found/i)).toBeVisible();
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Download PDF/i }).first().click(),
+    ]);
+    const bytes = new Uint8Array(readFileSync((await download.path())!));
+    const analysis = await inspectPdfBytes(bytes, legacyPdfJsLoader, { strictMetadata: true });
+    expect(analysis.totalSelectableChars).toBe(0);
+  });
+
+  test('lets the user turn the leak check off or export anyway, and never exports silently past it', async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto('/');
+
+    await page.waitForLoadState('networkidle'); // the studio must be hydrated before a file is chosen
+    const pdfBytes = await buildSyntheticPdf({ pageTexts: ['Contact: jane.tan@example.com'] });
+    await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
+      name: 'contact.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(pdfBytes),
+    });
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    const check = page.getByTestId('pre-export-check');
+
+    // Export anyway is an explicit choice made on the paused report.
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    await expect(check.getByRole('alert')).toContainText(/still readable/i);
+    const [overridden] = await Promise.all([
+      page.waitForEvent('download'),
+      check.getByRole('button', { name: /^Export anyway$/i }).click(),
+    ]);
+    expect(overridden.suggestedFilename()).toMatch(/\.pdf$/);
+    await expect(page.getByText(/Exported with 1 secret still readable/i)).toBeVisible();
+
+    // Turning the check off removes the pause entirely.
+    await check.getByRole('checkbox', { name: /Check for leaks before export/i }).uncheck();
+    const [unchecked] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Download PDF/i }).first().click(),
+    ]);
+    expect(unchecked.suggestedFilename()).toMatch(/\.pdf$/);
+  });
+
+  for (const { route, tool, style, expected } of [
+    { route: '/', tool: null, style: null, expected: 0 },
+    { route: '/', tool: 'Redact', style: null, expected: 0 },
+    { route: '/', tool: 'Compress', style: null, expected: 0 },
+    { route: '/', tool: null, style: 'Tiled grid', expected: 1 },
+    { route: '/watermark-pdf/', tool: null, style: null, expected: 1 },
+    { route: '/watermark-pdf/', tool: 'Redact', style: null, expected: 0 },
+  ]) {
+    test(`starts with ${expected} watermarks on ${route} (tool: ${tool ?? 'default'}, style: ${style ?? 'none'})`, async ({
+      page,
+    }) => {
+      await openPdfInStudio(page, ['Nothing private here.'], {
+        route,
+        beforeUpload: async () => {
+          if (tool) await page.getByRole('tab', { name: tool }).click();
+          if (style) await page.getByRole('button', { name: new RegExp(`^${style}`) }).click();
+        },
+      });
+      await page.getByRole('tab', { name: /^Watermark$/i }).click();
+      await expect(page.getByRole('button', { name: /^(Hide|Show) layer$/ })).toHaveCount(expected);
+    });
+  }
+
+  test('stops the export when the document is edited while the check is still running', async ({ page }) => {
+    const reads = await holdFileReads(page);
+    await openPdfInStudio(page, ['Quarterly summary. Nothing private here.']);
+    await reads.hold();
+    let downloads = 0;
+    page.on('download', () => (downloads += 1));
+
+    await downloadDuringScan(page);
+
+    await page.getByRole('tab', { name: /mark/i }).click();
+    await page.getByRole('button', { name: /^Tiled grid/i }).click();
+    await reads.release();
+
+    await expect(page.getByText(/changed during the check/i).filter({ visible: true }).first()).toBeVisible();
+    await expect(page.getByRole('button', { name: /Download PDF/i }).first()).toBeEnabled();
+    expect(downloads).toBe(0);
+  });
+
+  test('locks the export settings while the check runs, and frees them afterwards', async ({ page }) => {
+    const reads = await holdFileReads(page);
+    await openPdfInStudio(page, ['Quarterly summary. Nothing private here.']);
+    await reads.hold();
+    await downloadDuringScan(page);
+
+    const settings = [
+      page.getByRole('checkbox', { name: /Protect PDF with password/i }),
+      page.getByRole('checkbox', { name: /Check for leaks before export/i }),
+      page.getByRole('textbox', { name: /^File name$/i }),
+      page.getByRole('button', { name: /^PNG$/ }),
+      page.getByRole('button', { name: /^Original$/ }),
+    ];
+    for (const setting of settings) await expect(setting).toBeDisabled();
+
+    await Promise.all([page.waitForEvent('download'), reads.release()]);
+    for (const setting of settings) await expect(setting).toBeEnabled();
+  });
+
+  test('marks the receipt as an earlier version once the document changes', async ({ page }) => {
+    await openPdfInStudio(page, ['Card: 4111 1111 1111 1111']);
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    const download = page.getByRole('button', { name: /Download PDF/i }).first();
+    await download.click();
+    const alert = page.getByTestId('pre-export-check').getByRole('alert');
+    await alert.getByRole('button', { name: /^Hide it$/i }).click();
+    await Promise.all([page.waitForEvent('download'), download.click()]);
+    await expect(page.getByText(/No hidden text or metadata/i)).toBeVisible();
+
+    await page.getByRole('button', { name: /^Undo$/i }).first().click();
+    await expect(page.getByText(/No hidden text or metadata/i)).toHaveCount(0);
+    await expect(page.getByText(/Earlier version/i)).toBeVisible();
+
+    await download.click();
+    await expect(alert).toContainText(/1 secret is still readable/i);
+    await expect(page.getByText(/Earlier version/i)).toHaveCount(0);
+  });
+
+  test('keeps every preview in step with Hide all and a quick Undo', async ({ page }) => {
+    const DRAWING = { timeout: 15_000 }; // eight pages take a while on a slow machine
+    await openPdfInStudio(page, Array.from({ length: 8 }, () => 'Card: 4111 1111 1111 1111'));
+    const before = await countDarkPreviewPixels(page);
+    expect(before).toHaveLength(8);
+
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    const hideAll = page.getByRole('button', { name: /^Hide all 8$/i });
+    await hideAll.click();
+    await expect.poll(async () => (await countDarkPreviewPixels(page)).every((dark, i) => dark > before[i] + 50), DRAWING).toBe(true);
+    await page.getByRole('button', { name: /^Undo$/i }).first().click();
+    await expect.poll(async () => countDarkPreviewPixels(page), DRAWING).toEqual(before);
+
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    await hideAll.click();
+    await page.getByRole('button', { name: /^Undo$/i }).first().click(); // while the previews are being drawn
+    await page.waitForTimeout(2500); // long enough for a late drawing to do its damage
+    expect(await countDarkPreviewPixels(page)).toEqual(before);
+
+    // Undoing a later edit must not bring back the previews from before the boxes were drawn.
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    await hideAll.click();
+    await page.getByRole('tab', { name: /mark/i }).click();
+    await page.getByRole('button', { name: /^Tiled grid/i }).first().click();
+    const areHidden = async () => (await countDarkPreviewPixels(page)).every((dark, i) => dark > before[i] + 50);
+    await expect.poll(areHidden, DRAWING).toBe(true);
+    await page.getByRole('button', { name: /^Undo$/i }).first().click();
+    await page.waitForTimeout(500);
+    expect(await areHidden()).toBe(true);
+  });
+
+  test('keeps the watermark of the sample off the files the user adds', async ({ page }) => {
+    const ownFile = {
+      name: 'own.pdf',
+      mimeType: 'application/pdf',
+      buffer: Buffer.from(await buildSyntheticPdf({ pageTexts: ['My own file'] })),
+    };
+    const layerRow = page.locator('aside[aria-label="Properties"]').getByText(/^Pg 1/);
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto('/');
+    await page.waitForLoadState('networkidle');
+    await page.getByRole('button', { name: /^Try sample ID$/i }).first().click();
+    await expect(layerRow).toBeVisible();
+
+    await page.locator('input[type="file"]').first().setInputFiles(ownFile);
+    await expect(page.getByText(/^own\.pdf/).first()).toBeVisible();
+    await expect(layerRow).toBeVisible(); // still page 1 only
+
+    await page.getByRole('button', { name: /(delete|remove).*(page|sample)/i }).first().click();
+    await expect(layerRow).toHaveCount(0);
+    await expect(page.getByText(/FOR VERIFICATION ONLY/i).filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('keeps the keyboard user in place when export pauses and when the warning is settled', async ({ page }) => {
+    await openPdfInStudio(page, ['Card: 4111 1111 1111 1111', 'Contact: jane@example.com']);
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    const download = page.locator('aside[aria-label="Properties"]').getByRole('button', { name: /Download PDF/i });
+    await download.focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/2 secrets are still readable/i)).toBeFocused();
+
+    await page.getByRole('button', { name: /^Hide all 2$/i }).focus();
+    await page.keyboard.press('Enter');
+    await expect(page.getByText(/no readable secrets found/i)).toBeVisible();
+    await expect(download).toBeFocused();
+  });
+
+  test('refreshes the thumbnail after Hide, and drops the clean message after undo', async ({ page }) => {
+    await openPdfInStudio(page, ['Card: 4111 1111 1111 1111']);
+    const thumbnail = page.getByRole('button', { name: /Select page 1/i }).locator('img').first();
+    const before = await thumbnail.getAttribute('src');
+
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    const check = page.getByTestId('pre-export-check');
+    await check.getByRole('button', { name: /^Hide it$/i }).click();
+    await expect(check.getByText(/no readable secrets found/i)).toBeVisible();
+    await expect(thumbnail).not.toHaveAttribute('src', before!);
+
+    await page.getByRole('button', { name: /^Undo$/i }).first().click();
+    await expect(check.getByText(/no readable secrets found/i)).toHaveCount(0);
+  });
+
+  test('lists a secret the user chose to keep instead of calling the file clean', async ({ page }) => {
+    await openPdfInStudio(page, ['Card: 4111 1111 1111 1111']);
+    await page.getByRole('tab', { name: /Hide/i }).click();
+    await page.getByRole('button', { name: /^Ignore card number/i }).first().click();
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /Download PDF/i }).first().click(),
+    ]);
+    const check = page.getByTestId('pre-export-check');
+    await expect(check.getByText(/You chose to keep/i)).toBeVisible();
+    await expect(check.getByText('Card number')).toBeVisible();
+    await expect(check.getByText(/no readable secrets found/i)).toHaveCount(0);
+  });
+
+  test('keeps every export button reachable in a short window with many findings', async ({ page }) => {
+    const pageTexts = Array.from({ length: 6 }, (_, i) => `Contact: person${i}@example.com`);
+    await openPdfInStudio(page, pageTexts, { height: 720 });
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+    await page.getByRole('button', { name: /Download PDF/i }).first().click();
+    const alert = page.getByTestId('pre-export-check').getByRole('alert');
+    await expect(alert).toContainText(/6 secrets/i);
+    for (const button of [
+      alert.getByRole('button', { name: /^Hide all 6$/i }),
+      alert.getByRole('button', { name: /^Export anyway$/i }),
+      page.getByRole('button', { name: /Download PDF/i }).first(),
+    ]) {
+      await expect(button).toBeInViewport({ ratio: 1 });
+      await button.click({ trial: true }); // fails when another element clips or covers it
+    }
   });
 
   test('encrypts exported PDF with Unicode password, warns on empty/format switch, and resists bypass', async ({

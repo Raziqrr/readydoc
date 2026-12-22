@@ -287,7 +287,7 @@ describe('Studio keyboard shortcuts classifier', () => {
 
 describe('PII chip track placement and default watermark position', () => {
   it('staggers 2+ adjacent detections and falls back to hover-only on 3+ dense clusters', () => {
-    const denseRow: ProjectedPiiSuggestion[] = [
+    const denseRow: Pick<ProjectedPiiSuggestion, 'id' | 'category' | 'label' | 'maskedPreview' | 'stageRect'>[] = [
       {
         id: 'p1',
         category: 'phone',

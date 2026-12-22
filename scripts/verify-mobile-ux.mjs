@@ -345,6 +345,8 @@ async function run() {
     // Virtual keyboard simulation (360x400 + focus #wm-text)
     await dock.getByRole('button', { name: 'Watermark' }).click();
     await page.waitForTimeout(150);
+    // A redaction page starts without a watermark, so the text field only exists once a style is picked.
+    await page.getByRole('button', { name: /^Tiled grid/i }).filter({ visible: true }).first().click();
     await page.setViewportSize({ width: 360, height: 400 });
     await page.locator('#wm-text').focus();
     await page.waitForTimeout(200);
