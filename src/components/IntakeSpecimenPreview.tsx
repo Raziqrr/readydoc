@@ -379,7 +379,7 @@ export function IntakeSpecimenPreview({
                   fill="#155ec2"
                   textAnchor="middle"
                   letterSpacing="1.2"
-                  style={{ fontFamily: '"Sora", "Work Sans", sans-serif' }}
+                  style={{ fontFamily: 'var(--font-display)' }}
                 >
                   BANK KYC ONLY
                 </text>
@@ -409,7 +409,7 @@ export function IntakeSpecimenPreview({
                     fillOpacity="0.46"
                     textAnchor="middle"
                     letterSpacing="0.9"
-                    style={{ fontFamily: '"Sora", "Work Sans", sans-serif' }}
+                    style={{ fontFamily: 'var(--font-display)' }}
                   >
                     BANK KYC · 18 DEC
                   </text>
@@ -430,7 +430,7 @@ export function IntakeSpecimenPreview({
                     fillOpacity="0.86"
                     textAnchor="middle"
                     letterSpacing="1.8"
-                    style={{ fontFamily: '"Sora", "Work Sans", sans-serif' }}
+                    style={{ fontFamily: 'var(--font-display)' }}
                   >
                     FOR VERIFICATION ONLY
                   </text>

@@ -2,6 +2,11 @@
   "name": "readydoc",
   "version": "1.0.0",
   "private": true,
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/Raziqrr/readydoc.git"
+  },
   "type": "module",
   "scripts": {
     "postinstall": "node scripts/copy-pdf-worker.mjs",
@@ -21,8 +26,8 @@
   },
   "dependencies": {
     "@astrojs/react": "^7.1.10",
+    "@fontsource-variable/work-sans": "^5.3.1",
     "@fontsource/sora": "^5.3.1",
-    "@fontsource/work-sans": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@vite-pwa/astro": "^2.0.5",
     "astro": "^7.5.2",
@@ -43,6 +48,7 @@
     "@types/node": "^24.19.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
+    "@vite-pwa/workbox-swkit": "^8.0.15",
     "lighthouse": "^13.9.0",
     "pdf2json": "^4.1.1",
     "tesseract.js": "^7.0.0",

@@ -2,11 +2,18 @@ import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
+import { SITE_FONTS } from './src/config/fonts.mjs';
 
 export default defineConfig({
   output: 'static',
   site: 'https://readydoc.dev',
   trailingSlash: 'always',
+  build: {
+    // Keep styles in the document head. As a separate file, a third-party script can force layout
+    // before the CSS arrives, and the whole page then jumps once it does.
+    inlineStylesheets: 'always',
+  },
+  fonts: SITE_FONTS,
   integrations: [
     react(),
     AstroPWA({
@@ -30,25 +37,12 @@ export default defineConfig({
           },
         ],
       },
-      generateSW: {
-        navigateFallback: undefined,
+      strategies: 'buildSW',
+      buildSW: {
+        swSrc: 'src/sw.ts',
         globPatterns: ['offline/index.html', '**/*.{js,css,svg,mjs}'],
         globIgnores: ['**/heic-to*'],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
-        cleanupOutdatedCaches: true,
-        skipWaiting: true,
-        clientsClaim: true,
-        runtimeCaching: [
-          {
-            urlPattern: ({ request, sameOrigin }) => sameOrigin && request.mode === 'navigate',
-            handler: 'NetworkFirst',
-            options: {
-              cacheName: 'readydoc-pages',
-              networkTimeoutSeconds: 4,
-              expiration: { maxEntries: 50, maxAgeSeconds: 604800 },
-            },
-          },
-        ],
       },
     }),
   ],

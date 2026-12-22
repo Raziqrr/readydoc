@@ -34,3 +34,9 @@ npm run build
 1. Add `PUBLIC_AD_PROVIDER`, `PUBLIC_ADSENSE_CLIENT_ID`, `PUBLIC_AD_SLOT_*`, and `PUBLIC_GA4_MEASUREMENT_ID` in `.env` or repository variables when ready.
 2. Build static output into `./dist` with `npm run build`.
 3. Deploy with `npx wrangler deploy` (or `cf` CLI if preferred).
+
+## License
+
+ReadyDoc is released under the [MIT License](LICENSE).
+
+Font licenses: Sora ([OFL 1.1](public/licenses/sora-OFL.txt)) and Work Sans ([OFL 1.1](public/licenses/work-sans-OFL.txt)).

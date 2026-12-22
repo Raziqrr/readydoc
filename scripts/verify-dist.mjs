@@ -75,6 +75,8 @@ async function main() {
     'compress-pdf-under-1mb/index.html',
     'check-pdf-redaction/index.html',
     'guides/watermark-id-safely/index.html',
+    'licenses/sora-OFL.txt',
+    'licenses/work-sans-OFL.txt',
   ];
 
   for (const rel of requiredFiles) {
@@ -101,6 +103,19 @@ async function main() {
   const hasHeicChunk = allFiles.some((f) => f.toLowerCase().includes('heic'));
   if (!hasHeicChunk) {
     warnings.push('No heic-to chunk found in dist/_astro; verify HEIC decoding fallback bundle.');
+  }
+
+  // One missing file stops the service worker from installing, and offline use with it.
+  const swPath = join(distDir, 'sw.js');
+  if (existsSync(swPath)) {
+    const savedUrls = [...readFileSync(swPath, 'utf8').matchAll(/url:`([^`]+)`/g)].map((m) => m[1]);
+    if (!savedUrls.includes('offline/')) {
+      failures.push('dist/sw.js does not save the offline page.');
+    }
+    for (const url of savedUrls) {
+      const file = join(distDir, url.endsWith('/') ? `${url}index.html` : url);
+      if (!existsSync(file)) failures.push(`dist/sw.js saves a missing file: ${url}`);
+    }
   }
 
   // Audit _headers CSP and security directives
@@ -162,6 +177,12 @@ async function main() {
 
   for (const htmlFile of htmlFiles) {
     const content = readFileSync(htmlFile, 'utf8');
+
+    if (/<link\b[^>]*\brel=["']?stylesheet\b/i.test(content)) {
+      failures.push(
+        `External stylesheet in ${htmlFile.replace(distDir, 'dist')}: styles must be inlined to avoid layout jumps.`
+      );
+    }
 
     for (const m of content.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
       jsonLdCount += 1;

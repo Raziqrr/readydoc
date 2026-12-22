@@ -1,10 +1,26 @@
 @import "tailwindcss";
-@import "@fontsource/sora/600.css";
-@import "@fontsource/sora/700.css";
-@import "@fontsource/work-sans/400.css";
-@import "@fontsource/work-sans/500.css";
-@import "@fontsource/work-sans/600.css";
-@import "@fontsource/work-sans/700.css";
+
+/* Astro sizes its fallbacks for Arial, which Android lacks. These do the same for Roboto, using
+   text widths measured in Android Chrome. Capped at 500 so the browser still thickens bold text. */
+@font-face {
+  font-family: "Sora Android Fallback";
+  src: local("Roboto");
+  font-weight: 400 500;
+  size-adjust: 115%;
+  ascent-override: 84.3%;
+  descent-override: 25.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Work Sans Android Fallback";
+  src: local("Roboto");
+  font-weight: 400 500;
+  size-adjust: 112%;
+  ascent-override: 83%;
+  descent-override: 21.7%;
+  line-gap-override: 0%;
+}
 
 @layer base {
   :root {
@@ -29,7 +45,7 @@
   html {
     background-color: var(--surface-sky);
     color: var(--ink-primary);
-    font-family: "Work Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    font-family: var(--font-body);
     scroll-behavior: smooth;
     scrollbar-gutter: stable;
     scroll-padding-top: 4rem;
@@ -48,7 +64,7 @@
   }
 
   h1, h2, .font-display {
-    font-family: "Sora", "Work Sans", sans-serif;
+    font-family: var(--font-display);
     letter-spacing: -0.02em;
     text-wrap: balance;
     scroll-margin-top: 5rem;
