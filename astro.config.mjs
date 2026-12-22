@@ -2,6 +2,7 @@ import { defineConfig } from 'astro/config';
 import react from '@astrojs/react';
 import tailwindcss from '@tailwindcss/vite';
 import { AstroPWAIntegration as AstroPWA } from '@vite-pwa/astro';
+import { SITE_FONTS } from './src/config/fonts.mjs';
 
 export default defineConfig({
   output: 'static',
@@ -12,6 +13,7 @@ export default defineConfig({
     // before the CSS arrives, and the whole page then jumps once it does.
     inlineStylesheets: 'always',
   },
+  fonts: SITE_FONTS,
   integrations: [
     react(),
     AstroPWA({
