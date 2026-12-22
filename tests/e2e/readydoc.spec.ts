@@ -124,8 +124,11 @@ async function downloadDuringScan(page: import('@playwright/test').Page) {
 /** Number of dark pixels in each page preview, in page order. */
 function countDarkPreviewPixels(page: import('@playwright/test').Page): Promise<number[]> {
   return page.getByRole('button', { name: /Select page \d/i }).locator('img').evaluateAll((images) =>
-    images.map((image) => {
-      const source = image as HTMLImageElement;
+    Promise.all(images.map(async (image) => {
+      // A preview that was just replaced has no size until it is loaded; a broken one fails here.
+      const source = new Image();
+      source.src = (image as HTMLImageElement).src;
+      await source.decode();
       const canvas = document.createElement('canvas');
       canvas.width = source.naturalWidth;
       canvas.height = source.naturalHeight;
@@ -135,7 +138,7 @@ function countDarkPreviewPixels(page: import('@playwright/test').Page): Promise<
       let dark = 0;
       for (let i = 0; i < data.length; i += 4) if (data[i] + data[i + 1] + data[i + 2] < 150) dark += 1;
       return dark;
-    })
+    }))
   );
 }
 
