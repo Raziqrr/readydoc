@@ -75,6 +75,8 @@ async function main() {
     'compress-pdf-under-1mb/index.html',
     'check-pdf-redaction/index.html',
     'guides/watermark-id-safely/index.html',
+    'licenses/sora-OFL.txt',
+    'licenses/work-sans-OFL.txt',
   ];
 
   for (const rel of requiredFiles) {
@@ -162,6 +164,12 @@ async function main() {
 
   for (const htmlFile of htmlFiles) {
     const content = readFileSync(htmlFile, 'utf8');
+
+    if (/<link\b[^>]*\brel=["']?stylesheet\b/i.test(content)) {
+      failures.push(
+        `External stylesheet in ${htmlFile.replace(distDir, 'dist')}: styles must be inlined to avoid layout jumps.`
+      );
+    }
 
     for (const m of content.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
       jsonLdCount += 1;
