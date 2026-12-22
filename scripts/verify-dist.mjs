@@ -105,6 +105,19 @@ async function main() {
     warnings.push('No heic-to chunk found in dist/_astro; verify HEIC decoding fallback bundle.');
   }
 
+  // One missing file stops the service worker from installing, and offline use with it.
+  const swPath = join(distDir, 'sw.js');
+  if (existsSync(swPath)) {
+    const savedUrls = [...readFileSync(swPath, 'utf8').matchAll(/url:`([^`]+)`/g)].map((m) => m[1]);
+    if (!savedUrls.includes('offline/')) {
+      failures.push('dist/sw.js does not save the offline page.');
+    }
+    for (const url of savedUrls) {
+      const file = join(distDir, url.endsWith('/') ? `${url}index.html` : url);
+      if (!existsSync(file)) failures.push(`dist/sw.js saves a missing file: ${url}`);
+    }
+  }
+
   // Audit _headers CSP and security directives
   const headersPath = join(distDir, '_headers');
   if (existsSync(headersPath)) {
