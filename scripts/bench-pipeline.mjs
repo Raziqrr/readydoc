@@ -12,6 +12,13 @@ const jsonOut = jsonIdx >= 0 ? args[jsonIdx + 1] : null;
 const minIndexIdx = args.indexOf('--min-index');
 const minIndex = minIndexIdx >= 0 ? Number(args[minIndexIdx + 1]) : 60;
 
+// Scanning every page for secrets must stay fast enough to run in the background on load.
+// Baseline measured on a dev machine (100 text pages): ~110 ms sequential, ~80 ms concurrent.
+// The gates below leave roughly 10x headroom for slow CI runners while still catching a regression.
+const SCAN_BENCH_PAGES = 100;
+const SCAN_MAX_P95_MS = 1000;
+const SCAN_CONCURRENT_MAX_SLOWDOWN = 1.25;
+
 // 95% two-tailed t-table for common sample counts (Tinybench / Benchmark.js style RME)
 const T_CRIT_95 = {
   5: 2.571,
@@ -316,6 +323,34 @@ async function main() {
       );
     });
 
+    const scanPdfBytes = await fixtures.buildSyntheticPdf({
+      pageTexts: Array.from(
+        { length: SCAN_BENCH_PAGES },
+        (_, i) =>
+          `Statement p.${i + 1} Email: alex${i}@example.com Card: 4111-1111-1111-1111 Phone: +65 9123 4567 ${'lorem ipsum dolor sit amet '.repeat(8)}`
+      ),
+    });
+    const scanBlob = new Blob([new Uint8Array(scanPdfBytes)], { type: 'application/pdf' });
+    const scanPages = Array.from({ length: SCAN_BENCH_PAGES }, (_, i) => ({
+      id: `scan-${i}`,
+      sourceName: 'bench.pdf',
+      sourceType: 'pdf',
+      sourceBlob: scanBlob,
+      pdfPageNumber: i + 1,
+      width: 612,
+      height: 792,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: true,
+    }));
+    const scanSequential = await measureBench('pii.scan_100p_sequential', 1, 5, () =>
+      piiScanner.scanDocumentPagesForPii(scanPages, legacyPdfJsLoader, undefined, { concurrency: 1 })
+    );
+    const scanConcurrent = await measureBench('pii.scan_100p_concurrent', 1, 5, () =>
+      piiScanner.scanDocumentPagesForPii(scanPages, legacyPdfJsLoader)
+    );
+
     const landingJsGzipKb = await measureLandingJsGzipKb();
 
     // Weighted Standardized ReadyDoc Engine Index (0..100, Lighthouse log-normal CDF calibration)
@@ -373,6 +408,8 @@ async function main() {
       compressorPng,
       pdfPack10p,
       piiAndVerify10p,
+      scanSequential,
+      scanConcurrent,
     ];
 
     const report = {
@@ -415,8 +452,22 @@ async function main() {
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, `${mdLines.join('\n')}\n\n`);
     }
 
+    const gateFailures = [];
     if (engineIndex < minIndex) {
-      console.error(`Benchmark Engine Index ${engineIndex} fell below threshold ${minIndex}.`);
+      gateFailures.push(`Benchmark Engine Index ${engineIndex} fell below threshold ${minIndex}.`);
+    }
+    if (scanConcurrent.p95Ms > SCAN_MAX_P95_MS) {
+      gateFailures.push(
+        `Scanning ${SCAN_BENCH_PAGES} pages took ${scanConcurrent.p95Ms} ms (p95), above the ${SCAN_MAX_P95_MS} ms gate.`
+      );
+    }
+    if (scanConcurrent.meanMs > scanSequential.meanMs * SCAN_CONCURRENT_MAX_SLOWDOWN) {
+      gateFailures.push(
+        `Concurrent scanning (${scanConcurrent.meanMs} ms) is slower than sequential (${scanSequential.meanMs} ms).`
+      );
+    }
+    if (gateFailures.length > 0) {
+      for (const failure of gateFailures) console.error(failure);
       process.exit(1);
     }
   } finally {

@@ -12,7 +12,6 @@
 - **Photo Prep:** Auto-orient photos, rotate in `90°` steps, and crop edges before export.
 - **Target-Size Compression:** Shrink outputs below `100 KB`, `200 KB`, `500 KB`, `1 MB`, `2 MB`, or `5 MB` for strict upload portals.
 - **Multi-Format Export:** Download a Combined PDF, individual `JPG`/`PNG` images, or a `ZIP` archive.
-- **Local `stdio` MCP (`@readydoc/mcp`):** Run [`packages/mcp-local`](./packages/mcp-local/README.md) (`cd packages/mcp-local && npm run build && npm start`) to watermark, redact, and inspect local documents from AI assistants without cloud uploads.
 
 ## Quick Start
 

@@ -6,8 +6,10 @@ import {
   estimateCroppedBytes,
   fitCropRectToAspectRatio,
   getOrientedDimensions,
+  intersectionArea,
   isNearFullCrop,
   normalizeRect,
+  rectCoverageRatio,
   rectsIntersect,
   resolveCropAspectRatio,
   rotateStep,
@@ -187,5 +189,37 @@ describe('Geometry & stage coordinate transforms', () => {
       expect(drawn.x + drawn.width).toBeLessThanOrEqual(1.0001);
       expect(drawn.y + drawn.height).toBeLessThanOrEqual(1.0001);
     }
+  });
+});
+
+describe('Redaction coverage geometry', () => {
+  const target = { x: 0.2, y: 0.2, width: 0.4, height: 0.1 };
+
+  it('measures intersection area and treats touching edges as no overlap', () => {
+    expect(intersectionArea(target, { x: 0.4, y: 0.2, width: 0.4, height: 0.1 })).toBeCloseTo(0.02, 6);
+    const half = { x: 0, y: 0, width: 0.5, height: 0.5 };
+    expect(intersectionArea(half, { x: 0.5, y: 0, width: 0.5, height: 0.5 })).toBe(0);
+  });
+
+  it('reports no, partial and full coverage by a single box', () => {
+    expect(rectCoverageRatio(target, [])).toBe(0);
+    expect(rectCoverageRatio(target, [{ x: 0.8, y: 0.8, width: 0.1, height: 0.1 }])).toBe(0);
+    expect(rectCoverageRatio(target, [{ x: 0.2, y: 0.2, width: 0.2, height: 0.1 }])).toBeCloseTo(0.5, 6);
+    expect(rectCoverageRatio(target, [{ x: 0.1, y: 0.1, width: 0.7, height: 0.4 }])).toBe(1);
+  });
+
+  it('counts overlapping boxes once and adds up adjacent boxes', () => {
+    const left = { x: 0.2, y: 0.2, width: 0.25, height: 0.1 };
+    const right = { x: 0.4, y: 0.2, width: 0.2, height: 0.1 };
+    expect(rectCoverageRatio(target, [left, right])).toBeCloseTo(1, 6);
+    expect(rectCoverageRatio(target, [left, left, left])).toBeCloseTo(0.625, 6);
+
+    const top = { x: 0.2, y: 0.2, width: 0.4, height: 0.05 };
+    const bottomOverlap = { x: 0.2, y: 0.225, width: 0.4, height: 0.075 };
+    expect(rectCoverageRatio(target, [top, bottomOverlap])).toBeCloseTo(1, 6);
+  });
+
+  it('ignores degenerate targets', () => {
+    expect(rectCoverageRatio({ x: 0, y: 0, width: 0, height: 0.1 }, [target])).toBe(0);
   });
 });

@@ -49,7 +49,7 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
-import { parsePageRange } from '../lib/compositor';
+import { layerPageNumbers } from '../lib/compositor';
 import {
   buildMaskStarsPatch,
   getBoxListVisual,
@@ -84,7 +84,10 @@ import {
   type CropAspectPreset,
 } from '../lib/geometry';
 import { AnchorMatrixPicker } from './AnchorMatrixPicker';
+import { PRE_EXPORT_COPY } from '../lib/preExportCopy';
+import { focusIfLost } from './focus';
 import type { StageToolMode } from './StageCanvas';
+import PreExportCheckPanel, { isExportPaused, type PreExportCheckControls } from './PreExportCheckPanel';
 
 export type InspectorTab = 'watermark' | 'redact' | 'export';
 
@@ -95,6 +98,10 @@ export interface ExportReceiptSummary {
   targetBytes: number | null;
   lowRes: boolean;
   unverifiedOverride?: boolean;
+  /** Set when the user exported past the leak check: how many secrets it found readable (0: it never finished). */
+  readableSecrets?: number;
+  /** The document changed after this file was made. */
+  outdated?: boolean;
   verification?: ExportVerificationReport;
   files: Array<{ filename: string; blob: Blob }>;
   perFileSummaries?: PerFileExportSummary[];
@@ -182,6 +189,7 @@ interface InspectorPanelProps {
   onIgnorePii: (id: string) => void;
   onResetIgnoredPii: () => void;
   leakNotice?: string | null;
+  preExportCheck?: PreExportCheckControls;
 }
 
 const STYLE_LABELS: Record<WatermarkStyle, string> = {
@@ -346,6 +354,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onIgnorePii,
     onResetIgnoredPii,
     leakNotice = null,
+    preExportCheck,
   } = props;
 
   const [openModules, setOpenModules] = useState<Record<string, boolean>>({
@@ -379,6 +388,17 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
   const activeLayer = layers.find((l) => l.id === activeLayerId) ?? layers[0] ?? null;
   const pageCount = pages.length;
+  const isPaused = preExportCheck !== undefined && isExportPaused(preExportCheck);
+  const downloadButtonRef = useRef<HTMLButtonElement | null>(null);
+  const wasPausedRef = useRef(false);
+  useEffect(() => {
+    if (isPaused) wasPausedRef.current = true;
+    else if (wasPausedRef.current && !exporting) {
+      wasPausedRef.current = false;
+      focusIfLost(downloadButtonRef.current); // the button that settled the warning went away with it
+    }
+  }, [exporting, isPaused]);
+  const receipt = isPaused ? null : lastExportSummary; // a warning is about the file to come, not the last one
   const activePageNumber = Math.max(
     1,
     activePage ? pages.findIndex((p) => p.id === activePage.id) + 1 : 1
@@ -386,7 +406,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
   const matchedRangeCount =
     activeLayer?.pageScope === 'selected'
-      ? parsePageRange(activeLayer.pageRange ?? '', pageCount).size
+      ? layerPageNumbers(activeLayer, pages).length
       : pageCount;
 
   const currentLimitKb = targetBytes !== null ? Math.round(targetBytes / 1000) : 1000;
@@ -593,7 +613,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   layer.pageScope === 'selected'
                     ? layer.pageRange?.trim()
                       ? `Pg ${layer.pageRange}`
-                      : 'Custom'
+                      : `Pg ${layerPageNumbers(layer, pages).join(', ') || 'none'}`
                     : 'All';
                 return (
                   <div
@@ -714,7 +734,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { pageRange: e.target.value })
                         }
-                        placeholder="e.g. 1-3, 5, 10-20 or odd"
+                        placeholder={layerPageNumbers(activeLayer, pages).join(', ') || 'e.g. 1-3, 5, 10-20 or odd'}
                         className="tabular-nums w-full rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
                       />
                       <div className="flex flex-wrap items-center justify-between gap-1">
@@ -2103,7 +2123,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
         )}
 
         {activeTab === 'export' && (
-          <div className="space-y-4">
+          // Locked while a file is being made, so what is on screen is what ends up in it.
+          <fieldset
+            disabled={exporting}
+            aria-label="Export settings"
+            className="min-w-0 space-y-4 transition-opacity disabled:pointer-events-none disabled:opacity-60"
+          >
             <div>
               <SectionHeading icon={FileText} title="File Name" />
               <input
@@ -2379,7 +2404,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 )}
               </div>
             </div>
-          </div>
+          </fieldset>
         )}
       </div>
 
@@ -2391,7 +2416,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
             : 'hidden space-y-2 border-t border-[#dcebfa] bg-[#f7faff] p-3 lg:block'
         }
       >
-        {activeTab === 'export' && (exportProgress || pendingBlockedExport || lastExportSummary) && (
+        {activeTab === 'export' && preExportCheck && <PreExportCheckPanel controls={preExportCheck} />}
+
+        {activeTab === 'export' && (exportProgress || pendingBlockedExport || receipt) && (
           <div aria-live="polite" className="sky-scrollbar space-y-2 lg:max-h-52 lg:overflow-y-auto">
             {exportProgress && (
               <div className="space-y-1.5 rounded-xl border border-[#93c5fd] bg-[#eef6ff] px-3 py-2 text-xs font-semibold text-[#155ec2]">
@@ -2450,58 +2477,67 @@ export function InspectorPanel(props: InspectorPanelProps) {
               </div>
             )}
 
-            {lastExportSummary && (
+            {receipt && (
               <div
                 className={`rd-receipt-in rounded-xl border px-3 py-2.5 text-xs ${
-                  lastExportSummary.unverifiedOverride
-                    ? 'border-amber-300 bg-amber-50 text-amber-950'
-                    : 'border-emerald-200 bg-emerald-50 text-emerald-950'
+                  receipt.outdated
+                    ? 'border-slate-200 bg-white text-slate-700'
+                    : receipt.unverifiedOverride || receipt.readableSecrets !== undefined
+                      ? 'border-amber-300 bg-amber-50 text-amber-950'
+                      : 'border-emerald-200 bg-emerald-50 text-emerald-950'
                 }`}
               >
                 <div dir="auto" className="break-all font-bold">
-                  {lastExportSummary.fileCount > 1
-                    ? `Done · ${lastExportSummary.fileCount} files`
-                    : `Done · ${lastExportSummary.filename}`}
+                  {receipt.outdated ? 'Earlier version' : 'Done'} ·{' '}
+                  {receipt.fileCount > 1 ? `${receipt.fileCount} files` : receipt.filename}
                 </div>
                 <div className="tabular-nums mt-0.5 text-[11px]">
-                  {formatBytes(lastExportSummary.totalBytes)}
+                  {formatBytes(receipt.totalBytes)}
+                  {receipt.outdated && ' · Made before your last change'}
                 </div>
 
-                {lastExportSummary.targetBytes !== null &&
-                  lastExportSummary.totalBytes > lastExportSummary.targetBytes && (
+                {receipt.targetBytes !== null &&
+                  receipt.totalBytes > receipt.targetBytes && (
                     <p className="mt-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900">
-                      Smallest readable export exceeded the {formatBytes(lastExportSummary.targetBytes)} target. Crop tighter or split pages to shrink further.
+                      Smallest readable export exceeded the {formatBytes(receipt.targetBytes)} target. Crop tighter or split pages to shrink further.
                     </p>
                   )}
 
-                {lastExportSummary.lowRes && (
+                {receipt.lowRes && (
                   <p className="mt-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900">
                     Pages scaled below 900 px to fit — check small text before uploading.
                   </p>
                 )}
 
-                {lastExportSummary.unverifiedOverride ? (
+                {receipt.readableSecrets !== undefined && (
+                  <div className="mt-1.5 flex items-start gap-1.5 border-t border-amber-300/70 pt-1.5 text-[11px] font-semibold text-amber-900">
+                    <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                    <span className="tabular-nums">{PRE_EXPORT_COPY.exportedAnyway(receipt.readableSecrets)}</span>
+                  </div>
+                )}
+                {receipt.unverifiedOverride ? (
                   <div className="mt-1.5 flex items-start gap-1.5 border-t border-amber-300/70 pt-1.5 text-[11px] font-semibold text-amber-900">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Downloaded with safety override ({lastExportSummary.verification?.summaryText ?? 'unverified'}).
+                      Downloaded with safety override ({receipt.verification?.summaryText ?? 'unverified'}).
                     </span>
                   </div>
                 ) : (
-                  lastExportSummary.verification?.passed && (
-                    <div className="mt-1.5 flex items-start gap-1.5 border-t border-emerald-200/80 pt-1.5 text-[11px] font-semibold text-emerald-800">
+                  !receipt.outdated &&
+                  receipt.verification?.passed && (
+                    <div className="mt-1.5 flex items-start gap-1.5 border-t border-current/20 pt-1.5 text-[11px] font-semibold">
                       <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                       <span className="tabular-nums">
-                        Verified clean · {lastExportSummary.verification.summaryText}
+                        {PRE_EXPORT_COPY.fileCheckPassed} · {receipt.verification.summaryText}
                       </span>
                     </div>
                   )
                 )}
 
-                {lastExportSummary.files.length > 1 && onDownloadExportFile && (
-                  <div className="mt-2 space-y-1.5 border-t border-emerald-200/70 pt-2">
+                {receipt.files.length > 1 && onDownloadExportFile && (
+                  <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2">
                     <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                      <span>Files ready ({lastExportSummary.files.length}):</span>
+                      <span>Files ready ({receipt.files.length}):</span>
                       {onSaveExportAsZip && (
                         <button
                           type="button"
@@ -2513,8 +2549,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       )}
                     </div>
                     <ul className="space-y-1">
-                      {lastExportSummary.files.map((f, idx) => {
-                        const meta = lastExportSummary.perFileSummaries?.[idx];
+                      {receipt.files.map((f, idx) => {
+                        const meta = receipt.perFileSummaries?.[idx];
                         const hasIssue = Boolean(meta && (!meta.verificationPassed || meta.overBudget));
                         return (
                           <li
@@ -2578,8 +2614,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
-        {activeTab === 'export' && (
+        {activeTab === 'export' && !isPaused && (
           <button
+            ref={downloadButtonRef}
             type="button"
             disabled={exporting}
             onClick={onExport}

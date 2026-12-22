@@ -36,6 +36,19 @@ export const WATERMARK_TYPES: WatermarkTypeOption[] = [
   { style: 'stamp', label: 'Corner seal', hint: 'Boxed stamp' },
 ];
 
+/** Watermark layers a new document starts with: none, unless the page is a watermark tool. */
+export function startingLayers(style: WatermarkStyle, enabled: boolean, dateText: string): WatermarkLayer[] {
+  return enabled ? [buildLayerForStyle(style, dateText)] : [];
+}
+
+/** Layers left once a page is deleted: one made for that page alone goes with it. */
+export function layersWithoutPage(layers: readonly WatermarkLayer[], pageId: string): WatermarkLayer[] {
+  return layers.filter(({ pageScope, pageRange, pageIds = [] }) => {
+    const isPinned = pageScope === 'selected' && !pageRange?.trim() && pageIds.length > 0;
+    return !isPinned || pageIds.some((id) => id !== pageId);
+  });
+}
+
 export function buildLayerForStyle(style: WatermarkStyle, dateText: string): WatermarkLayer {
   if (style === 'tiled') {
     return {

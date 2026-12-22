@@ -18,6 +18,13 @@ export function normalizeRect(rect: NormalizedRect): NormalizedRect {
   };
 }
 
+/** Cuts a rectangle to the page. Keeps thin ones thin, unlike {@link normalizeRect}, which is for boxes drawn by hand. */
+export function clampRect(rect: NormalizedRect): NormalizedRect {
+  const x = clamp01(rect.x);
+  const y = clamp01(rect.y);
+  return { x, y, width: clamp01(rect.x + rect.width) - x, height: clamp01(rect.y + rect.height) - y };
+}
+
 export function rectsIntersect(a: NormalizedRect, b: NormalizedRect): boolean {
   return (
     a.x < b.x + b.width &&
@@ -25,6 +32,74 @@ export function rectsIntersect(a: NormalizedRect, b: NormalizedRect): boolean {
     a.y < b.y + b.height &&
     a.y + a.height > b.y
   );
+}
+
+/** Smallest rectangle around all of `rects` (at least one is needed). */
+export function boundingRect(rects: readonly NormalizedRect[]): NormalizedRect {
+  const x = Math.min(...rects.map((r) => r.x));
+  const y = Math.min(...rects.map((r) => r.y));
+  return {
+    x,
+    y,
+    width: Math.max(...rects.map((r) => r.x + r.width)) - x,
+    height: Math.max(...rects.map((r) => r.y + r.height)) - y,
+  };
+}
+
+/** Area of the overlap between two rectangles (0 when they only touch or miss). */
+export function intersectionArea(a: NormalizedRect, b: NormalizedRect): number {
+  const width = Math.min(a.x + a.width, b.x + b.width) - Math.max(a.x, b.x);
+  const height = Math.min(a.y + a.height, b.y + b.height) - Math.max(a.y, b.y);
+  return width > 0 && height > 0 ? width * height : 0;
+}
+
+/**
+ * Fraction (0..1) of `target` covered by the union of `boxes`. Overlapping boxes are
+ * counted once, so two half-boxes that meet in the middle cover the target fully.
+ */
+export function rectCoverageRatio(target: NormalizedRect, boxes: readonly NormalizedRect[]): number {
+  const targetArea = target.width * target.height;
+  if (!(targetArea > 0)) return 0;
+
+  const targetRight = target.x + target.width;
+  const targetBottom = target.y + target.height;
+  const clipped = boxes
+    .map((box) => ({
+      left: Math.max(box.x, target.x),
+      top: Math.max(box.y, target.y),
+      right: Math.min(box.x + box.width, targetRight),
+      bottom: Math.min(box.y + box.height, targetBottom),
+    }))
+    .filter((box) => box.right > box.left && box.bottom > box.top);
+  if (clipped.length === 0) return 0;
+
+  // Sweep vertical slabs between distinct x edges; merge the y-intervals crossing each slab.
+  const xEdges = [...new Set(clipped.flatMap((box) => [box.left, box.right]))].sort((a, b) => a - b);
+  let coveredArea = 0;
+  for (let i = 0; i < xEdges.length - 1; i += 1) {
+    const slabLeft = xEdges[i];
+    const slabRight = xEdges[i + 1];
+    const intervals = clipped
+      .filter((box) => box.left <= slabLeft && box.right >= slabRight)
+      .map((box) => [box.top, box.bottom] as const)
+      .sort((a, b) => a[0] - b[0]);
+
+    let coveredHeight = 0;
+    let runStart = 0;
+    let runEnd = -Infinity;
+    for (const [top, bottom] of intervals) {
+      if (top > runEnd) {
+        if (runEnd > runStart) coveredHeight += runEnd - runStart;
+        runStart = top;
+        runEnd = bottom;
+      } else if (bottom > runEnd) {
+        runEnd = bottom;
+      }
+    }
+    if (runEnd > runStart) coveredHeight += runEnd - runStart;
+    coveredArea += coveredHeight * (slabRight - slabLeft);
+  }
+  return Math.min(1, coveredArea / targetArea);
 }
 
 export function rotateStep(current: RotationDeg, delta: 90 | -90): RotationDeg {
@@ -59,7 +134,8 @@ export function transformRawRectToStage(
   rawRect: NormalizedRect,
   prep: PagePrep
 ): NormalizedRect | null {
-  const src = normalizeRect(rawRect);
+  const src = clampRect(rawRect);
+  if (!(src.width > 0 && src.height > 0)) return null; // off the page
   const x1 = src.x;
   const y1 = src.y;
   const x2 = src.x + src.width;
@@ -83,7 +159,7 @@ export function transformRawRectToStage(
   }
 
   if (!prep.crop) {
-    return normalizeRect(oriented);
+    return clampRect(oriented);
   }
 
   const crop = normalizeRect(prep.crop);
@@ -96,7 +172,7 @@ export function transformRawRectToStage(
     return null;
   }
 
-  return normalizeRect({
+  return clampRect({
     x: (ix1 - crop.x) / crop.width,
     y: (iy1 - crop.y) / crop.height,
     width: (ix2 - ix1) / crop.width,

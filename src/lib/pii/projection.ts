@@ -1,24 +1,88 @@
-import { transformRawRectToStage } from '../geometry';
-import type { DocumentPage, NormalizedRect } from '../types';
-import type { PiiCategory, PiiMatch } from './types';
+import { boundingRect, rectCoverageRatio, transformRawRectToStage } from '../geometry';
+import type { DocumentPage, NormalizedRect, RedactionBox } from '../types';
+import { PII_COVERAGE_FULL_MIN } from './constants';
+import type { PiiCategory, PiiConfidence, PiiMatch, PiiMatchPart } from './types';
 
 export interface ProjectedPiiSuggestion {
   id: string;
   category: PiiCategory;
   label: string;
   maskedPreview: string;
+  confidence: PiiConfidence;
+  /** Outline of all parts, in stage space. */
   stageRect: NormalizedRect;
+  /** One entry per line of text, in stage space. */
+  parts: PiiMatchPart[];
 }
 
-function overlapRatio(a: NormalizedRect, b: NormalizedRect): number {
-  const ix1 = Math.max(a.x, b.x);
-  const iy1 = Math.max(a.y, b.y);
-  const ix2 = Math.min(a.x + a.width, b.x + b.width);
-  const iy2 = Math.min(a.y + a.height, b.y + b.height);
-  if (ix2 <= ix1 || iy2 <= iy1) return 0;
-  const inter = (ix2 - ix1) * (iy2 - iy1);
-  const aArea = Math.max(1e-6, a.width * a.height);
-  return inter / aArea;
+export interface ProjectedPiiMatch extends ProjectedPiiSuggestion {
+  /** Share (0..1) hidden by the page's redaction boxes, taken from the least covered line. */
+  coverage: number;
+}
+
+/** An oval only covers the rectangle that fits inside it: width and height times 1/sqrt(2). */
+const OVAL_INSCRIBED_RATIO = Math.SQRT1_2;
+
+/** The rectangle a redaction box really covers, with ovals shrunk to what an ellipse covers. */
+function coverRect(box: RedactionBox): NormalizedRect {
+  if (box.shape !== 'oval') return box;
+  const width = box.width * OVAL_INSCRIBED_RATIO;
+  const height = box.height * OVAL_INSCRIBED_RATIO;
+  return {
+    x: box.x + (box.width - width) / 2,
+    y: box.y + (box.height - height) / 2,
+    width,
+    height,
+  };
+}
+
+/** Share (0..1) of a match hidden by `boxes`. Each line must be hidden, so the worst one decides. */
+export function matchCoverage(parts: readonly PiiMatchPart[], boxes: readonly RedactionBox[]): number {
+  const covers = boxes.map(coverRect);
+  return Math.min(...parts.map((part) => rectCoverageRatio(part.glyphs, covers)));
+}
+
+export function isFullyCovered(coverage: number): boolean {
+  return coverage >= PII_COVERAGE_FULL_MIN;
+}
+
+/** Parts of a match; one built without them counts as a single line filling its rectangle. */
+function matchParts(match: PiiMatch): PiiMatchPart[] {
+  return match.parts ?? [{ box: match.rawRect, glyphs: match.rawRect }];
+}
+
+/**
+ * Projects raw PDF PII matches into the page's rotation/crop stage space. Lines whose glyphs fall
+ * outside the crop are dropped. Unlike {@link projectPiiSuggestions} nothing else is filtered, and
+ * each match reports how much of it existing redaction boxes already cover.
+ */
+export function projectMatchesToStage(
+  matches: readonly PiiMatch[] | undefined,
+  page: Pick<DocumentPage, 'prep' | 'redactions'> | null
+): ProjectedPiiMatch[] {
+  if (!matches || !page) return [];
+  const projected: ProjectedPiiMatch[] = [];
+
+  for (const match of matches) {
+    const parts = matchParts(match).flatMap((part): PiiMatchPart[] => {
+      const box = transformRawRectToStage(part.box, page.prep);
+      const glyphs = transformRawRectToStage(part.glyphs, page.prep);
+      return box && glyphs ? [{ box, glyphs }] : [];
+    });
+    if (parts.length === 0) continue;
+    projected.push({
+      id: match.id,
+      category: match.category,
+      label: match.label,
+      maskedPreview: match.maskedPreview,
+      confidence: match.confidence ?? 'high',
+      stageRect: boundingRect(parts.map((part) => part.box)),
+      parts,
+      coverage: matchCoverage(parts, page.redactions),
+    });
+  }
+
+  return projected;
 }
 
 /**
@@ -30,29 +94,9 @@ export function projectPiiSuggestions(
   page: Pick<DocumentPage, 'prep' | 'redactions'> | null,
   ignoredIds: ReadonlySet<string>
 ): ProjectedPiiSuggestion[] {
-  if (!matches || !page) return [];
-  const projected: ProjectedPiiSuggestion[] = [];
-
-  for (const match of matches) {
-    if (ignoredIds.has(match.id)) continue;
-    const stageRect = transformRawRectToStage(match.rawRect, page.prep);
-    if (!stageRect) continue;
-
-    const alreadyCovered = page.redactions.some(
-      (box) => overlapRatio(stageRect, box) >= 0.85
-    );
-    if (alreadyCovered) continue;
-
-    projected.push({
-      id: match.id,
-      category: match.category,
-      label: match.label,
-      maskedPreview: match.maskedPreview,
-      stageRect,
-    });
-  }
-
-  return projected;
+  return projectMatchesToStage(matches, page)
+    .filter((match) => !ignoredIds.has(match.id) && !isFullyCovered(match.coverage))
+    .map(({ coverage: _coverage, ...suggestion }) => suggestion);
 }
 
 export interface PiiChipPlacement {
@@ -66,7 +110,7 @@ export interface PiiChipPlacement {
  * for projected PII suggestions so adjacent tags on the same line never collide.
  */
 export function computePiiChipPlacements(
-  suggestions: readonly ProjectedPiiSuggestion[]
+  suggestions: readonly Pick<ProjectedPiiSuggestion, 'id' | 'label' | 'stageRect'>[]
 ): Record<string, PiiChipPlacement> {
   const result: Record<string, PiiChipPlacement> = {};
   if (suggestions.length === 0) return result;

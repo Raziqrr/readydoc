@@ -1,3 +1,4 @@
+import { PII_LABEL_WINDOW_CHARS } from './constants';
 import type { PiiDetectorRule } from './types';
 
 export const MAX_SCAN_LINE_LENGTH = 4000;
@@ -49,6 +50,43 @@ export function ibanMod97Check(raw: string): boolean {
   return remainder === 1;
 }
 
+/** Drops words from the end until the checksum fits: "BE68 5390 0754 7034 Bank" is an IBAN and a word. */
+function withoutTrailingWords(candidate: string): string {
+  let kept = candidate;
+  while (!ibanMod97Check(kept)) {
+    const lastGap = kept.lastIndexOf(' ');
+    if (lastGap < 0) return candidate;
+    kept = kept.slice(0, lastGap);
+  }
+  return kept;
+}
+
+/** A 12-digit national ID starts with a YYMMDD birth date; random digit runs rarely do. */
+export function isPlausibleBirthDateId(digits: string): boolean {
+  const month = Number(digits.slice(2, 4));
+  const day = Number(digits.slice(4, 6));
+  return month >= 1 && month <= 12 && day >= 1 && day <= 31;
+}
+
+const ID_LABEL =
+  /\b(?:NRIC|MyKad|IC|KP|SSN|TIN|Passport|Identity|National ID|(?<!\b(?:order|invoice|transaction|payment|booking|customer|reference|ref)\s)ID)\b/i;
+const PHONE_LABEL = /\b(?:tel|telephone|phone|mobile|cell|hp|h\/p|fax|whatsapp|call|contact)\b/i;
+
+/** True when a label such as "IC" or "Phone" stands shortly before the match. */
+function hasLabelBefore(label: RegExp, lineText: string, index: number): boolean {
+  return label.test(lineText.slice(Math.max(0, index - PII_LABEL_WINDOW_CHARS), index));
+}
+
+const isUndashedId = (candidate: string) => /^\d{12}$/.test(candidate.trim());
+
+/** Turns "jane [dot] tan (at) example . com" style obfuscation back into a plain address. */
+export function canonicalizeEmail(raw: string): string {
+  return raw
+    .replace(/\s*(?:\[at\]|\(at\))\s*/gi, '@')
+    .replace(/\s*(?:\[dot\]|\(dot\))\s*/gi, '.')
+    .replace(/\s+/g, '');
+}
+
 function maskTailDigits(raw: string, keepLast = 4): string {
   const compact = raw.trim();
   const digits = compact.replace(/\s+/g, '');
@@ -56,7 +94,8 @@ function maskTailDigits(raw: string, keepLast = 4): string {
   return `•••• ${digits.slice(-keepLast)}`;
 }
 
-function maskEmail(raw: string): string {
+function maskEmail(rawInput: string): string {
+  const raw = canonicalizeEmail(rawInput);
   const atIdx = raw.indexOf('@');
   if (atIdx <= 0) return '•••@•••';
   const local = raw.slice(0, atIdx);
@@ -70,8 +109,8 @@ export const PII_RULES: readonly PiiDetectorRule[] = [
     label: 'Card number',
     priority: 100,
     patterns: [
-      /(?<![\d-])\d{4}[ -]\d{4}[ -]\d{4}[ -]\d{1,7}(?![\d-])/g,
-      /(?<![\d-])\d{4}[ -]\d{6}[ -]\d{5}(?![\d-])/g,
+      /(?<![\d-])\d{4}[ .-]\d{4}[ .-]\d{4}[ .-]\d{1,7}(?![\d-])/g,
+      /(?<![\d-])\d{4}[ .-]\d{6}[ .-]\d{5}(?![\d-])/g,
       /(?<![\d-])\d{13,19}(?![\d-])/g,
     ],
     validate: (candidate) => luhnCheck(candidate),
@@ -81,7 +120,11 @@ export const PII_RULES: readonly PiiDetectorRule[] = [
     category: 'iban',
     label: 'IBAN',
     priority: 95,
-    patterns: [/\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/gi],
+    patterns: [
+      /\b[A-Z]{2}\d{2}(?:[ ]?[A-Z0-9]{4}){2,7}(?:[ ]?[A-Z0-9]{1,4})?\b/gi,
+      /\b[A-Z]{2}\d{2}[A-Z0-9](?:[ ]?[A-Z0-9]{5}){2,5}(?:[ ]?[A-Z0-9]{1,5})?\b/gi, // IBAN printed in groups of five
+    ],
+    narrow: withoutTrailingWords,
     validate: (candidate) => ibanMod97Check(candidate),
     mask: (val) => {
       const clean = val.replace(/\s+/g, '').toUpperCase();
@@ -94,6 +137,7 @@ export const PII_RULES: readonly PiiDetectorRule[] = [
     priority: 90,
     patterns: [
       /\b\d{6}-\d{2}-\d{4}\b/g, // 12-digit dashed national ID (e.g., MyKad)
+      /(?<![\d-])\d{12}(?![\d-])/g, // 12-digit national ID printed without dashes (birth date checked below)
       /\b\d{3}-\d{2}-\d{4}\b/g, // 9-digit dashed tax/SSN ID
       /\b[STFGM]\d{7}[A-Z]\b/gi, // 9-char alphanumeric national ID / FIN
       /\b(?:ID|IC|Passport|SSN|TIN|NRIC)\s*(?:No\.?|Number|#|:)\s*([A-Z0-9-]{6,20})\b/gi,
@@ -102,18 +146,26 @@ export const PII_RULES: readonly PiiDetectorRule[] = [
       // Avoid plain dates formatted DD-MM-YYYY or YYYY-MM-DD (handled by fixed segment lengths above)
       const trimmed = candidate.trim();
       if (/^(?:19|20)\d{2}-\d{2}-\d{2}$/.test(trimmed)) return false;
-      void lineText;
-      void idx;
+      if (isUndashedId(trimmed) && !isPlausibleBirthDateId(trimmed) && !hasLabelBefore(ID_LABEL, lineText, idx)) return false;
       return trimmed.length >= 6;
     },
+    // Order and invoice numbers often start with a date too, so an unlabelled one is only a guess.
+    confidence: (candidate, lineText, idx) =>
+      isUndashedId(candidate) && !hasLabelBefore(ID_LABEL, lineText, idx) ? 'low' : 'high',
     mask: (val) => maskTailDigits(val, 4),
   },
   {
     category: 'email',
     label: 'Email',
     priority: 85,
-    patterns: [/[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,120}\.[a-zA-Z]{2,16}/g],
-    validate: (candidate) => {
+    patterns: [
+      /[a-zA-Z0-9._%+-]{1,64}@[a-zA-Z0-9.-]{1,120}\.[a-zA-Z]{2,16}/g,
+      // Spaced or "[at]"/"[dot]" addresses a reader still understands. A dot has spaces on both sides or
+      // on neither, and the ending is letters, so "Dinner @ Marriott. Please" and "3 @ 12.50" do not match.
+      /[a-zA-Z0-9_%+-]{1,40}(?:(?:\.|\s\.\s|\s?(?:\[dot\]|\(dot\))\s?)[a-zA-Z0-9_%+-]{1,40}){0,5}\s?(?:@|\[at\]|\(at\))\s?[a-zA-Z0-9-]{1,60}(?:(?:\.|\s\.\s|\s?(?:\[dot\]|\(dot\))\s?)[a-zA-Z0-9-]{1,60}){0,4}(?:\.|\s\.\s|\s?(?:\[dot\]|\(dot\))\s?)[a-zA-Z]{2,16}(?![a-zA-Z0-9])/gi,
+    ],
+    validate: (rawCandidate) => {
+      const candidate = canonicalizeEmail(rawCandidate);
       const atIdx = candidate.indexOf('@');
       if (atIdx <= 0) return false;
       const domain = candidate.slice(atIdx + 1);
@@ -140,6 +192,10 @@ export const PII_RULES: readonly PiiDetectorRule[] = [
       if (/^\d+\.\d{2}$/.test(trimmed)) return false;
       return true;
     },
+    // Three groups of digits are just as often a table row, unless written or labelled as a phone number.
+    confidence: (candidate, lineText, idx) =>
+      /[+(]/.test(candidate) || hasLabelBefore(PHONE_LABEL, lineText, idx) ? 'high' : 'low',
+    matchesAcrossLines: false,
     mask: (val) => maskTailDigits(val, 4),
   },
 ];

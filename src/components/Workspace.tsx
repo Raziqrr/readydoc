@@ -19,7 +19,6 @@ import {
 } from 'lucide-react';
 import type {
   BlurVariant,
-  CanvasLike,
   DocumentPage,
   ExportArtifact,
   ExportFormat,
@@ -42,6 +41,7 @@ import {
   fitCropRectToAspectRatio,
   getOrientedDimensions,
   isNearFullCrop,
+  rectsIntersect,
   resolveCropAspectRatio,
   rotateStep,
   type CropAspectPreset,
@@ -60,9 +60,24 @@ import {
   resolveSolidColorMode,
 } from '../lib/redact/fill';
 import { projectPiiSuggestions, type ProjectedPiiSuggestion } from '../lib/pii/projection';
-import type { PiiPageScanResult } from '../lib/pii/types';
+import { scanPagesWithVault } from '../lib/pii/scanWithVault';
+import {
+  countReadableSecrets,
+  FIXABLE_FINDING_KINDS,
+  PRE_EXPORT_FINDING,
+  WEAK_REDACTION_MODES,
+  type PreExportFinding,
+  type PreExportReport,
+} from '../lib/preExportCheck';
+import { PRE_EXPORT_COPY } from '../lib/preExportCopy';
+import type { PreExportCheckControls } from './PreExportCheckPanel';
+import { changedPageIds, usePageThumbnails, withThumbnail } from './usePageThumbnails';
+import { usePiiScans } from './usePiiScans';
+import { usePreExportCheck } from './usePreExportCheck';
 import {
   buildLayerForStyle,
+  startingLayers,
+  layersWithoutPage,
   formatDefaultDate,
   getDefaultWatermarkPos,
   WATERMARK_TYPES,
@@ -188,7 +203,7 @@ export function Workspace({
   initialTab = 'watermark',
   initialToolMode = 'preview',
   initialWatermarkStyle = 'palang',
-  initialWatermarkEnabled = true,
+  initialWatermarkEnabled = false,
   initialTargetBytes = 1_000_000,
   initialExportFormat = 'pdf',
   lockExportFormat = false,
@@ -211,8 +226,6 @@ export function Workspace({
     toolMode: initialToolMode === 'crop' ? 'preview' : initialToolMode,
   });
   const handleTrySampleRef = useRef<() => void>(() => {});
-  const createdThumbUrlsRef = useRef<Set<string>>(new Set());
-  const thumbJobGenRef = useRef<Map<string, number>>(new Map());
   const pointerOverCanvasRef = useRef<boolean>(false);
   const latestShortcutDispatchRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
@@ -293,16 +306,13 @@ export function Workspace({
   }, []);
 
   const [history, setHistory] = useState<StudioHistory>(() => {
-    const initialLayer = {
-      ...buildLayerForStyle(initialWatermarkStyle, formatDefaultDate()),
-      enabled: initialWatermarkEnabled,
-    };
+    const initialLayers = startingLayers(initialWatermarkStyle, initialWatermarkEnabled, formatDefaultDate());
     return {
       present: {
         pages: [],
-        layers: [initialLayer],
+        layers: initialLayers,
         activePageId: null,
-        activeLayerId: initialLayer.id,
+        activeLayerId: initialLayers[0]?.id ?? null,
       },
       past: [],
       future: [],
@@ -364,8 +374,26 @@ export function Workspace({
     resolvedFormat: ExportFormat;
     isOverBudget?: boolean;
     isVerificationBlocked?: boolean;
+    readableSecrets?: number;
   } | null>(null);
   const ramVaultRef = useRef<SessionRamVault>(new SessionRamVault());
+  const preExport = usePreExportCheck();
+  const dismissPreExportReport = preExport.dismiss;
+  /** Raised on every change that can alter what an export would show; `session` only when it is discarded. */
+  const contentRevisionRef = useRef({ edits: 0, session: 0 });
+  /** An earlier check result no longer applies once the document changed. */
+  const noteContentChange = useCallback(() => {
+    contentRevisionRef.current.edits += 1;
+    dismissPreExportReport();
+    setLastExportSummary((receipt) => (receipt && !receipt.outdated ? { ...receipt, outdated: true } : receipt));
+  }, [dismissPreExportReport]);
+  /** Shows the receipt of a file made from the content as it was at edit number `edits`. */
+  function showReceipt(receipt: ExportReceiptSummary, edits: number) {
+    setLastExportSummary({ ...receipt, outdated: contentRevisionRef.current.edits !== edits });
+    setHasCompletedExport(true);
+  }
+  /** Set from the click until the export ends, so a second click cannot start another one. */
+  const exportInFlightRef = useRef(false);
   const [pdfPasswordEnabled, setPdfPasswordEnabled] = useState<boolean>(initialPdfPasswordEnabled);
   const [pdfPassword, setPdfPassword] = useState<string>('');
   const [lockedPdfFiles, setLockedPdfFiles] = useState<LockedPdfPromptFile[]>([]);
@@ -383,7 +411,8 @@ export function Workspace({
     });
   }, []);
 
-  const [piiScansByPage, setPiiScansByPage] = useState<Record<string, PiiPageScanResult>>({});
+  const piiScans = usePiiScans(ramVaultRef);
+  const piiScansByPage = piiScans.scansByPage;
   const [ignoredPiiIds, setIgnoredPiiIds] = useState<string[]>([]);
   const [piiScanning, setPiiScanning] = useState<boolean>(false);
 
@@ -420,14 +449,12 @@ export function Workspace({
     toastTimerRef.current = setTimeout(() => setStatusToast(null), 2600);
   }, []);
 
-  useEffect(() => {
-    const urls = createdThumbUrlsRef.current;
-    return () => {
+  useEffect(
+    () => () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
-      for (const url of urls) URL.revokeObjectURL(url);
-      urls.clear();
-    };
-  }, []);
+    },
+    []
+  );
 
   useEffect(() => {
     if (pages.length > 0 || typeof window === 'undefined') return;
@@ -481,64 +508,22 @@ export function Workspace({
         };
       });
       clearPendingExport();
+      noteContentChange();
     },
-    [clearPendingExport]
+    [clearPendingExport, noteContentChange]
   );
 
-  const refreshPageThumbnail = useCallback(
-    async (pageSnapshot: DocumentPage) => {
-      const nextGen = (thumbJobGenRef.current.get(pageSnapshot.id) ?? 0) + 1;
-      thumbJobGenRef.current.set(pageSnapshot.id, nextGen);
-      let src: CanvasLike | null = null;
-      let rendered: CanvasLike | null = null;
-      let purgeCanvasFn: ((canvas: CanvasLike | null | undefined) => void) | null = null;
-      try {
-        const [{ decodePageSourceToCanvas }, { renderPageToCanvas }, canvasLifecycle] =
-          await Promise.all([
-            import('../lib/ingest'),
-            import('../lib/compositor'),
-            import('../lib/canvasLifecycle'),
-          ]);
-        purgeCanvasFn = canvasLifecycle.purgeCanvas;
-        const pw =
-          pageSnapshot.sourceType === 'pdf'
-            ? await ramVaultRef.current.getPassword(pageSnapshot.sourceBlob)
-            : undefined;
-        src = await decodePageSourceToCanvas(
-          pageSnapshot,
-          360,
-          canvasLifecycle.browserCanvasFactory,
-          undefined,
-          pw
-        );
-        if (thumbJobGenRef.current.get(pageSnapshot.id) !== nextGen) return;
-        rendered = renderPageToCanvas(
-          src,
-          pageSnapshot,
-          [],
-          280,
-          canvasLifecycle.browserCanvasFactory
-        );
-        const blob = await canvasLifecycle.canvasToBlob(rendered, 'image/jpeg', 0.72);
-        const url = URL.createObjectURL(blob);
-        if (thumbJobGenRef.current.get(pageSnapshot.id) !== nextGen) {
-          URL.revokeObjectURL(url);
-          return;
-        }
-        createdThumbUrlsRef.current.add(url);
-        updatePresent((cur) => ({
-          ...cur,
-          pages: cur.pages.map((p) => (p.id === pageSnapshot.id ? { ...p, thumbnailUrl: url } : p)),
-        }));
-      } catch {
-        // Keep existing thumbnail if offscreen re-render fails.
-      } finally {
-        purgeCanvasFn?.(rendered);
-        purgeCanvasFn?.(src);
-      }
-    },
-    [updatePresent]
-  );
+  /** Undo and redo steps get the new preview too, or going back to one would bring back an outdated picture. */
+  const showThumbnail = useCallback((drawn: DocumentPage, thumbnailUrl: string) => {
+    const update = (step: StudioSnapshot) => ({ ...step, pages: withThumbnail(step.pages, drawn, thumbnailUrl) });
+    setHistory(({ past, present, future }) => ({
+      past: past.map(update),
+      present: update(present),
+      future: future.map(update),
+    }));
+  }, []);
+  const thumbnails = usePageThumbnails(pagesRef, ramVaultRef, showThumbnail);
+  const refreshThumbnails = thumbnails.refresh;
 
   useEffect(() => {
     const dialog = shortcutsDialogRef.current;
@@ -564,8 +549,10 @@ export function Workspace({
   }, [shortcutsHelpOpen]);
 
   const handleUndo = useCallback(() => {
-    if (history.past.length === 0) return;
+    const target = history.past.at(-1);
+    if (!target) return;
     lastCoalesceRef.current = null;
+    refreshThumbnails(changedPageIds(history.present.pages, target.pages));
     setHistory((prev) => {
       if (prev.past.length === 0) return prev;
       const target = prev.past[prev.past.length - 1];
@@ -581,12 +568,15 @@ export function Workspace({
     setEyedropperActive(false);
     setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? cropOriginRef.current.toolMode : cur));
+    noteContentChange();
     showStatusToast('Undid last change');
-  }, [history.past.length, showStatusToast]);
+  }, [history.past, history.present, noteContentChange, refreshThumbnails, showStatusToast]);
 
   const handleRedo = useCallback(() => {
-    if (history.future.length === 0) return;
+    const target = history.future.at(0);
+    if (!target) return;
     lastCoalesceRef.current = null;
+    refreshThumbnails(changedPageIds(history.present.pages, target.pages));
     setHistory((prev) => {
       if (prev.future.length === 0) return prev;
       const [target, ...rest] = prev.future;
@@ -602,8 +592,9 @@ export function Workspace({
     setEyedropperActive(false);
     setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? cropOriginRef.current.toolMode : cur));
+    noteContentChange();
     showStatusToast('Redid change');
-  }, [history.future.length, showStatusToast]);
+  }, [history.future, history.present, noteContentChange, refreshThumbnails, showStatusToast]);
 
   useEffect(() => {
     function onWindowKeyDown(e: KeyboardEvent) {
@@ -658,20 +649,15 @@ export function Workspace({
   }, []);
 
   function handleResetToHome() {
-    for (const url of createdThumbUrlsRef.current) URL.revokeObjectURL(url);
-    createdThumbUrlsRef.current.clear();
-    thumbJobGenRef.current.clear();
+    thumbnails.reset();
     lastCoalesceRef.current = null;
-    const freshLayer = {
-      ...buildLayerForStyle(initialWatermarkStyle, formatDefaultDate()),
-      enabled: initialWatermarkEnabled,
-    };
+    const freshLayers = startingLayers(initialWatermarkStyle, initialWatermarkEnabled, formatDefaultDate());
     setHistory({
       present: {
         pages: [],
-        layers: [freshLayer],
+        layers: freshLayers,
         activePageId: null,
-        activeLayerId: freshLayer.id,
+        activeLayerId: freshLayers[0]?.id ?? null,
       },
       past: [],
       future: [],
@@ -686,6 +672,8 @@ export function Workspace({
     setSelectedRedactionIds([]);
     setLastExportSummary(null);
     clearPendingExport();
+    contentRevisionRef.current.session += 1;
+    noteContentChange();
     setPdfPasswordEnabled(initialPdfPasswordEnabled);
     setPdfPassword('');
     setLockedPdfFiles([]);
@@ -694,7 +682,7 @@ export function Workspace({
     setConfirmResetOpen(false);
     setStatusToast(null);
     setExportStep(null);
-    setPiiScansByPage({});
+    piiScans.reset();
     setIgnoredPiiIds([]);
     setPiiScanning(false);
     setErrors([]);
@@ -747,7 +735,7 @@ export function Workspace({
           const loadedBlobs = new Set<Blob>(result.pages.map((p) => p.sourceBlob));
           setLockedPdfFiles((prev) => prev.filter((item) => !loadedBlobs.has(item.file)));
           for (const p of result.pages) {
-            if (p.thumbnailUrl) createdThumbUrlsRef.current.add(p.thumbnailUrl);
+            thumbnails.adopt(p.thumbnailUrl);
           }
           if (pagesRef.current.length === 0) {
             if (!filenameTouched) {
@@ -762,24 +750,10 @@ export function Workspace({
             pages: [...cur.pages, ...result.pages],
             activePageId: cur.activePageId ?? result.pages[0].id,
           }));
+          noteContentChange();
           trackToolEvent('file_added', { page_count: result.pages.length, tool_tab: activeTab });
-          if (activeTab === 'redact' || leakNotice) {
-            const firstPdf = result.pages.find((p) => p.sourceType === 'pdf');
-            if (firstPdf) {
-              try {
-                const pwSnap = await ramVaultRef.current.exportPasswordSnapshot([firstPdf.sourceBlob]);
-                try {
-                  const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
-                  const scanned = await scanDocumentPagesForPii([firstPdf], undefined, pwSnap);
-                  setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
-                } finally {
-                  pwSnap.clear();
-                }
-              } catch {
-                // Non-fatal background PII scan: keep imported pages editable.
-              }
-            }
-          }
+          // Read every PDF page in the background so the pre-export check (and Hide all) already know them.
+          piiScans.scanInBackground(result.pages);
         }
       } finally {
         setIngesting(false);
@@ -787,8 +761,20 @@ export function Workspace({
         setPendingLargeFiles(null);
       }
     },
-    [activeTab, filenameTouched, formatTouched, getInitialPassword, leakNotice, lockExportFormat, updatePresent]
+    [activeTab, filenameTouched, formatTouched, getInitialPassword, lockExportFormat, noteContentChange, piiScans.scanInBackground, thumbnails.adopt, updatePresent]
   );
+
+  function replaceLayers(enabled: boolean) {
+    const next = startingLayers(initialWatermarkStyle, enabled, formatDefaultDate());
+    updatePresent((cur) => ({ ...cur, layers: next, activeLayerId: next[0]?.id ?? null }));
+  }
+
+  /** The start screen offers tools as alternatives, so only the Watermark tool may bring a watermark along. */
+  function chooseStartingTool(tab: InspectorTab, mode: StageToolMode) {
+    setActiveTab(tab);
+    setToolMode(mode);
+    if (tab !== activeTab) replaceLayers(tab === 'watermark' && initialWatermarkEnabled);
+  }
 
   async function handleTrySample() {
     if (ingesting) return;
@@ -817,8 +803,7 @@ export function Workspace({
     try {
       const { createSampleMockIdPage } = await import('../lib/sample');
       const samplePage = await createSampleMockIdPage();
-      samplePage.applyWatermark = initialWatermarkEnabled || activeTab === 'watermark';
-      if (samplePage.thumbnailUrl) createdThumbUrlsRef.current.add(samplePage.thumbnailUrl);
+      thumbnails.adopt(samplePage.thumbnailUrl);
       if (pagesRef.current.length === 0) {
         if (!filenameTouched) {
           setBaseFilename('sample-mock-id-readydoc');
@@ -827,11 +812,21 @@ export function Workspace({
           setExportFormat(inferExportFormatFromPages([samplePage]));
         }
       }
+      // The sample shows the tool off, but its watermark must not reach the user's own files.
+      const sampleLayers =
+        activeTab === 'watermark' && layers.length === 0
+          ? startingLayers(initialWatermarkStyle, true, formatDefaultDate()).map(
+              (layer): WatermarkLayer => ({ ...layer, pageScope: 'selected', pageIds: [samplePage.id] })
+            )
+          : [];
       updatePresent((cur) => ({
         ...cur,
         pages: [...cur.pages, samplePage],
         activePageId: cur.activePageId ?? samplePage.id,
+        layers: [...cur.layers, ...sampleLayers],
+        activeLayerId: cur.activeLayerId ?? sampleLayers[0]?.id ?? null,
       }));
+      noteContentChange();
       trackToolEvent('sample_tried', { tool_tab: activeTab });
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Unable to generate sample ID.']);
@@ -870,17 +865,17 @@ export function Workspace({
   }, [initialFiles, handleFilesConfirmed]);
 
   function handleDeletePage(id: string) {
-    setPiiScansByPage((prev) => {
-      if (!(id in prev)) return prev;
-      const next = { ...prev };
-      delete next[id];
-      return next;
-    });
+    piiScans.forget(id);
     applyStudioEdit((cur) => {
       const nextPages = cur.pages.filter((p) => p.id !== id);
+      // Without pages the start screen is back, where only the Watermark tool brings a watermark along.
+      const startsOver = nextPages.length === 0 && activeTab !== 'watermark';
+      const nextLayers = startsOver ? [] : layersWithoutPage(cur.layers, id);
       return {
         ...cur,
         pages: nextPages,
+        layers: nextLayers,
+        activeLayerId: nextLayers.some((l) => l.id === cur.activeLayerId) ? cur.activeLayerId : nextLayers[0]?.id ?? null,
         activePageId: cur.activePageId === id ? nextPages[0]?.id ?? null : cur.activePageId,
       };
     });
@@ -914,7 +909,7 @@ export function Workspace({
       coalesceKey
     );
     if (refreshThumb) {
-      void refreshPageThumbnail(nextPage);
+      refreshThumbnails([nextPage.id]);
     }
   }
 
@@ -936,7 +931,7 @@ export function Workspace({
     }));
     setCropDraft(null);
     setCropDirty(false);
-    void refreshPageThumbnail(nextPage);
+    refreshThumbnails([nextPage.id]);
     if (normalizedCrop) {
       const dims = getOrientedDimensions(activePage.width, activePage.height, nextPage.prep);
       showStatusToast(`Crop applied (${dims.width}×${dims.height} px)`);
@@ -1106,10 +1101,11 @@ export function Workspace({
     }));
   }
 
-  function buildRedactionBoxFromSuggestion(
+  /** One box per line of text, so a wrapped secret does not black out what stands beside it. */
+  function buildRedactionBoxesFromSuggestion(
     suggestion: ProjectedPiiSuggestion,
     customLabel?: string
-  ): RedactionBox {
+  ): RedactionBox[] {
     const mode: RedactionMode =
       activeRedactionMode === 'pixelate' ||
       activeRedactionMode === 'auto-bg' ||
@@ -1118,9 +1114,9 @@ export function Workspace({
         ? activeRedactionMode
         : resolveSolidColorMode(activeRedactionColor);
     const includeColor = isColorFillMode(mode);
-    return {
+    return suggestion.parts.map(({ box }) => ({
       id: `box-${Math.random().toString(36).slice(2, 9)}`,
-      ...suggestion.stageRect,
+      ...box,
       mode,
       color: includeColor ? activeRedactionColor : undefined,
       blurBlockSize: mode === 'pixelate' ? activeBlurBlockSize : undefined,
@@ -1128,7 +1124,7 @@ export function Workspace({
       patternVariant: mode === 'pattern' ? activePatternVariant : undefined,
       maskChar: mode === 'mask-stars' ? activeMaskChar : undefined,
       label: customLabel ?? `${suggestion.label} · ${suggestion.maskedPreview}`,
-    };
+    }));
   }
 
   function handleSampleColorFromDocument(hex: string) {
@@ -1162,9 +1158,7 @@ export function Workspace({
     setPiiScanning(true);
     setErrors([]);
     try {
-      const { scanDocumentPagesForPii } = await import('../lib/pii/pdfTextScanner');
-      const scanned = await scanDocumentPagesForPii([activePage]);
-      setPiiScansByPage((prev) => ({ ...prev, ...scanned }));
+      await piiScans.scanPages([activePage], { force: true });
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Unable to scan this PDF page locally.']);
     } finally {
@@ -1173,19 +1167,19 @@ export function Workspace({
   }
 
   function handleApplyPiiSuggestion(suggestion: ProjectedPiiSuggestion) {
-    const newBox = buildRedactionBoxFromSuggestion(suggestion);
+    const newBoxes = buildRedactionBoxesFromSuggestion(suggestion);
     updateActivePage(
-      (p) => ({ ...p, redactions: [...p.redactions, newBox] }),
+      (p) => ({ ...p, redactions: [...p.redactions, ...newBoxes] }),
       undefined,
       true
     );
-    setSelectedRedactionIds([newBox.id]);
+    setSelectedRedactionIds(newBoxes.map((b) => b.id));
     setToolMode('redact');
   }
 
   function handleApplyAllPii() {
     if (!activePage || activePiiSuggestions.length === 0) return;
-    const newBoxes = activePiiSuggestions.map((s) => buildRedactionBoxFromSuggestion(s));
+    const newBoxes = activePiiSuggestions.flatMap((s) => buildRedactionBoxesFromSuggestion(s));
     updateActivePage(
       (p) => ({ ...p, redactions: [...p.redactions, ...newBoxes] }),
       undefined,
@@ -1281,7 +1275,7 @@ export function Workspace({
         boxCount += projected.length;
         boxesByPageId.set(
           page.id,
-          projected.map((s) => buildRedactionBoxFromSuggestion(s, keywordLabel))
+          projected.flatMap((s) => buildRedactionBoxesFromSuggestion(s, keywordLabel))
         );
       }
 
@@ -1293,6 +1287,7 @@ export function Workspace({
             return extra ? { ...p, redactions: [...p.redactions, ...extra] } : p;
           }),
         }));
+        refreshThumbnails(boxesByPageId.keys());
         const activeExtras = activePage ? boxesByPageId.get(activePage.id) : undefined;
         if (activeExtras?.length) {
           setSelectedRedactionIds(activeExtras.map((b) => b.id));
@@ -1312,7 +1307,9 @@ export function Workspace({
     artifact: ExportArtifact,
     usedTargetBytes: number | null,
     resolvedFormat: ExportFormat,
-    unverifiedOverride = false
+    unverifiedOverride = false,
+    edits = contentRevisionRef.current.edits,
+    readableSecrets?: number
   ) {
     const files =
       artifact.extraFiles && artifact.extraFiles.length > 0
@@ -1328,18 +1325,21 @@ export function Workspace({
     }
 
     setPendingBlockedExport(null);
-    setLastExportSummary({
-      filename: artifact.filename,
-      fileCount: files.length,
-      totalBytes: artifact.totalBytes,
-      targetBytes: usedTargetBytes,
-      lowRes: artifact.lowResolutionWarning,
-      unverifiedOverride,
-      verification: artifact.verification,
-      files,
-      perFileSummaries: artifact.perFileSummaries,
-    });
-    setHasCompletedExport(true);
+    showReceipt(
+      {
+        filename: artifact.filename,
+        fileCount: files.length,
+        totalBytes: artifact.totalBytes,
+        targetBytes: usedTargetBytes,
+        lowRes: artifact.lowResolutionWarning,
+        unverifiedOverride,
+        readableSecrets,
+        verification: artifact.verification,
+        files,
+        perFileSummaries: artifact.perFileSummaries,
+      },
+      edits
+    );
     trackToolEvent('export_downloaded', {
       format: resolvedFormat,
       page_count: pagesRef.current.length,
@@ -1383,7 +1383,9 @@ export function Workspace({
       artifact,
       pendingBlockedExport.targetBytes,
       pendingBlockedExport.resolvedFormat,
-      Boolean(pendingBlockedExport.isVerificationBlocked)
+      Boolean(pendingBlockedExport.isVerificationBlocked),
+      undefined,
+      pendingBlockedExport.readableSecrets
     );
   }
 
@@ -1407,16 +1409,132 @@ export function Workspace({
     }
   }
 
-  async function handleExport() {
-    if (pages.length === 0 || exporting || pendingBlockedExport || confirmResetOpen) return;
+  function runPreExportCheck(pagesToCheck: readonly DocumentPage[]): Promise<PreExportReport> {
+    return preExport.run({
+      pages: pagesToCheck,
+      ignoredIds: ignoredPiiSet,
+      getScans: () => piiScans.scansRef.current,
+      whenIdle: piiScans.whenIdle,
+      scan: (missing) => scanPagesWithVault(missing, ramVaultRef.current),
+      onScanned: piiScans.mergeResults,
+    });
+  }
+
+  /** Always solid: a fix for "might still be readable" must not itself be reversible. */
+  function buildSolidBoxesFromFinding(finding: PreExportFinding): RedactionBox[] {
+    const mode = resolveSolidColorMode(activeRedactionColor);
+    return (finding.stageBoxes ?? []).map((box) => ({
+      id: `box-${Math.random().toString(36).slice(2, 9)}`,
+      ...box,
+      mode,
+      color: isColorFillMode(mode) ? activeRedactionColor : undefined,
+      label: [finding.label, finding.maskedPreview].filter(Boolean).join(' · '),
+    }));
+  }
+
+  /** Swaps every blur that touches the finding for solid black. */
+  function makeSolidOver(redactions: RedactionBox[], finding: PreExportFinding): RedactionBox[] {
+    const targets = finding.stageBoxes ?? [];
+    return redactions.map((box) =>
+      WEAK_REDACTION_MODES.includes(box.mode) && targets.some((target) => rectsIntersect(box, target))
+        ? { ...box, mode: 'solid-black', color: undefined, blurBlockSize: undefined, blurVariant: undefined }
+        : box
+    );
+  }
+
+  /** Covers what the check found (adds solid boxes, swaps blur for solid black), then checks again. */
+  function applyPreExportFixes(findings: readonly PreExportFinding[]) {
+    const patched = new Map<string, DocumentPage>();
+    for (const finding of findings) {
+      const page = patched.get(finding.pageId) ?? pagesRef.current.find((p) => p.id === finding.pageId);
+      if (!page || !finding.stageBoxes?.length) continue;
+      patched.set(page.id, {
+        ...page,
+        redactions:
+          finding.kind === PRE_EXPORT_FINDING.WEAK_MODE
+            ? makeSolidOver(page.redactions, finding)
+            : [...page.redactions, ...buildSolidBoxesFromFinding(finding)],
+      });
+    }
+    if (patched.size === 0) return;
+
+    applyStudioEdit((cur) => ({ ...cur, pages: cur.pages.map((p) => patched.get(p.id) ?? p) }));
+    void runPreExportCheck(pagesRef.current.map((p) => patched.get(p.id) ?? p));
+    refreshThumbnails(patched.keys());
+  }
+
+  const preExportControls: PreExportCheckControls = {
+    enabled: preExport.enabled,
+    onEnabledChange: (enabled) => {
+      preExport.setEnabled(enabled);
+      if (!enabled) preExport.dismiss();
+    },
+    locked: exporting,
+    running: preExport.running,
+    showProgress: !exporting,
+    report: preExport.report,
+    scanProgress: piiScans.progress,
+    onGoToPage: (pageId) => {
+      selectPageById(pageId);
+      setActiveTab('redact');
+    },
+    onFixFinding: (finding) => applyPreExportFixes([finding]),
+    onFixAll: () =>
+      applyPreExportFixes((preExport.report?.findings ?? []).filter((f) => FIXABLE_FINDING_KINDS.includes(f.kind))),
+    onExportAnyway: () => {
+      trackToolEvent('pre_export_check', { result: 'overridden' });
+      const readableSecrets = preExport.report ? countReadableSecrets(preExport.report) : 0;
+      preExport.dismiss();
+      void handleExport({ readableSecrets });
+    },
+    onRecheck: () => void runPreExportCheck(pagesRef.current),
+    onDismiss: preExport.dismiss,
+  };
+
+  /** `readableSecrets` is set when the user chose to export past the leak check, which is then not run again. */
+  async function handleExport({ readableSecrets }: { readableSecrets?: number } = {}) {
+    if (pages.length === 0 || exportInFlightRef.current || pendingBlockedExport || confirmResetOpen) return;
     if (exportFormat === 'pdf' && pdfPasswordEnabled && pdfPassword.length === 0) {
       setErrors(['Enter a password or uncheck "Protect PDF with password" before downloading.']);
       setActiveTab('export');
       return;
     }
+    exportInFlightRef.current = true;
+    setExporting(true);
+    try {
+      if (preExport.enabled && readableSecrets === undefined && !(await passesPreExportCheck())) return;
+      await exportCheckedPages(readableSecrets);
+    } finally {
+      exportInFlightRef.current = false;
+      setExporting(false);
+      setExportProgress(null);
+      setExportStep(null);
+    }
+  }
+
+  /** Runs the check on the pages about to be exported. False means: do not export them. */
+  async function passesPreExportCheck(): Promise<boolean> {
+    const { edits, session } = contentRevisionRef.current;
+    setExportProgress(PRE_EXPORT_COPY.checking);
+    const report = await runPreExportCheck(pages);
+    if (contentRevisionRef.current.session !== session) return false;
+    if (contentRevisionRef.current.edits !== edits) {
+      // Exporting now would leave the latest edit out of the file.
+      showStatusToast(PRE_EXPORT_COPY.changedDuringCheck);
+      return false;
+    }
+    // Only the outcome: how much was found says something about the document.
+    trackToolEvent('pre_export_check', { result: report.passed ? 'passed' : 'blocked' });
+    if (!report.passed) {
+      setActiveTab('export');
+    }
+    return report.passed;
+  }
+
+  async function exportCheckedPages(readableSecrets?: number) {
+    const { edits } = contentRevisionRef.current;
     const activePdfPassword =
       exportFormat === 'pdf' && pdfPasswordEnabled ? pdfPassword : undefined;
-    setExporting(true);
     setExportProgress('Preparing files in browser…');
     setExportStep({ current: 0, total: pages.length });
     setErrors([]);
@@ -1454,17 +1572,20 @@ export function Workspace({
         } finally {
           snap.clear();
         }
-        setLastExportSummary({
-          filename: `${bundle.files.length} files`,
-          fileCount: bundle.files.length,
-          totalBytes: bundle.totalBytes,
-          targetBytes,
-          lowRes: bundle.lowResolutionWarning,
-          unverifiedOverride: bundle.anyVerificationFailed,
-          files: bundle.files,
-          perFileSummaries: bundle.summaries,
-        });
-        setHasCompletedExport(true);
+        showReceipt(
+          {
+            filename: `${bundle.files.length} files`,
+            fileCount: bundle.files.length,
+            totalBytes: bundle.totalBytes,
+            targetBytes,
+            lowRes: bundle.lowResolutionWarning,
+            unverifiedOverride: bundle.anyVerificationFailed,
+            readableSecrets,
+            files: bundle.files,
+            perFileSummaries: bundle.summaries,
+          },
+          edits
+        );
         setActiveTab('export');
         trackToolEvent('export_downloaded', {
           format: exportFormat,
@@ -1537,17 +1658,14 @@ export function Workspace({
           resolvedFormat,
           isOverBudget,
           isVerificationBlocked,
+          readableSecrets,
         });
         return;
       }
 
-      deliverExportArtifact(artifact, targetBytes, resolvedFormat, false);
+      deliverExportArtifact(artifact, targetBytes, resolvedFormat, false, edits, readableSecrets);
     } catch (err) {
       setErrors([err instanceof Error ? err.message : 'Export failed.']);
-    } finally {
-      setExporting(false);
-      setExportProgress(null);
-      setExportStep(null);
     }
   }
 
@@ -1957,10 +2075,7 @@ export function Workspace({
                     type="button"
                     role="tab"
                     aria-selected={active}
-                    onClick={() => {
-                      setActiveTab(id);
-                      setToolMode(mode);
-                    }}
+                    onClick={() => chooseStartingTool(id, mode)}
                     className={`inline-flex min-h-[38px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1.5 text-[11px] font-bold transition-[background-color,color,border-color,box-shadow] sm:min-h-0 sm:gap-1.5 sm:px-3 sm:text-xs ${
                       active
                         ? 'border border-slate-900 bg-[#55abff] text-slate-950 shadow-[0_2px_0_#0f172a]'
@@ -2029,7 +2144,7 @@ export function Workspace({
               ) : (
                 <div className="grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2">
                   {WATERMARK_TYPES.map((wt) => {
-                    const selected = primaryType === wt.style && layers[0]?.enabled !== false;
+                    const selected = layers[0]?.style === wt.style && layers[0].enabled;
                     return (
                       <button
                         key={wt.style}
@@ -2749,9 +2864,16 @@ export function Workspace({
               onApplyPiiSuggestion={handleApplyPiiSuggestion}
               onApplyAllPii={handleApplyAllPii}
               onKeywordRedactAll={handleKeywordRedactAll}
-              onIgnorePii={(id) => setIgnoredPiiIds((prev) => (prev.includes(id) ? prev : [...prev, id]))}
-              onResetIgnoredPii={() => setIgnoredPiiIds([])}
+              onIgnorePii={(id) => {
+                setIgnoredPiiIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
+                noteContentChange();
+              }}
+              onResetIgnoredPii={() => {
+                setIgnoredPiiIds([]);
+                noteContentChange();
+              }}
               leakNotice={leakNotice}
+              preExportCheck={preExportControls}
             />
           </div>
           </Suspense>

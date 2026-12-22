@@ -295,7 +295,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialTab: 'watermark',
     initialToolMode: 'preview',
     initialWatermarkStyle: 'palang',
-    initialWatermarkEnabled: true,
+    initialWatermarkEnabled: false,
     initialExportFormat: 'pdf',
     lockExportFormat: true,
     initialTargetBytes: 1_000_000,

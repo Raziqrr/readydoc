@@ -1515,36 +1515,41 @@ export function StageCanvas({
             {/* Clickable PII Suggestion Ghost Outlines */}
             {toolMode === 'redact' &&
               onApplyPiiSuggestion &&
-              piiSuggestions.map((s) => {
+              piiSuggestions.flatMap((s) => {
                 const placement = piiPlacements[s.id];
                 const vPosClass = placement?.verticalSide === 'bottom' ? '-bottom-4.5 sm:-bottom-5' : '-top-4.5 sm:-top-5';
                 const hPosClass = placement?.horizontalAlign === 'right' ? 'right-0' : 'left-0';
                 const visClass = placement?.compactHoverOnly
                   ? 'opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100 transition-opacity'
                   : '';
-                return (
+                // A secret wrapped over two lines gets an outline on each; only the first is announced.
+                return s.parts.map(({ box }, partIndex) => (
                   <button
-                    key={s.id}
+                    key={`${s.id}-${partIndex}`}
                     type="button"
+                    tabIndex={partIndex === 0 ? undefined : -1}
+                    aria-hidden={partIndex === 0 ? undefined : true}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onApplyPiiSuggestion(s)}
                     aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
                     title={`Click to hide ${s.label.toLowerCase()} (${s.maskedPreview})`}
                     style={{
-                      left: `${s.stageRect.x * 100}%`,
-                      top: `${s.stageRect.y * 100}%`,
-                      width: `${s.stageRect.width * 100}%`,
-                      height: `${s.stageRect.height * 100}%`,
+                      left: `${box.x * 100}%`,
+                      top: `${box.y * 100}%`,
+                      width: `${box.width * 100}%`,
+                      height: `${box.height * 100}%`,
                     }}
                     className="group absolute z-10 pointer-events-none cursor-pointer rounded-[3px] border-2 border-dashed border-[#155ec2] bg-[#55abff]/15 transition-colors hover:bg-[#55abff]/35 focus-visible:outline-2 focus-visible:outline-[#155ec2] sm:pointer-events-auto"
                   >
-                    <span
-                      className={`rd-pii-chip pointer-events-none absolute hidden whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white shadow sm:inline-block ${vPosClass} ${hPosClass} ${visClass}`}
-                    >
-                      {s.label}
-                    </span>
+                    {partIndex === 0 && (
+                      <span
+                        className={`rd-pii-chip pointer-events-none absolute hidden whitespace-nowrap rounded bg-slate-900 px-1.5 py-0.5 text-[10px] leading-none font-bold text-white shadow sm:inline-block ${vPosClass} ${hPosClass} ${visClass}`}
+                      >
+                        {s.label}
+                      </span>
+                    )}
                   </button>
-                );
+                ));
               })}
 
             {/* 8-Handle Resizable Cover Boxes */}

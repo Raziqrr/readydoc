@@ -46,6 +46,15 @@ export function parsePageRange(expr: string, totalPages: number): Set<number> {
   return result;
 }
 
+/** 1-based numbers of the pages a layer limited to some pages is meant for, whether or not it is shown. */
+export function layerPageNumbers(
+  { pageRange, pageIds = [] }: Pick<WatermarkLayer, 'pageRange' | 'pageIds'>,
+  pages: readonly DocumentPage[]
+): number[] {
+  const range = pageRange?.trim() ? parsePageRange(pageRange, pages.length) : null;
+  return pages.flatMap((page, index) => ((range ? range.has(index + 1) : pageIds.includes(page.id)) ? [index + 1] : []));
+}
+
 /**
  * Returns true if the layer is active and targets the given page.
  */
