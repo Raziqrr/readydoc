@@ -7,6 +7,11 @@ export default defineConfig({
   output: 'static',
   site: 'https://readydoc.dev',
   trailingSlash: 'always',
+  build: {
+    // Keep styles in the document head. As a separate file, a third-party script can force layout
+    // before the CSS arrives, and the whole page then jumps once it does.
+    inlineStylesheets: 'always',
+  },
   integrations: [
     react(),
     AstroPWA({
