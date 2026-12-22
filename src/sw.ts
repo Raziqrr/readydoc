@@ -1,7 +1,11 @@
 /// <reference lib="webworker" />
 import { clientsClaim } from '@vite-pwa/workbox-swkit/core';
 import { ExpirationPlugin } from '@vite-pwa/workbox-swkit/expiration';
-import { cleanupOutdatedCaches, precacheAndRoute } from '@vite-pwa/workbox-swkit/precaching';
+import {
+  cleanupOutdatedCaches,
+  precacheAndRoute,
+  PrecacheFallbackPlugin,
+} from '@vite-pwa/workbox-swkit/precaching';
 import { registerRoute } from '@vite-pwa/workbox-swkit/routing';
 import { NetworkFirst } from '@vite-pwa/workbox-swkit/strategies';
 import { commitSavedPages, prepareSavedPages } from './lib/offline/savedPages';
@@ -40,6 +44,9 @@ registerRoute(
   new NetworkFirst({
     cacheName: PAGES_CACHE,
     networkTimeoutSeconds: 4,
-    plugins: [new ExpirationPlugin({ maxEntries: MAX_PAGES, maxAgeSeconds: 7 * SECONDS_PER_DAY })],
+    plugins: [
+      new ExpirationPlugin({ maxEntries: MAX_PAGES, maxAgeSeconds: 7 * SECONDS_PER_DAY }),
+      new PrecacheFallbackPlugin({ fallbackURL: '/offline/' }),
+    ],
   })
 );
