@@ -38,8 +38,8 @@ const save = async (path: string, body: string) =>
 const saved = async (path: string) => (await (await caches.open(PAGES)).match(path))?.text();
 const prepare = (
   fetchPage: (url: string, init: RequestInit) => Promise<Response> = async () => new Response('new'),
-  maxPages = 50
-) => prepareSavedPages({ caches, cacheName: PAGES, fetchPage, maxPages });
+  { maxPages = 50, openPages = [] as string[] } = {}
+) => prepareSavedPages({ caches, cacheName: PAGES, fetchPage, openPages, maxPages });
 const commit = () => commitSavedPages({ caches, cacheName: PAGES });
 
 beforeEach(() => {
@@ -137,12 +137,27 @@ describe('saved pages across an update', () => {
       await new Promise((resolve) => setTimeout(resolve, 1));
       active--;
       return new Response('new');
-    }, 12);
+    }, { maxPages: 12 });
     await commit();
     expect(peak).toBe(5);
     expect(fetched).toHaveLength(12);
     expect(await saved('/19/')).toBe('new');
     expect(await saved('/0/')).toBeUndefined();
+  });
+
+  it('saves pages that are open on a first visit', async () => {
+    await prepare(undefined, { openPages: [urlOf('/open/?ref=x#section')] });
+    await commit();
+    expect(await saved('/open/?ref=x')).toBe('new');
+  });
+
+  it('refreshes open pages before older saved ones', async () => {
+    await save('/open/', 'old');
+    await save('/a/', 'old');
+    await prepare(undefined, { openPages: [urlOf('/open/')], maxPages: 1 });
+    await commit();
+    expect(await saved('/open/')).toBe('new');
+    expect(await saved('/a/')).toBeUndefined();
   });
 
   it('asks the server for the current copy', async () => {

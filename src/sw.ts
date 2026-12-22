@@ -24,12 +24,18 @@ clientsClaim();
 
 self.addEventListener('install', (event) => {
   event.waitUntil(
-    prepareSavedPages({
-      caches,
-      cacheName: PAGES_CACHE,
-      fetchPage: (url, init) => fetch(url, init),
-      maxPages: MAX_PAGES,
-    })
+    (async () => {
+      const openTabs = await self.clients
+        .matchAll({ type: 'window', includeUncontrolled: true })
+        .catch(() => []);
+      await prepareSavedPages({
+        caches,
+        cacheName: PAGES_CACHE,
+        fetchPage: (url, init) => fetch(url, init),
+        openPages: openTabs.map((tab) => tab.url),
+        maxPages: MAX_PAGES,
+      });
+    })()
   );
 });
 self.addEventListener('activate', (event) => {

@@ -19,20 +19,31 @@ export interface SavedPagesOptions {
 
 export interface PrepareOptions extends SavedPagesOptions {
   fetchPage: (url: string, init: RequestInit) => Promise<Response>;
+  /** Pages open right now. On a first visit they loaded too early to be saved. */
+  openPages: string[];
   /** The most pages to download. Older pages beyond this are dropped. */
   maxPages: number;
 }
 
 const stagingName = (cacheName: string) => `${cacheName}-next`;
 
+function withoutHash(url: string): string {
+  const parsed = new URL(url);
+  parsed.hash = '';
+  return parsed.href;
+}
+
 /** Never rejects: failing to refresh pages must not block the update itself. */
 export async function prepareSavedPages(options: PrepareOptions): Promise<void> {
-  const { caches, cacheName, fetchPage, maxPages } = options;
+  const { caches, cacheName, fetchPage, openPages, maxPages } = options;
   try {
     await caches.delete(stagingName(cacheName));
     const pages = await caches.open(cacheName);
     const staging = await caches.open(stagingName(cacheName));
-    const urls = [...new Set((await pages.keys()).map((request) => request.url))];
+    const savedUrls = (await pages.keys()).map((request) => request.url);
+    const openUrls = openPages.map(withoutHash);
+    // Open pages go last, where the limit below favours them.
+    const urls = [...new Set([...savedUrls.filter((url) => !openUrls.includes(url)), ...openUrls])];
 
     // Written first, so a page missing from staging is known to have failed.
     await staging.put(PAGE_LIST_KEY, new Response(JSON.stringify(urls)));
