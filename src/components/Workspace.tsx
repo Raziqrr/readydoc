@@ -2050,7 +2050,7 @@ export function Workspace({
           }}
           className="pop-card rounded-2xl p-5 sm:p-8"
         >
-          <div className="mb-5 flex flex-wrap items-end justify-between gap-3">
+          <div className="mb-5 flex flex-col items-start gap-3">
             <div>
               {studioBadge && studioBadge !== 'STUDIO' && (
                 <p className="mb-1 text-xs font-semibold text-[#155ec2]">{studioBadge}</p>
