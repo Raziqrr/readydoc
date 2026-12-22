@@ -22,22 +22,21 @@ function installedFontsource(packageName, faces) {
       const prefix = packageName.split('/')[1];
 
       return {
-        fonts: subsets
-          .filter((subset) => unicodeRanges[subset])
-          .flatMap((subset) =>
-            faces.map(({ weight, file }) => ({
-              src: [
-                {
-                  url: require.resolve(`${packageName}/files/${prefix}-${subset}-${file}-normal.woff2`),
-                  format: 'woff2',
-                },
-              ],
-              weight,
-              style: 'normal',
-              unicodeRange: unicodeRanges[subset].split(','),
-              meta: { subset },
-            }))
-          ),
+        // A subset the package lacks fails the build here, instead of quietly shipping without it.
+        fonts: subsets.flatMap((subset) =>
+          faces.map(({ weight, file }) => ({
+            src: [
+              {
+                url: require.resolve(`${packageName}/files/${prefix}-${subset}-${file}-normal.woff2`),
+                format: 'woff2',
+              },
+            ],
+            weight,
+            style: 'normal',
+            unicodeRange: unicodeRanges[subset].split(','),
+            meta: { subset },
+          }))
+        ),
       };
     },
   };
