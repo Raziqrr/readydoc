@@ -1,5 +1,27 @@
 @import "tailwindcss";
 
+/* Astro sizes its fallbacks for Arial, which Android lacks. These do the same for Roboto, using
+   text widths measured in Android Chrome. Capped at 500 so the browser still thickens bold text. */
+@font-face {
+  font-family: "Sora Android Fallback";
+  src: local("Roboto");
+  font-weight: 400 500;
+  size-adjust: 115%;
+  ascent-override: 84.3%;
+  descent-override: 25.2%;
+  line-gap-override: 0%;
+}
+
+@font-face {
+  font-family: "Work Sans Android Fallback";
+  src: local("Roboto");
+  font-weight: 400 500;
+  size-adjust: 112%;
+  ascent-override: 83%;
+  descent-override: 21.7%;
+  line-gap-override: 0%;
+}
+
 @layer base {
   :root {
     color-scheme: light;

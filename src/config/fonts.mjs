@@ -45,6 +45,7 @@ function installedFontsource(packageName, faces) {
 /**
  * The only place site fonts are defined. Use the CSS variables elsewhere, never the family names:
  * Astro renames the families and generates size-matched fallbacks for them.
+ * The Android fallbacks are defined in `src/styles/global.css`.
  *
  * @type {NonNullable<import('astro').AstroUserConfig['fonts']>}
  */
@@ -59,7 +60,7 @@ export const SITE_FONTS = [
     weights: [600, 700],
     styles: ['normal'],
     subsets: ['latin', 'latin-ext'],
-    fallbacks: ['sans-serif'],
+    fallbacks: ['Sora Android Fallback', 'sans-serif'],
   },
   {
     name: 'Work Sans',
@@ -74,6 +75,6 @@ export const SITE_FONTS = [
     weights: ['400 500', 600, 700],
     styles: ['normal'],
     subsets: ['latin', 'latin-ext', 'vietnamese'],
-    fallbacks: ['sans-serif'],
+    fallbacks: ['Work Sans Android Fallback', 'sans-serif'],
   },
 ];
