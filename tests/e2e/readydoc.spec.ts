@@ -325,7 +325,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     const pdfPath = await pdfDownload.path();
     const outPdf = readFileSync(pdfPath!);
     expect(outPdf.subarray(0, 5).toString()).toBe('%PDF-');
-    await expect(page.getByText(/No hidden text or metadata/i)).toBeVisible();
+    await expect(page.getByText(/No copyable text or metadata/i)).toBeVisible();
   });
 
   test('flags a secret on page 2 before export without any manual scan, then fixes it and exports a clean file', async ({
@@ -394,7 +394,8 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
       check.getByRole('button', { name: /^Export anyway$/i }).click(),
     ]);
     expect(overridden.suggestedFilename()).toMatch(/\.pdf$/);
-    await expect(page.getByText(/Exported with 1 secret still readable/i)).toBeVisible();
+    await expect(page.getByText(/Exported with 1 secret still readable on the page/i)).toBeVisible();
+    await expect(page.getByText(/No copyable text or metadata/i)).toBeVisible();
 
     // Turning the check off removes the pause entirely.
     await check.getByRole('checkbox', { name: /Check for leaks before export/i }).uncheck();
@@ -473,10 +474,10 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     const alert = page.getByTestId('pre-export-check').getByRole('alert');
     await alert.getByRole('button', { name: /^Hide it$/i }).click();
     await Promise.all([page.waitForEvent('download'), download.click()]);
-    await expect(page.getByText(/No hidden text or metadata/i)).toBeVisible();
+    await expect(page.getByText(/No copyable text or metadata/i)).toBeVisible();
 
     await page.getByRole('button', { name: /^Undo$/i }).first().click();
-    await expect(page.getByText(/No hidden text or metadata/i)).toHaveCount(0);
+    await expect(page.getByText(/No copyable text or metadata/i)).toHaveCount(0);
     await expect(page.getByText(/Earlier version/i)).toBeVisible();
 
     await download.click();

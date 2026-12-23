@@ -396,7 +396,7 @@ async function captureInteractions(browser, baseUrl) {
     records.push(await snap('15-studio-export-locked-preview.png', 'Studio · Locked Export Preview + Output Name'));
 
     await page.locator('aside[aria-label="Properties"]').getByRole('button', { name: /^Download /i }).click();
-    await page.locator('aside[aria-label="Properties"]').getByText(/No hidden text or metadata/i).waitFor({
+    await page.locator('aside[aria-label="Properties"]').getByText(/No copyable text or metadata/i).waitFor({
       state: 'visible',
       timeout: 20000,
     });

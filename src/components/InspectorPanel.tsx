@@ -2657,7 +2657,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   !receipt.outdated &&
                   receipt.verification?.passed && (
                     <div className="mt-1.5 flex items-start gap-1.5 border-t border-current/20 pt-1.5 text-[11px] font-semibold">
-                      <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      {/* A shield would read as an all-clear next to secrets that are still on the page. */}
+                      {receipt.readableSecrets === undefined ? (
+                        <ShieldCheck className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      ) : (
+                        <Check className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      )}
                       <span className="tabular-nums">
                         {PRE_EXPORT_COPY.fileCheckPassed} · {receipt.verification.summaryText}
                       </span>
