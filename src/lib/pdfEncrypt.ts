@@ -8,6 +8,7 @@ import {
   PDFRef,
   PDFString,
 } from 'pdf-lib';
+import { ENGINE_COPY } from '../copy/engine';
 
 const TEXT_ENCODER = new TextEncoder();
 
@@ -40,7 +41,7 @@ function requireWebCrypto(): SubtleCrypto {
   const subtle = globalThis.crypto?.subtle;
   if (!subtle) {
     throw new Error(
-      'WebCrypto AES encryption requires a secure browser context (HTTPS or localhost).'
+      ENGINE_COPY.encryptionNeedsHttps
     );
   }
   return subtle;

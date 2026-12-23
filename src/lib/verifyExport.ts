@@ -8,6 +8,7 @@ import {
   type PdfJsModule,
 } from './leakCheck';
 import type { ExportArtifact, ExportVerificationCheck, ExportVerificationReport } from './types';
+import { EXPORTING_COPY } from '../copy/exporting';
 
 function formatPdfSummary(
   selectableChars: number,
@@ -15,13 +16,13 @@ function formatPdfSummary(
   metadataTags: number,
   passwordProtected = false
 ): string {
-  const base = `${selectableChars} text · ${annotations} tags · ${metadataTags} metadata`;
-  return passwordProtected ? `${base} · AES-256 locked` : base;
+  const base = EXPORTING_COPY.summary.pdf(selectableChars, annotations, metadataTags);
+  return passwordProtected ? EXPORTING_COPY.summary.locked(base) : base;
 }
 
 function formatImageSummary(exifGpsFound: boolean, metadataTags: number): string {
-  const gpsLabel = exifGpsFound ? 'GPS found' : '0 GPS';
-  return `${gpsLabel} · ${metadataTags} camera headers`;
+  const gpsLabel = exifGpsFound ? EXPORTING_COPY.summary.gpsFound : EXPORTING_COPY.summary.noGps;
+  return EXPORTING_COPY.summary.image(gpsLabel, metadataTags);
 }
 
 async function readBlobBytes(blob: Blob): Promise<Uint8Array> {
@@ -62,13 +63,13 @@ export async function verifyExportArtifact(
   ) => {
     const kind = sniffMagicBytes(bytes);
     if (!kind) {
-      failureNotes.push(`Unexpected or corrupt image format in ${label}.`);
+      failureNotes.push(EXPORTING_COPY.failed.corruptImage(label));
       return;
     }
 
     if (expectedKind && kind !== expectedKind) {
       failureNotes.push(
-        `Format mismatch inside ${label}: expected ${expectedKind.toUpperCase()}, got ${kind.toUpperCase()}.`
+        EXPORTING_COPY.failed.formatMismatch(label, expectedKind.toUpperCase(), kind.toUpperCase())
       );
     }
 
@@ -76,7 +77,7 @@ export async function verifyExportArtifact(
       const summary = inspectJpegExifBytes(bytes);
       if (summary.hasGpsTag) {
         exifGpsFound = true;
-        failureNotes.push(`GPS location tag found inside ${label}.`);
+        failureNotes.push(EXPORTING_COPY.failed.gps(label));
       }
       if (summary.hasExif || summary.hasXmp || summary.hasComment || summary.appSegmentCount > 0) {
         metadataTags +=
@@ -85,8 +86,8 @@ export async function verifyExportArtifact(
           (summary.appSegmentCount === 0 && (summary.hasExif || summary.hasXmp) ? 1 : 0);
         failureNotes.push(
           summary.hasComment && !summary.hasExif && !summary.hasXmp && summary.appSegmentCount === 0
-            ? `Embedded JPEG comment header found inside ${label}.`
-            : `Camera metadata header found inside ${label}.`
+            ? EXPORTING_COPY.failed.jpegComment(label)
+            : EXPORTING_COPY.failed.cameraMetadata(label)
         );
       }
       return;
@@ -96,12 +97,12 @@ export async function verifyExportArtifact(
       const summary = inspectPngMetadataChunks(bytes);
       if (summary.hasExifChunk || summary.textKeys.length > 0) {
         metadataTags += (summary.hasExifChunk ? 1 : 0) + summary.textKeys.length;
-        failureNotes.push(`Embedded metadata chunk found inside ${label}.`);
+        failureNotes.push(EXPORTING_COPY.failed.metadataChunk(label));
       }
       return;
     }
 
-    failureNotes.push(`Unexpected image format in ${label}.`);
+    failureNotes.push(EXPORTING_COPY.failed.imageFormat(label));
   };
 
   const hasPasswordCheck = typeof expectedPassword === 'string' && expectedPassword.length > 0;
@@ -129,13 +130,13 @@ export async function verifyExportArtifact(
       // 1. Ensure opening without any password (or blank bypass) fails closed.
       try {
         await inspectPdfBytes(pdfBytes, pdfjsLoader, { probeTrivialPasswords: false });
-        failureNotes.push(`Password protection bypass detected in ${label}: PDF opened without a password.`);
+        failureNotes.push(EXPORTING_COPY.failed.opensWithoutPassword(label));
       } catch (err) {
         if (err instanceof PdfPasswordRequiredError) {
           openProbeBlocked = true;
         } else {
           failureNotes.push(
-            `Password probe failed unexpectedly for ${label}: ${err instanceof Error ? err.message : 'error'}.`
+            EXPORTING_COPY.failed.passwordProbe(label, err instanceof Error ? err.message : EXPORTING_COPY.reason.unknownError)
           );
         }
       }
@@ -146,13 +147,13 @@ export async function verifyExportArtifact(
           password: `${expectedPassword}\u0001_wrong`,
           probeTrivialPasswords: false,
         });
-        failureNotes.push(`Password verification failed for ${label}: incorrect password was accepted.`);
+        failureNotes.push(EXPORTING_COPY.failed.wrongPasswordAccepted(label));
       } catch (err) {
         if (err instanceof PdfPasswordRequiredError) {
           wrongPassBlocked = true;
         } else {
           failureNotes.push(
-            `Wrong-password probe failed unexpectedly for ${label}: ${err instanceof Error ? err.message : 'error'}.`
+            EXPORTING_COPY.failed.wrongPasswordProbe(label, err instanceof Error ? err.message : EXPORTING_COPY.reason.unknownError)
           );
         }
       }
@@ -171,7 +172,7 @@ export async function verifyExportArtifact(
       const rawLeakScan = detectPlaintextPdfLeaks(pdfBytes);
       if (rawLeakScan.hasPlaintextXmp || rawLeakScan.hasPlaintextTextStream) {
         failureNotes.push(
-          `Encrypted PDF ${label} leaked plaintext XMP metadata or unencrypted text stream.`
+          EXPORTING_COPY.failed.plaintext(label)
         );
       }
       if (
@@ -182,7 +183,7 @@ export async function verifyExportArtifact(
         analysis.security.strippedIncrementalEncryption ||
         analysis.security.plaintextStreamOrXmpLeak
       ) {
-        failureNotes.push(`Exported PDF ${label} does not enforce strong open-password encryption.`);
+        failureNotes.push(EXPORTING_COPY.failed.weakEncryption(label));
       }
       passwordOk =
         openProbeBlocked &&
@@ -198,17 +199,17 @@ export async function verifyExportArtifact(
 
     if (expectedPages !== undefined && analysis.pageCount !== expectedPages) {
       failureNotes.push(
-        `${label} contains ${analysis.pageCount} page(s), expected ${expectedPages}.`
+        EXPORTING_COPY.failed.pageCount(label, analysis.pageCount, expectedPages)
       );
     }
     if (chars > 0) {
-      failureNotes.push(`${label} still contains ${chars} copyable character(s).`);
+      failureNotes.push(EXPORTING_COPY.failed.text(label, chars));
     }
     if (annots > 0) {
-      failureNotes.push(`${label} still contains ${annots} annotation object(s).`);
+      failureNotes.push(EXPORTING_COPY.failed.annotations(label, annots));
     }
     if (meta > 0) {
-      failureNotes.push(`${label} contains ${meta} metadata tag(s).`);
+      failureNotes.push(EXPORTING_COPY.failed.metadata(label, meta));
     }
 
     return { chars, annots, meta, openProbeBlocked, wrongPassBlocked, passwordOk };
@@ -218,24 +219,24 @@ export async function verifyExportArtifact(
     checkedFileCount = 1;
     try {
       const pdfBytes = await readBlobBytes(artifact.blob);
-      const res = await inspectPdfBytesForExport(pdfBytes, 'Exported PDF', expectedPageCount);
+      const res = await inspectPdfBytesForExport(pdfBytes, EXPORTING_COPY.exportedPdf, expectedPageCount);
       selectableChars = res.chars;
       annotations = res.annots;
       metadataTags = res.meta;
       if (hasPasswordCheck) passwordVerified = res.passwordOk;
     } catch (err) {
       failureNotes.push(
-        `Unable to verify exported PDF: ${err instanceof Error ? err.message : 'corrupt PDF stream'}.`
+        EXPORTING_COPY.failed.pdfUnverified(err instanceof Error ? err.message : EXPORTING_COPY.reason.corruptPdf)
       );
     }
 
     const passed = failureNotes.length === 0;
     const checks: ExportVerificationCheck[] = [
-      { label: 'No copyable text', passed: passed && selectableChars === 0 },
-      { label: 'No annotations', passed: passed && annotations === 0 },
-      { label: 'No hidden metadata', passed: passed && metadataTags === 0 },
+      { label: EXPORTING_COPY.passed.text, passed: passed && selectableChars === 0 },
+      { label: EXPORTING_COPY.passed.annotations, passed: passed && annotations === 0 },
+      { label: EXPORTING_COPY.passed.metadata, passed: passed && metadataTags === 0 },
       ...(hasPasswordCheck
-        ? [{ label: 'Password blocks unauthorized open', passed: passed && Boolean(passwordVerified) }]
+        ? [{ label: EXPORTING_COPY.passed.password, passed: passed && Boolean(passwordVerified) }]
         : []),
     ];
 
@@ -267,11 +268,11 @@ export async function verifyExportArtifact(
       checkedFileCount = fileNames.length;
 
       if (fileNames.length === 0) {
-        failureNotes.push('ZIP archive contains zero files.');
+        failureNotes.push(EXPORTING_COPY.failed.emptyZip);
       } else {
         if (expectedPageCount !== undefined && fileNames.length !== expectedPageCount) {
           failureNotes.push(
-            `ZIP archive contains ${fileNames.length} file(s), expected ${expectedPageCount}.`
+            EXPORTING_COPY.failed.zipCount(fileNames.length, expectedPageCount)
           );
         }
         let allZipPdfsPasswordOk = true;
@@ -281,7 +282,7 @@ export async function verifyExportArtifact(
           if (detected === 'pdf' || name.toLowerCase().endsWith('.pdf')) {
             sawPdfInZip = true;
             if (detected !== 'pdf') {
-              failureNotes.push(`Format mismatch inside ${name}: expected PDF bytes.`);
+              failureNotes.push(EXPORTING_COPY.failed.zipFormat(name));
               allZipPdfsPasswordOk = false;
               continue;
             }
@@ -302,7 +303,7 @@ export async function verifyExportArtifact(
       }
     } catch (err) {
       failureNotes.push(
-        `Unable to verify ZIP archive: ${err instanceof Error ? err.message : 'corrupt ZIP stream'}.`
+        EXPORTING_COPY.failed.zipUnverified(err instanceof Error ? err.message : EXPORTING_COPY.reason.corruptZip)
       );
     }
   } else {
@@ -313,7 +314,7 @@ export async function verifyExportArtifact(
     checkedFileCount = files.length;
     if (expectedPageCount !== undefined && files.length !== expectedPageCount) {
       failureNotes.push(
-        `Export contains ${files.length} image(s), expected ${expectedPageCount}.`
+        EXPORTING_COPY.failed.imageCount(files.length, expectedPageCount)
       );
     }
     for (const file of files) {
@@ -322,7 +323,7 @@ export async function verifyExportArtifact(
         inspectImageEntry(bytes, file.filename, expectedKindFromMime(artifact.mime, file.filename));
       } catch (err) {
         failureNotes.push(
-          `Unable to verify ${file.filename}: ${err instanceof Error ? err.message : 'unreadable blob'}.`
+          EXPORTING_COPY.failed.fileUnverified(file.filename, err instanceof Error ? err.message : EXPORTING_COPY.reason.unreadableBlob)
         );
       }
     }
@@ -331,16 +332,16 @@ export async function verifyExportArtifact(
   const passed = failureNotes.length === 0;
   const checks: ExportVerificationCheck[] = sawPdfInZip
     ? [
-        { label: 'No copyable text', passed: passed && selectableChars === 0 },
-        { label: 'No annotations', passed: passed && annotations === 0 },
-        { label: 'No hidden metadata', passed: passed && metadataTags === 0 },
+        { label: EXPORTING_COPY.passed.text, passed: passed && selectableChars === 0 },
+        { label: EXPORTING_COPY.passed.annotations, passed: passed && annotations === 0 },
+        { label: EXPORTING_COPY.passed.metadata, passed: passed && metadataTags === 0 },
         ...(hasPasswordCheck
-          ? [{ label: 'Password blocks unauthorized open', passed: passed && Boolean(passwordVerified) }]
+          ? [{ label: EXPORTING_COPY.passed.password, passed: passed && Boolean(passwordVerified) }]
           : []),
       ]
     : [
-        { label: 'No location (GPS) tags', passed: passed && !exifGpsFound },
-        { label: 'No camera headers', passed: passed && metadataTags === 0 },
+        { label: EXPORTING_COPY.passed.gps, passed: passed && !exifGpsFound },
+        { label: EXPORTING_COPY.passed.camera, passed: passed && metadataTags === 0 },
       ];
 
   return {

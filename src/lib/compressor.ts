@@ -1,5 +1,6 @@
 import type { CanvasLike } from './types';
 import { canvasToBlob, purgeCanvas } from './canvasLifecycle';
+import { ENGINE_COPY } from '../copy/engine';
 
 export interface CompressedCanvasResult {
   bytes: Uint8Array;
@@ -121,7 +122,7 @@ export async function compressCanvasToBudget(
   }
 
   if (!smallestCandidate) {
-    throw new Error('Compression produced no output.');
+    throw new Error(ENGINE_COPY.noCompressedOutput);
   }
   return {
     ...smallestCandidate,

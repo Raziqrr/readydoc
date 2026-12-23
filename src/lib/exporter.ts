@@ -22,6 +22,7 @@ import {
 import type { PdfJsModule } from './leakCheck';
 import { encryptPdfBytesAes256 } from './pdfEncrypt';
 import { verifyExportArtifact } from './verifyExport';
+import { EXPORTING_COPY } from '../copy/exporting';
 
 export const EXPORTERS: Record<ExportFormat, DocumentExporter> = {
   pdf: {
@@ -162,7 +163,7 @@ function createScaleHelper(factory: CanvasFactory) {
     const ctx = next.getContext('2d');
     if (!ctx) {
       purgeCanvas(next);
-      throw new Error('Unable to create scaled canvas.');
+      throw new Error(EXPORTING_COPY.build.scaledCanvasFailed);
     }
     ctx.drawImage(src, 0, 0, w, h);
     return next;
@@ -255,7 +256,7 @@ async function encodeDocumentPages(
         onProgress?.(
           i + 1,
           pages.length,
-          `Page ${i + 1} stepped down to ${stepResult.usedMaxEdge}px to fit device memory.`
+          EXPORTING_COPY.build.steppedDown(i + 1, stepResult.usedMaxEdge)
         );
       }
 
@@ -289,7 +290,7 @@ export async function exportDocumentPack(
   encodeBlob: BlobFromCanvasFn = canvasToBlob
 ): Promise<ExportArtifact> {
   if (pages.length === 0) {
-    throw new Error('Add at least one document page before exporting.');
+    throw new Error(EXPORTING_COPY.build.noPages);
   }
 
   const containerReserve = options.format === 'pdf' || options.format === 'zip' ? 0.92 : 0.98;
@@ -319,7 +320,7 @@ export async function exportDocumentPack(
     usedMaxEdge: steppedDownAny ? lowestEdgeUsed : packaged.usedMaxEdge,
   };
 
-  onProgress?.(pages.length, pages.length, 'Checking exported file…');
+  onProgress?.(pages.length, pages.length, EXPORTING_COPY.build.checking);
   const verification = await verifyExportArtifact(artifact, pdfjsLoader, pages.length, pdfPassword);
 
   return {
@@ -342,7 +343,7 @@ export async function exportSplitDocumentPacks(
   encodeBlob: BlobFromCanvasFn = canvasToBlob
 ): Promise<ExportArtifact[]> {
   if (pages.length === 0) {
-    throw new Error('Add at least one document page before exporting.');
+    throw new Error(EXPORTING_COPY.build.noPages);
   }
   if (options.targetBytes === null || options.targetBytes <= 0) {
     return [
@@ -400,7 +401,7 @@ export async function exportSplitDocumentPacks(
       const actualKb = Math.ceil(candidatePackaged.totalBytes / 1000);
       const capKb = Math.floor(maxBytes / 1000);
       throw new Error(
-        `Page ${i + 1} alone (${actualKb} KB) exceeds your ${capKb} KB limit and cannot be split smaller.`
+        EXPORTING_COPY.build.pageOverLimit(i + 1, actualKb, capKb)
       );
     }
 
@@ -415,7 +416,7 @@ export async function exportSplitDocumentPacks(
       const actualKb = Math.ceil(singleNext.totalBytes / 1000);
       const capKb = Math.floor(maxBytes / 1000);
       throw new Error(
-        `Page ${i + 1} alone (${actualKb} KB) exceeds your ${capKb} KB limit and cannot be split smaller.`
+        EXPORTING_COPY.build.pageOverLimit(i + 1, actualKb, capKb)
       );
     }
     lastGoodPackaged = singleNext;
@@ -457,7 +458,7 @@ export async function exportDocumentBundles(
   encodeBlob: BlobFromCanvasFn = canvasToBlob
 ): Promise<DocumentBundleResult> {
   if (pages.length === 0) {
-    throw new Error('Add at least one document page before exporting.');
+    throw new Error(EXPORTING_COPY.build.noPages);
   }
 
   const groupMap = new Map<string | Blob, DocumentPage[]>();
@@ -484,7 +485,7 @@ export async function exportDocumentBundles(
     const prefix = String(g + 1).padStart(2, '0');
     const cleanDocName = sanitizeFilename(stripPdfPageSuffix(groupPages[0].sourceName));
     const docBaseName = `${prefix}-${cleanDocName}`;
-    onProgress?.(g + 1, groups.length, `Preparing file ${g + 1}/${groups.length}: ${docBaseName}…`);
+    onProgress?.(g + 1, groups.length, EXPORTING_COPY.build.preparingFile(g + 1, groups.length, docBaseName));
 
     const artifact = await exportDocumentPack(
       groupPages,

@@ -1,3 +1,5 @@
+import { ENGINE_COPY } from '../copy/engine';
+
 const TEXT_ENCODER = new TextEncoder();
 const TEXT_DECODER = new TextDecoder();
 
@@ -20,7 +22,7 @@ export class SessionRamVault {
     if (!this.keyPromise) {
       const subtle = globalThis.crypto?.subtle;
       if (!subtle) {
-        return Promise.reject(new Error('WebCrypto subtle API unavailable.'));
+        return Promise.reject(new Error(ENGINE_COPY.cryptoUnavailable));
       }
       this.keyPromise = subtle.generateKey(
         { name: 'AES-GCM', length: 256 },

@@ -2,6 +2,7 @@ import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage } from './ty
 import { browserCanvasFactory, canvasToBlob, purgeCanvas } from './canvasLifecycle';
 import { scaleDimensionsToMaxEdge } from './geometry';
 import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from './constants';
+import { OPENING_COPY } from '../copy/opening';
 
 export type DetectedKind = 'jpeg' | 'png' | 'webp' | 'heic' | 'pdf';
 
@@ -215,7 +216,7 @@ async function decodeDrawableImage(
     const img = await new Promise<HTMLImageElement>((resolve, reject) => {
       const el = new Image();
       el.onload = () => resolve(el);
-      el.onerror = () => reject(new Error('Unable to decode image in browser memory.'));
+      el.onerror = () => reject(new Error(OPENING_COPY.decodeFailed));
       el.src = url;
     });
     return {
@@ -290,12 +291,12 @@ export async function ingestFiles(
       const headerSlice = new Uint8Array(await file.slice(0, 1024).arrayBuffer());
       const kind = sniffMagicBytes(headerSlice);
       if (!kind) {
-        errors.push(`"${file.name}" is not a supported JPG, PNG, WebP, HEIC, or PDF file.`);
+        errors.push(OPENING_COPY.unsupported(file.name));
         continue;
       }
 
       if (kind === 'pdf') {
-        onProgress?.(`Reading ${file.name}…`);
+        onProgress?.(OPENING_COPY.reading(file.name));
         const pdfjs = options?.pdfjsLoader ? await options.pdfjsLoader() : await loadPdfJs();
         const bytes = new Uint8Array(await file.arrayBuffer());
         const loadingTask = pdfjs.getDocument({
@@ -306,7 +307,7 @@ export async function ingestFiles(
         try {
           pdfDoc = await loadingTask.promise;
           for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum += 1) {
-            onProgress?.(`Indexing ${file.name} (page ${pageNum}/${pdfDoc.numPages})…`);
+            onProgress?.(OPENING_COPY.indexing(file.name, pageNum, pdfDoc.numPages));
             let thumbCanvas: CanvasLike | null = null;
             let activeRenderTask: { promise: Promise<unknown>; cancel?: () => void } | null = null;
             let openedPage: {
@@ -326,7 +327,7 @@ export async function ingestFiles(
               const thumbViewport = pageProxy.getViewport({ scale: Math.max(0.25, thumbScale) });
               thumbCanvas = browserCanvasFactory.create(thumbViewport.width, thumbViewport.height);
               const ctx = thumbCanvas.getContext('2d') as unknown as CanvasRenderingContext2D | null;
-              if (!ctx) throw new Error('Unable to initialize PDF thumbnail canvas.');
+              if (!ctx) throw new Error(OPENING_COPY.pdfThumbnailFailed);
               activeRenderTask = pageProxy.render({
                 canvas: thumbCanvas as unknown as HTMLCanvasElement,
                 canvasContext: ctx,
@@ -337,7 +338,7 @@ export async function ingestFiles(
               pages.push({
                 id: makePageId(),
                 sourceFileId,
-                sourceName: `${file.name} (p.${pageNum})`,
+                sourceName: OPENING_COPY.pageOfFile(file.name, pageNum),
                 sourceType: 'pdf',
                 sourceBlob: file,
                 pdfPageNumber: pageNum,
@@ -349,8 +350,8 @@ export async function ingestFiles(
                 applyWatermark: true,
               });
             } catch (pageErr) {
-              const reason = pageErr instanceof Error ? pageErr.message : 'unreadable stream';
-              errors.push(`Skipped page ${pageNum} of "${file.name}": ${reason}`);
+              const reason = pageErr instanceof Error ? pageErr.message : OPENING_COPY.unreadableStream;
+              errors.push(OPENING_COPY.skippedPage(pageNum, file.name, reason));
             } finally {
               activeRenderTask?.cancel?.();
               openedPage?.cleanup();
@@ -370,13 +371,13 @@ export async function ingestFiles(
           const headerDims = readRasterHeaderDimensions(probeSlice, kind);
           if (headerDims && headerDims.width * headerDims.height > MAX_RASTER_PIXELS) {
             errors.push(
-              `"${file.name}" is over 100 megapixels (${headerDims.width}×${headerDims.height}) and may exceed browser memory. Compress or resize it first with ReadyDoc Compress (/compress-pdf-under-1mb/).`
+              OPENING_COPY.tooLarge(file.name, headerDims.width, headerDims.height)
             );
             continue;
           }
         }
 
-        onProgress?.(`Decoding ${file.name}…`);
+        onProgress?.(OPENING_COPY.decoding(file.name));
         const normalizedBlob = kind === 'heic' ? await decodeHeicBlob(file) : file;
         const decoded = await decodeDrawableImage(normalizedBlob);
         try {
@@ -385,7 +386,7 @@ export async function ingestFiles(
           let thumbnailUrl: string;
           try {
             const tCtx = thumbCanvas.getContext('2d');
-            if (!tCtx) throw new Error('Unable to initialize thumbnail canvas.');
+            if (!tCtx) throw new Error(OPENING_COPY.thumbnailFailed);
             decoded.drawTo(tCtx, scaled.width, scaled.height);
             const thumbBlob = await canvasToBlob(thumbCanvas, 'image/jpeg', 0.72);
             thumbnailUrl = URL.createObjectURL(thumbBlob);
@@ -410,7 +411,7 @@ export async function ingestFiles(
         }
       }
     } catch (error) {
-      const msg = error instanceof Error ? error.message : 'Unknown decode error';
+      const msg = error instanceof Error ? error.message : OPENING_COPY.unknownError;
       const errName = error && typeof error === 'object' ? (error as { name?: string }).name : '';
       const errCode = error && typeof error === 'object' ? (error as { code?: number }).code : undefined;
       if (errName === 'PasswordException' || msg.toLowerCase().includes('password')) {
@@ -422,7 +423,7 @@ export async function ingestFiles(
             /incorrect password/i.test(msg),
         });
       } else {
-        errors.push(`Failed to load "${file.name}": ${msg}`);
+        errors.push(OPENING_COPY.failed(file.name, msg));
       }
     }
   }
@@ -476,7 +477,7 @@ export async function openPdfSourceDocument(
       let renderTask: ReturnType<typeof pdfPage.render> | null = null;
       try {
         const ctx = canvas.getContext('2d') as unknown as CanvasRenderingContext2D | null;
-        if (!ctx) throw new Error('Unable to initialize PDF canvas.');
+        if (!ctx) throw new Error(OPENING_COPY.pdfCanvasFailed);
         renderTask = pdfPage.render({
           canvas: canvas as unknown as HTMLCanvasElement,
           canvasContext: ctx,
@@ -541,7 +542,7 @@ export async function decodePageSourceToCanvas(
     const canvas = factory.create(scaled.width, scaled.height);
     try {
       const ctx = canvas.getContext('2d');
-      if (!ctx) throw new Error('Unable to create 2D context for source decode.');
+      if (!ctx) throw new Error(OPENING_COPY.decodeContextFailed);
       decoded.drawTo(ctx, scaled.width, scaled.height);
       return canvas;
     } catch (err) {

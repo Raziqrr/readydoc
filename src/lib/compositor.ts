@@ -4,6 +4,7 @@ import { getOrientedDimensions, normalizeRect, scaleDimensionsToMaxEdge } from '
 import { REDACTION_RENDERERS, sampleBoxPerimeterBackground } from './redact/registry';
 import { WATERMARK_RENDERERS } from './watermark/registry';
 import { isLayerBlank } from './watermark/textFormat';
+import { ENGINE_COPY } from '../copy/engine';
 
 /**
  * Parses human page range expressions (e.g., "1-3, 5, 10-12", "odd", "even") into 1-based page numbers.
@@ -114,7 +115,7 @@ export function renderPageToCanvas(
   const ctx = outCanvas.getContext('2d');
   if (!ctx) {
     purgeCanvas(outCanvas);
-    throw new Error('Failed to create compositor 2D context.');
+    throw new Error(ENGINE_COPY.compositorFailed);
   }
 
   if (options?.fillBackground) {

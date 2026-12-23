@@ -1,4 +1,5 @@
 import type { CanvasFactory, CanvasLike } from './types';
+import { ENGINE_COPY } from '../copy/engine';
 
 export const STEP_DOWN_EDGES = [3200, 2400, 1800, 1400, 1000] as const;
 
@@ -8,7 +9,7 @@ function createHtmlCanvas(width: number, height: number): CanvasLike {
   const safeW = Math.max(1, Math.round(width));
   const safeH = Math.max(1, Math.round(height));
   if (typeof document === 'undefined') {
-    throw new Error('Canvas creation requires a browser DOM or working OffscreenCanvas.');
+    throw new Error(ENGINE_COPY.canvasUnavailable);
   }
   const canvas = document.createElement('canvas');
   canvas.width = safeW;
@@ -78,7 +79,7 @@ function encodeHtmlCanvasToBlob(
     htmlCanvas.toBlob(
       (blob) => {
         if (blob) resolve(blob);
-        else reject(new Error('Canvas encoding returned null blob.'));
+        else reject(new Error(ENGINE_COPY.emptyBlob));
       },
       mime,
       quality
@@ -115,7 +116,7 @@ export async function canvasToBlob(
   if (typeof canvas.toBlob === 'function') {
     return encodeHtmlCanvasToBlob(canvas as unknown as HTMLCanvasElement, mime, quality);
   }
-  throw new Error('Canvas implementation cannot encode blobs.');
+  throw new Error(ENGINE_COPY.cannotEncode);
 }
 
 export interface StepDownResult<T> {
@@ -165,5 +166,5 @@ export async function runWithMemoryStepDown<T>(
   }
   throw lastError instanceof Error
     ? lastError
-    : new Error('Unable to render document within browser memory limits.');
+    : new Error(ENGINE_COPY.outOfMemory);
 }
