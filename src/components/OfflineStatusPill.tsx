@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Download, ShieldCheck, WifiOff, X } from 'lucide-react';
 import { formatOfflinePillLabel, useOfflineStatus } from '../lib/offlineState';
+import { WORKSPACE_COPY } from '../copy/workspace';
 
 interface BeforeInstallPromptEvent extends Event {
   prompt(): Promise<void>;
@@ -68,11 +69,11 @@ export function OfflineStatusPill({ showInstallPrompt }: OfflineStatusPillProps)
             className="inline-flex cursor-pointer items-center gap-1"
           >
             <Download className="h-3 w-3" aria-hidden="true" />
-            Install app
+            {WORKSPACE_COPY.status.install}
           </button>
           <button
             type="button"
-            aria-label="Dismiss install prompt"
+            aria-label={WORKSPACE_COPY.status.dismissInstall}
             onClick={() => setDismissed(true)}
             className="cursor-pointer rounded p-0.5 hover:bg-white/40"
           >

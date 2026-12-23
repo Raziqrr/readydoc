@@ -44,7 +44,6 @@ import { SessionRamVault, type SealedPayload } from '../lib/ramVault';
 import type { LockedPdfPromptFile } from '../lib/ingest';
 import { doesLayerApplyToPage } from '../lib/compositor';
 import { isLayerBlank } from '../lib/watermark/textFormat';
-import { COMMON_COPY } from '../copy/common';
 import {
   clamp01,
   fitCropRectToAspectRatio,
@@ -98,6 +97,8 @@ import { MobilePagesSheet } from './MobilePagesSheet';
 import { OfflineStatusPill } from './OfflineStatusPill';
 import { PresetThumb, type PresetThumbKind } from './PresetThumb';
 import type { StageToolMode } from './StageCanvas';
+import { COMMON_COPY } from '../copy/common';
+import { WORKSPACE_COPY } from '../copy/workspace';
 
 const InspectorPanel = lazy(() =>
   import('./InspectorPanel').then((m) => ({ default: m.InspectorPanel }))
@@ -184,10 +185,10 @@ const INTAKE_REDACT_STYLES: Array<{
   mode: RedactionMode;
   color: string;
 }> = [
-  { id: 'solid-black', label: 'Solid Black', hint: 'Irreversible black fill', mode: 'solid-black', color: '#000000' },
-  { id: 'solid-white', label: 'Solid White', hint: 'Blend into white paper', mode: 'solid-white', color: '#ffffff' },
-  { id: 'auto-bg', label: 'Match Paper', hint: 'Blend into page background', mode: 'auto-bg', color: '#ffffff' },
-  { id: 'pixelate', label: 'Block Blur', hint: 'Pixelate visual details', mode: 'pixelate', color: '#000000' },
+  { id: 'solid-black', label: WORKSPACE_COPY.start.solidBlack, hint: WORKSPACE_COPY.start.solidBlackHint, mode: 'solid-black', color: '#000000' },
+  { id: 'solid-white', label: WORKSPACE_COPY.start.solidWhite, hint: WORKSPACE_COPY.start.solidWhiteHint, mode: 'solid-white', color: '#ffffff' },
+  { id: 'auto-bg', label: WORKSPACE_COPY.start.matchPaper, hint: WORKSPACE_COPY.start.matchPaperHint, mode: 'auto-bg', color: '#ffffff' },
+  { id: 'pixelate', label: COMMON_COPY.cover.blockBlur, hint: WORKSPACE_COPY.start.blockBlurHint, mode: 'pixelate', color: '#000000' },
 ];
 const INTAKE_SIZE_PRESETS: Array<{
   thumb: Extract<PresetThumbKind, 'size-500kb' | 'size-1mb' | 'size-2mb' | 'size-5mb'>;
@@ -195,10 +196,10 @@ const INTAKE_SIZE_PRESETS: Array<{
   hint: string;
   bytes: number;
 }> = [
-  { thumb: 'size-500kb', label: 'Under 500 KB', hint: 'Strict scholarship / HR forms', bytes: 500_000 },
-  { thumb: 'size-1mb', label: 'Under 1 MB', hint: 'Tax, bank & govt portals', bytes: 1_000_000 },
-  { thumb: 'size-2mb', label: 'Under 2 MB', hint: 'Visa & university portals', bytes: 2_000_000 },
-  { thumb: 'size-5mb', label: 'Under 5 MB', hint: 'High-detail multi-page pack', bytes: 5_000_000 },
+  { thumb: 'size-500kb', label: COMMON_COPY.sizes.under500kb, hint: WORKSPACE_COPY.start.under500kbHint, bytes: 500_000 },
+  { thumb: 'size-1mb', label: COMMON_COPY.sizes.under1mb, hint: WORKSPACE_COPY.start.under1mbHint, bytes: 1_000_000 },
+  { thumb: 'size-2mb', label: COMMON_COPY.sizes.under2mb, hint: WORKSPACE_COPY.start.under2mbHint, bytes: 2_000_000 },
+  { thumb: 'size-5mb', label: COMMON_COPY.sizes.under5mb, hint: WORKSPACE_COPY.start.under5mbHint, bytes: 5_000_000 },
 ];
 
 function presetTileClass(selected: boolean): string {
@@ -220,7 +221,7 @@ export function Workspace({
   initialPdfPasswordEnabled = false,
   getInitialPassword,
   studioBadge = 'STUDIO',
-  studioHeadline = 'Watermark, redact and compress IDs and PDFs for free.',
+  studioHeadline = WORKSPACE_COPY.start.headline,
   initialFiles,
   leakNotice = null,
 }: WorkspaceProps = {}) {
@@ -597,7 +598,7 @@ export function Workspace({
     setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? cropOriginRef.current.toolMode : cur));
     noteContentChange();
-    showStatusToast('Undid last change');
+    showStatusToast(WORKSPACE_COPY.toast.undone);
   }, [history.past, history.present, noteContentChange, refreshThumbnails, showStatusToast]);
 
   const handleRedo = useCallback(() => {
@@ -621,7 +622,7 @@ export function Workspace({
     setSelectedRedactionIds([]);
     setToolMode((cur) => (cur === 'crop' ? cropOriginRef.current.toolMode : cur));
     noteContentChange();
-    showStatusToast('Redid change');
+    showStatusToast(WORKSPACE_COPY.toast.redone);
   }, [history.future, history.present, noteContentChange, refreshThumbnails, showStatusToast]);
 
   useEffect(() => {
@@ -798,7 +799,7 @@ export function Workspace({
     async (files: File[]) => {
       setIngesting(true);
       setErrors([]);
-      setIngestMessage('Opening files…');
+      setIngestMessage(WORKSPACE_COPY.opening.files);
       // Warm Studio UI chunks in parallel so Studio mounts immediately without Suspense flicker.
       void import('./StageCanvas');
       void import('./InspectorPanel');
@@ -884,13 +885,13 @@ export function Workspace({
     if (activeTab === 'redact') {
       trackToolEvent('sample_tried', { tool_tab: 'redact' });
       setIngesting(true);
-      setIngestMessage('Generating synthetic sample PDF…');
+      setIngestMessage(WORKSPACE_COPY.opening.samplePdf);
       try {
         const { createSampleStatementPdfFile } = await import('../lib/sample');
         const sampleFile = await createSampleStatementPdfFile();
         await handleFilesConfirmed([sampleFile]);
       } catch (err) {
-        setErrors([err instanceof Error ? err.message : 'Unable to generate sample PDF.']);
+        setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.opening.samplePdfFailed]);
         setIngesting(false);
         setIngestMessage(null);
       }
@@ -898,7 +899,7 @@ export function Workspace({
     }
 
     setIngesting(true);
-    setIngestMessage('Generating synthetic sample ID…');
+    setIngestMessage(WORKSPACE_COPY.opening.sampleId);
     void import('./StageCanvas');
     void import('./InspectorPanel');
     void import('./PageStrip');
@@ -931,7 +932,7 @@ export function Workspace({
       noteContentChange();
       trackToolEvent('sample_tried', { tool_tab: activeTab });
     } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'Unable to generate sample ID.']);
+      setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.opening.sampleIdFailed]);
     } finally {
       setIngesting(false);
       setIngestMessage(null);
@@ -1036,9 +1037,9 @@ export function Workspace({
     refreshThumbnails([nextPage.id]);
     if (normalizedCrop) {
       const dims = getOrientedDimensions(activePage.width, activePage.height, nextPage.prep);
-      showStatusToast(`Crop applied (${dims.width}×${dims.height} px)`);
+      showStatusToast(WORKSPACE_COPY.toast.cropApplied(dims.width, dims.height));
     } else {
-      showStatusToast('Crop reset to full page');
+      showStatusToast(WORKSPACE_COPY.toast.cropReset);
     }
   }
 
@@ -1084,7 +1085,7 @@ export function Workspace({
       setEstimatedCropBytes(null);
       setCropAspectPreset('free');
       if (hadDirtyDraft) {
-        showStatusToast('Unapplied crop discarded');
+        showStatusToast(WORKSPACE_COPY.toast.cropDiscarded);
       }
       if (nextMode === 'crop') {
         setActiveTab(cropOriginRef.current.tab);
@@ -1144,21 +1145,21 @@ export function Workspace({
       true
     );
     setSelectedRedactionIds(clones.map((c) => c.id));
-    showStatusToast(`Duplicated ${clones.length} ${clones.length === 1 ? 'box' : 'boxes'}`);
+    showStatusToast(WORKSPACE_COPY.toast.duplicated(clones.length));
   }
 
   function nudgeActiveWatermark(dx: number, dy: number) {
     if (!activePage || !activeLayer) return;
     if (!activePage.applyWatermark) {
-      showStatusToast(`Watermarks muted on page ${activeIndex + 1}.`);
+      showStatusToast(COMMON_COPY.mutedOnPage(activeIndex + 1));
       return;
     }
     if (!activeLayer.enabled) {
-      showStatusToast('Selected watermark layer is hidden.');
+      showStatusToast(COMMON_COPY.layerHidden);
       return;
     }
     if (!doesLayerApplyToPage(activeLayer, activePage, activeIndex, pages.length)) {
-      showStatusToast(`Active layer does not apply to page ${activeIndex + 1}.`);
+      showStatusToast(WORKSPACE_COPY.toast.layerNotOnPage(activeIndex + 1));
       return;
     }
     if (isLayerBlank(activeLayer)) {
@@ -1166,7 +1167,7 @@ export function Workspace({
       return;
     }
     if (activeLayer.style === 'tiled') {
-      showStatusToast('Tiled grid repeats automatically across the page.');
+      showStatusToast(WORKSPACE_COPY.toast.tiledRepeats);
       return;
     }
     const curPos = getDefaultWatermarkPos(activeLayer);
@@ -1256,7 +1257,7 @@ export function Workspace({
       setActiveRedactionMode(resolveSolidColorMode(normalized));
     }
     setEyedropperActive(false);
-    showStatusToast(`Sampled ${normalized.toUpperCase()} from page`);
+    showStatusToast(WORKSPACE_COPY.toast.sampled(normalized.toUpperCase()));
   }
 
   async function handleScanActivePagePii() {
@@ -1266,7 +1267,7 @@ export function Workspace({
     try {
       await piiScans.scanPages([activePage], { force: true });
     } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'Unable to scan this PDF page locally.']);
+      setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.errors.scanFailed]);
     } finally {
       setPiiScanning(false);
     }
@@ -1344,7 +1345,7 @@ export function Workspace({
       );
       setSelectedRedactionIds((cur) => cur.filter((id) => !idSet.has(id)));
       if (ids.length > 1) {
-        showStatusToast(`Removed ${ids.length} boxes · Ctrl+Z to undo`);
+        showStatusToast(WORKSPACE_COPY.toast.removed(ids.length));
       }
     },
     [showStatusToast, updateActivePage]
@@ -1370,7 +1371,7 @@ export function Workspace({
       let boxCount = 0;
       let pageCount = 0;
       const boxesByPageId = new Map<string, RedactionBox[]>();
-      const keywordLabel = `Match: ${query.trim()}`;
+      const keywordLabel = WORKSPACE_COPY.suggestion.match(query.trim());
 
       for (const page of pdfPages) {
         const rawMatches = matchesByPage[page.id];
@@ -1404,7 +1405,7 @@ export function Workspace({
       return { boxCount, pageCount };
     } catch (err) {
       throw new Error(
-        err instanceof Error ? err.message : 'Unable to search text in this PDF locally.'
+        err instanceof Error ? err.message : WORKSPACE_COPY.errors.searchFailed
       );
     }
   }
@@ -1453,8 +1454,8 @@ export function Workspace({
     });
     showStatusToast(
       unverifiedOverride
-        ? 'Downloaded with safety override'
-        : `Downloaded ${files.length > 1 ? `${files.length} files` : artifact.filename}`
+        ? WORKSPACE_COPY.toast.downloadedOverride
+        : WORKSPACE_COPY.toast.downloaded(files.length, artifact.filename)
     );
   }
 
@@ -1477,7 +1478,7 @@ export function Workspace({
           verification: pendingBlockedExport.verification,
         };
       } catch (err) {
-        setErrors([err instanceof Error ? err.message : 'Unable to unseal staged export from RAM.']);
+        setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.errors.unsealFailed]);
         return;
       }
     }
@@ -1511,7 +1512,7 @@ export function Workspace({
       const blob = new Blob([new Uint8Array(zipped)], { type: 'application/zip' });
       triggerBlobDownload(blob, `${sanitizeFilename(baseFilename)}.zip`);
     } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'Unable to bundle ZIP archive locally.']);
+      setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.errors.zipFailed]);
     }
   }
 
@@ -1601,7 +1602,7 @@ export function Workspace({
   async function handleExport({ readableSecrets }: { readableSecrets?: number } = {}) {
     if (pages.length === 0 || exportInFlightRef.current || pendingBlockedExport || confirmResetOpen) return;
     if (exportFormat === 'pdf' && pdfPasswordEnabled && pdfPassword.length === 0) {
-      setErrors(['Enter a password or uncheck "Protect PDF with password" before downloading.']);
+      setErrors([WORKSPACE_COPY.errors.passwordRequired]);
       setActiveTab('export');
       return;
     }
@@ -1641,7 +1642,7 @@ export function Workspace({
     const { edits } = contentRevisionRef.current;
     const activePdfPassword =
       exportFormat === 'pdf' && pdfPasswordEnabled ? pdfPassword : undefined;
-    setExportProgress('Preparing files in browser…');
+    setExportProgress(WORKSPACE_COPY.export.preparing);
     setExportStep({ current: 0, total: pages.length });
     setErrors([]);
     clearPendingExport();
@@ -1672,7 +1673,7 @@ export function Workspace({
             },
             (current, total, notice) => {
               setExportStep({ current, total });
-              setExportProgress(notice ?? `Preparing file ${current}/${total}…`);
+              setExportProgress(notice ?? WORKSPACE_COPY.export.preparingFile(current, total));
             }
           );
         } finally {
@@ -1680,7 +1681,7 @@ export function Workspace({
         }
         showReceipt(
           {
-            filename: `${bundle.files.length} files`,
+            filename: COMMON_COPY.files(bundle.files.length),
             fileCount: bundle.files.length,
             totalBytes: bundle.totalBytes,
             targetBytes,
@@ -1698,7 +1699,7 @@ export function Workspace({
           page_count: pagesRef.current.length,
           per_document: true,
         });
-        showStatusToast(`${bundle.files.length} files ready to download`);
+        showStatusToast(WORKSPACE_COPY.export.filesReady(bundle.files.length));
         return;
       }
 
@@ -1718,7 +1719,7 @@ export function Workspace({
           },
           (current, total, notice) => {
             setExportStep({ current, total });
-            setExportProgress(notice ?? `Processing ${current}/${total} in browser…`);
+            setExportProgress(notice ?? WORKSPACE_COPY.export.processing(current, total));
           }
         );
       } finally {
@@ -1736,13 +1737,13 @@ export function Workspace({
         if (isVerificationBlocked) {
           reasons.push(
             artifact.verification?.failureReason ??
-              'Safety check flagged copyable text or camera metadata headers in the exported file.'
+              WORKSPACE_COPY.export.safetyFlag
           );
         }
         if (isOverBudget && targetBytes !== null) {
           const actualKb = Math.ceil(artifact.totalBytes / 1000);
           const capKb = Math.floor(targetBytes / 1000);
-          reasons.push(`Smallest readable export (${actualKb} KB) exceeded your ${capKb} KB limit.`);
+          reasons.push(WORKSPACE_COPY.export.overLimit(actualKb, capKb));
         }
         let sealedBlob: SealedPayload | Blob | undefined;
         let stagedArtifact: ExportArtifact | undefined = artifact;
@@ -1771,7 +1772,7 @@ export function Workspace({
 
       deliverExportArtifact(artifact, targetBytes, resolvedFormat, false, edits, readableSecrets);
     } catch (err) {
-      setErrors([err instanceof Error ? err.message : 'Export failed.']);
+      setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.export.failed]);
     }
   }
 
@@ -1980,7 +1981,7 @@ export function Workspace({
         multiple
         accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf"
         className="hidden"
-        aria-label="Choose documents"
+        aria-label={WORKSPACE_COPY.start.chooseDocuments}
         onChange={(e) => {
           if (e.target.files) handleIncomingFiles(e.target.files);
           e.target.value = '';
@@ -2001,7 +2002,7 @@ export function Workspace({
           <button
             type="button"
             onClick={() => setErrors([])}
-            aria-label="Dismiss alert"
+            aria-label={WORKSPACE_COPY.errors.dismiss}
             className="shrink-0 cursor-pointer rounded-lg p-1 text-red-700 transition-colors hover:bg-red-100 hover:text-red-950"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2017,7 +2018,7 @@ export function Workspace({
           <div className="flex min-w-0 flex-1 items-start gap-2">
             <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-700" aria-hidden="true" />
             <div className="space-y-0.5 break-words">
-              <div className="font-bold">Safety check paused automatic download</div>
+              <div className="font-bold">{WORKSPACE_COPY.export.safetyPaused}</div>
               <p className="text-amber-900">{pendingBlockedExport.reason}</p>
             </div>
           </div>
@@ -2027,7 +2028,7 @@ export function Workspace({
               onClick={() => void handleDownloadBlockedAnyway()}
               className="pop-pill-btn cursor-pointer rounded-lg bg-[#55abff] px-3 py-1.5 font-bold text-slate-950 hover:bg-[#70b9ff]"
             >
-              Download anyway
+              {COMMON_COPY.actions.downloadAnyway}
             </button>
             <button
               type="button"
@@ -2037,14 +2038,14 @@ export function Workspace({
               }}
               className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-semibold text-amber-950 hover:bg-amber-100"
             >
-              Inspect &amp; hide
+              {WORKSPACE_COPY.export.inspectHide}
             </button>
             <button
               type="button"
               onClick={clearPendingExport}
               className="cursor-pointer rounded-lg px-2 py-1.5 font-semibold text-amber-800 hover:bg-amber-100"
             >
-              Dismiss
+              {COMMON_COPY.actions.dismiss}
             </button>
           </div>
         </div>
@@ -2053,7 +2054,7 @@ export function Workspace({
       {lockedPdfFiles.length > 0 && (
         <div
           role="region"
-          aria-label="Password required for locked PDFs"
+          aria-label={WORKSPACE_COPY.password.dialog}
           className="space-y-2.5 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-4 py-3 text-xs text-slate-900"
         >
           {lockedPdfFiles.map((item) => {
@@ -2080,17 +2081,17 @@ export function Workspace({
                   <span className="font-bold">{item.file.name}</span>{' '}
                   <span className="text-slate-600">
                     {item.incorrectPassword
-                      ? '— password rejected, try again.'
-                      : '— password required to open locally.'}
+                      ? WORKSPACE_COPY.password.rejected
+                      : WORKSPACE_COPY.password.required}
                   </span>
                 </div>
                 <input
                   type="password"
-                  aria-label={`Password for ${item.file.name}`}
+                  aria-label={WORKSPACE_COPY.password.labelFor(item.file.name)}
                   autoComplete="new-password"
                   value={val}
                   onChange={(e) => setUnlockInputs((prev) => ({ ...prev, [key]: e.target.value }))}
-                  placeholder="Enter password"
+                  placeholder={WORKSPACE_COPY.password.placeholder}
                   className="min-w-[140px] rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs text-slate-900"
                 />
                 <button
@@ -2098,14 +2099,14 @@ export function Workspace({
                   disabled={!val || ingesting}
                   className="pop-pill-btn cursor-pointer rounded-lg bg-[#55abff] px-3 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
                 >
-                  Unlock
+                  {WORKSPACE_COPY.password.unlock}
                 </button>
                 <button
                   type="button"
                   onClick={() => setLockedPdfFiles((prev) => prev.filter((x) => x.file !== item.file))}
                   className="cursor-pointer rounded-lg px-2 py-1 text-xs font-semibold text-slate-600 hover:bg-white"
                 >
-                  Skip
+                  {WORKSPACE_COPY.password.skip}
                 </button>
               </form>
             );
@@ -2116,24 +2117,24 @@ export function Workspace({
       {pendingLargeFiles && (
         <div
           role="region"
-          aria-label="Large batch confirmation"
+          aria-label={WORKSPACE_COPY.batch.dialog}
           className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-300 bg-amber-50 px-4 py-3 text-xs text-amber-950"
         >
-          <p>Large batch ({pendingLargeFiles.length} files). Load one page at a time?</p>
+          <p>{WORKSPACE_COPY.batch.question(pendingLargeFiles.length)}</p>
           <div className="flex gap-2">
             <button
               type="button"
               onClick={() => void handleFilesConfirmed(pendingLargeFiles)}
               className="cursor-pointer rounded-lg bg-amber-900 px-3 py-1.5 font-semibold text-white"
             >
-              Continue
+              {WORKSPACE_COPY.batch.continue}
             </button>
             <button
               type="button"
               onClick={() => setPendingLargeFiles(null)}
               className="cursor-pointer rounded-lg border border-amber-400 bg-white px-3 py-1.5 font-medium"
             >
-              Cancel
+              {COMMON_COPY.actions.cancel}
             </button>
           </div>
         </div>
@@ -2166,12 +2167,12 @@ export function Workspace({
               </h1>
             </div>
 
-            <div role="tablist" aria-label="Choose starting tool" className="grid w-full grid-cols-3 gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1 sm:inline-flex sm:w-auto sm:gap-0">
+            <div role="tablist" aria-label={WORKSPACE_COPY.start.tools} className="grid w-full grid-cols-3 gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-1 sm:inline-flex sm:w-auto sm:gap-0">
               {(
                 [
-                  { id: 'watermark', label: 'Watermark', shortLabel: 'Watermark', mode: 'preview', Icon: Layers },
-                  { id: 'redact', label: 'Redact', shortLabel: 'Redact', mode: 'redact', Icon: EyeOff },
-                  { id: 'export', label: 'Compress', shortLabel: 'Compress', mode: 'preview', Icon: Minimize2 },
+                  { id: 'watermark', label: COMMON_COPY.nav.watermark, shortLabel: COMMON_COPY.nav.watermark, mode: 'preview', Icon: Layers },
+                  { id: 'redact', label: WORKSPACE_COPY.start.redact, shortLabel: WORKSPACE_COPY.start.redact, mode: 'redact', Icon: EyeOff },
+                  { id: 'export', label: WORKSPACE_COPY.start.compress, shortLabel: WORKSPACE_COPY.start.compress, mode: 'preview', Icon: Minimize2 },
                 ] as const
               ).map(({ id, label, shortLabel, mode, Icon }) => {
                 const active = activeTab === id;
@@ -2356,18 +2357,18 @@ export function Workspace({
                   <FileUp className="h-5 w-5" aria-hidden="true" />
                 </div>
                 <h2 className="font-display text-base font-bold text-slate-950 sm:text-lg">
-                  Drop JPG, PNG, HEIC, or PDF
+                  {WORKSPACE_COPY.start.drop}
                 </h2>
                 <p className="mt-1 text-xs font-medium text-slate-600">
-                  Files stay in <strong className="font-bold text-slate-900">browser RAM</strong>.{' '}
-                  <span className="font-bold text-emerald-700">Never uploaded.</span>{' '}
+                  {WORKSPACE_COPY.start.filesStayIn} <strong className="font-bold text-slate-900">{WORKSPACE_COPY.start.browserRam}</strong>.{' '}
+                  <span className="font-bold text-emerald-700">{WORKSPACE_COPY.start.neverUploaded}</span>{' '}
                   <a
                     href="https://github.com/Raziqrr/readydoc"
                     target="_blank"
                     rel="noopener"
                     className="font-semibold text-[#155ec2] underline hover:text-slate-950"
                   >
-                    MIT source ↗
+                    {WORKSPACE_COPY.start.source}
                   </a>
                 </p>
 
@@ -2379,7 +2380,7 @@ export function Workspace({
                     className="pop-pill-btn inline-flex min-h-[44px] min-w-[146px] cursor-pointer items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
                   >
                     <FolderOpen className="h-4 w-4 shrink-0" aria-hidden="true" />
-                    Choose files
+                    {WORKSPACE_COPY.start.chooseFiles}
                   </button>
                   <button
                     type="button"
@@ -2394,17 +2395,17 @@ export function Workspace({
                       <CreditCard className="h-4 w-4 shrink-0 text-[#155ec2]" aria-hidden="true" />
                     )}
                     {ingesting
-                      ? 'Opening…'
+                      ? WORKSPACE_COPY.opening.short
                       : activeTab === 'redact'
-                        ? 'Try sample PDF'
-                        : 'Try sample ID'}
+                        ? WORKSPACE_COPY.start.trySamplePdf
+                        : WORKSPACE_COPY.start.trySampleId}
                   </button>
                 </div>
                 <p
                   aria-live="polite"
                   className="mt-2 min-h-[18px] text-[11px] font-semibold text-[#155ec2]"
                 >
-                  {ingesting ? ingestMessage ?? 'Opening…' : ''}
+                  {ingesting ? ingestMessage ?? WORKSPACE_COPY.opening.short : ''}
                 </p>
 
                 {activeTab === 'watermark' && presetNotice && (
@@ -2601,7 +2602,7 @@ export function Workspace({
         >
           {/* Minimal Top Dock */}
           <h1 className="sr-only">
-            ReadyDoc Studio — {activePage?.sourceName ?? 'Workspace'}
+            {WORKSPACE_COPY.topBar.heading(activePage?.sourceName)}
           </h1>
 
           {/* Compact single-row Mobile Studio Top Bar (no Download at top — lives in bottom dock) */}
@@ -2612,7 +2613,7 @@ export function Workspace({
               className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-[#e4efff]"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-              <span>Back</span>
+              <span>{WORKSPACE_COPY.topBar.back}</span>
             </button>
 
             <button
@@ -2624,7 +2625,7 @@ export function Workspace({
               className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1 text-xs font-bold text-slate-900 hover:bg-[#e4efff]"
             >
               <Layers className="h-3.5 w-3.5 shrink-0 text-[#155ec2]" aria-hidden="true" />
-              <span>Pages</span>
+              <span>{WORKSPACE_COPY.pages.title}</span>
               <span className="tabular-nums rounded-md bg-[#e4efff] px-1.5 py-0.5 text-[11px] font-bold text-[#155ec2]">
                 {pages.length}
               </span>
@@ -2635,7 +2636,7 @@ export function Workspace({
                 type="button"
                 disabled={!canUndo}
                 onClick={handleUndo}
-                aria-label="Undo"
+                aria-label={WORKSPACE_COPY.topBar.undo}
                 className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
               >
                 <Undo2 className="h-4 w-4" aria-hidden="true" />
@@ -2644,7 +2645,7 @@ export function Workspace({
                 type="button"
                 disabled={!canRedo}
                 onClick={handleRedo}
-                aria-label="Redo"
+                aria-label={WORKSPACE_COPY.topBar.redo}
                 className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
               >
                 <Redo2 className="h-4 w-4" aria-hidden="true" />
@@ -2656,12 +2657,12 @@ export function Workspace({
             <div className="px-1 lg:hidden" aria-live="polite">
               {ingesting ? (
                 <span className="inline-block max-w-full truncate rounded-lg bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#155ec2]">
-                  {ingestMessage ?? 'Opening files…'}
+                  {ingestMessage ?? WORKSPACE_COPY.opening.files}
                 </span>
               ) : exporting ? (
                 <div className="flex flex-col gap-1 rounded-xl border border-[#cfe2fb] bg-[#eef5ff] px-2.5 py-1.5">
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#155ec2]">
-                    <span className="truncate">{exportProgress ?? 'Saving…'}</span>
+                    <span className="truncate">{exportProgress ?? WORKSPACE_COPY.topBar.saving}</span>
                     {exportStep && exportStep.total > 0 && (
                       <span className="tabular-nums shrink-0">
                         {Math.min(100, Math.round((exportStep.current / exportStep.total) * 100))}%
@@ -2697,7 +2698,7 @@ export function Workspace({
                 className="inline-flex min-h-[38px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#e4efff] sm:min-h-[34px] sm:px-2.5"
               >
                 <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-                Back
+                {WORKSPACE_COPY.topBar.back}
               </button>
 
               <div className="flex items-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-0.5">
@@ -2705,32 +2706,32 @@ export function Workspace({
                   type="button"
                   disabled={!canUndo}
                   onClick={handleUndo}
-                  aria-label="Undo"
-                  title="Undo (Ctrl+Z)"
+                  aria-label={WORKSPACE_COPY.topBar.undo}
+                  title={WORKSPACE_COPY.topBar.undoTitle}
                   className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35 sm:min-h-[28px] sm:min-w-0"
                 >
                   <Undo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Undo</span>
+                  <span className="hidden sm:inline">{WORKSPACE_COPY.topBar.undo}</span>
                 </button>
                 <button
                   type="button"
                   disabled={!canRedo}
                   onClick={handleRedo}
-                  aria-label="Redo"
-                  title="Redo (Ctrl+Y)"
+                  aria-label={WORKSPACE_COPY.topBar.redo}
+                  title={WORKSPACE_COPY.topBar.redoTitle}
                   className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center gap-1 rounded-lg px-2 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35 sm:min-h-[28px] sm:min-w-0"
                 >
                   <Redo2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  <span className="hidden sm:inline">Redo</span>
+                  <span className="hidden sm:inline">{WORKSPACE_COPY.topBar.redo}</span>
                 </button>
               </div>
 
               <button
                 type="button"
                 onClick={() => setShortcutsHelpOpen((open) => !open)}
-                aria-label="Keyboard shortcuts"
+                aria-label={WORKSPACE_COPY.shortcuts.open}
                 aria-expanded={shortcutsHelpOpen}
-                title="Keyboard shortcuts (?)"
+                title={WORKSPACE_COPY.shortcuts.openTitle}
                 className="hidden min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1 text-xs font-bold text-slate-700 transition-colors hover:bg-[#e4efff] hover:text-slate-950 lg:inline-flex"
               >
                 <Keyboard className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2741,12 +2742,12 @@ export function Workspace({
             <div className="flex min-w-0 flex-1 items-center justify-center px-2" aria-live="polite">
               {ingesting ? (
                 <span className="truncate rounded-lg bg-[#eef5ff] px-2.5 py-1 text-[11px] font-semibold text-[#155ec2]">
-                  {ingestMessage ?? 'Opening files…'}
+                  {ingestMessage ?? WORKSPACE_COPY.opening.files}
                 </span>
               ) : exporting ? (
                 <div className="flex w-full max-w-[240px] flex-col gap-1">
                   <div className="flex items-center justify-between gap-2 text-[11px] font-semibold text-[#155ec2]">
-                    <span className="truncate">{exportProgress ?? 'Saving…'}</span>
+                    <span className="truncate">{exportProgress ?? WORKSPACE_COPY.topBar.saving}</span>
                     {exportStep && exportStep.total > 0 && (
                       <span className="tabular-nums shrink-0">
                         {Math.min(100, Math.round((exportStep.current / exportStep.total) * 100))}%
@@ -2778,11 +2779,11 @@ export function Workspace({
               type="button"
               disabled={exporting}
               onClick={() => void handleExport()}
-              title="Download exported file (Ctrl+S)"
+              title={COMMON_COPY.downloadTitle}
               className="pop-pill-btn tabular-nums inline-flex min-h-[38px] cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-3.5 py-1.5 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60 sm:min-h-[34px]"
             >
               <Download className="h-3.5 w-3.5" aria-hidden="true" />
-              {exporting ? 'Saving…' : `Download ${topFormatText}`}
+              {exporting ? WORKSPACE_COPY.topBar.saving : COMMON_COPY.download(topFormatText)}
             </button>
           </div>
 
@@ -2806,14 +2807,14 @@ export function Workspace({
                     <div className="flex items-center gap-2">
                       <Keyboard className="h-4 w-4 text-[#155ec2]" aria-hidden="true" />
                       <h2 id="rd-shortcuts-title" className="font-display text-base font-bold">
-                        Keyboard Shortcuts
+                        {WORKSPACE_COPY.shortcuts.title}
                       </h2>
                     </div>
                     <button
                       ref={shortcutsCloseRef}
                       type="button"
                       onClick={() => setShortcutsHelpOpen(false)}
-                      aria-label="Close shortcuts"
+                      aria-label={WORKSPACE_COPY.shortcuts.close}
                       className="cursor-pointer rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-900"
                     >
                       <X className="h-4 w-4" aria-hidden="true" />
@@ -2848,11 +2849,11 @@ export function Workspace({
           {confirmResetOpen && (
             <div
               role="region"
-              aria-label="Confirm discard session"
+              aria-label={WORKSPACE_COPY.leave.dialog}
               className="rd-receipt-in flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-300 bg-amber-50 px-4 py-2.5 text-xs text-amber-950"
             >
               <span className="font-semibold">
-                Discard current batch ({pages.length} {pages.length === 1 ? 'page' : 'pages'}) and return home?
+                {WORKSPACE_COPY.leave.question(pages.length)}
               </span>
               <div className="flex items-center gap-2">
                 <button
@@ -2860,14 +2861,14 @@ export function Workspace({
                   onClick={() => setConfirmResetOpen(false)}
                   className="cursor-pointer rounded-lg border border-amber-300 bg-white px-3 py-1 font-semibold text-amber-950 hover:bg-amber-100"
                 >
-                  Keep editing
+                  {WORKSPACE_COPY.leave.keep}
                 </button>
                 <button
                   type="button"
                   onClick={handleResetToHome}
                   className="cursor-pointer rounded-lg bg-red-600 px-3 py-1 font-bold text-white hover:bg-red-700"
                 >
-                  Discard &amp; leave
+                  {WORKSPACE_COPY.leave.discard}
                 </button>
               </div>
             </div>
@@ -2881,7 +2882,7 @@ export function Workspace({
               >
                 <div className="pop-card hidden h-[560px] rounded-2xl p-3 lg:block" />
                 <div className="pop-card flex h-[560px] items-center justify-center rounded-2xl p-6 text-xs font-semibold text-slate-600">
-                  Loading studio workspace…
+                  {WORKSPACE_COPY.opening.studio}
                 </div>
                 <div className="pop-card h-[420px] rounded-2xl p-4 lg:h-[560px]" />
               </div>
@@ -2906,7 +2907,7 @@ export function Workspace({
                   }));
                   if (target) {
                     showStatusToast(
-                      target.applyWatermark ? 'Watermarks muted on page' : 'Watermarks shown on page'
+                      target.applyWatermark ? WORKSPACE_COPY.toast.muted : WORKSPACE_COPY.toast.shown
                     );
                   }
                 }}
@@ -2920,8 +2921,8 @@ export function Workspace({
                   }));
                   showStatusToast(
                     firstOnly
-                      ? 'Watermarks set to page 1 only'
-                      : `Watermarks shown on all ${pagesRef.current.length} pages`
+                      ? WORKSPACE_COPY.toast.pageOneOnly
+                      : WORKSPACE_COPY.toast.shownOnAll(pagesRef.current.length)
                   );
                 }}
                 onAddMore={() => fileInputRef.current?.click()}
@@ -3023,7 +3024,7 @@ export function Workspace({
                               p.id === activePage.id ? { ...p, applyWatermark: true } : p
                             ),
                           }));
-                          showStatusToast('Watermarks shown on page');
+                          showStatusToast(WORKSPACE_COPY.toast.shown);
                         }
                       : undefined
                   }
@@ -3036,7 +3037,7 @@ export function Workspace({
                               l.id === activeLayer.id ? { ...l, enabled: true } : l
                             ),
                           }));
-                          showStatusToast('Watermark layer shown');
+                          showStatusToast(WORKSPACE_COPY.toast.layerShown);
                         }
                       : undefined
                   }
@@ -3124,7 +3125,7 @@ export function Workspace({
                 updateActivePage((p) => ({ ...p, redactions: [] }), undefined, true);
                 setSelectedRedactionIds([]);
                 if (count > 0) {
-                  showStatusToast(`Cleared ${count} ${count === 1 ? 'box' : 'boxes'} · Ctrl+Z to undo`);
+                  showStatusToast(WORKSPACE_COPY.toast.cleared(count));
                 }
               }}
               cropRect={activeCropRect}
@@ -3241,7 +3242,7 @@ export function Workspace({
                     }));
                     if (target) {
                       showStatusToast(
-                        target.applyWatermark ? 'Watermarks muted on page' : 'Watermarks shown on page'
+                        target.applyWatermark ? WORKSPACE_COPY.toast.muted : WORKSPACE_COPY.toast.shown
                       );
                     }
                   }}
@@ -3255,8 +3256,8 @@ export function Workspace({
                     }));
                     showStatusToast(
                       firstOnly
-                        ? 'Watermarks set to page 1 only'
-                        : `Watermarks shown on all ${pagesRef.current.length} pages`
+                        ? WORKSPACE_COPY.toast.pageOneOnly
+                        : WORKSPACE_COPY.toast.shownOnAll(pagesRef.current.length)
                     );
                   }}
                   onAddMore={() => {

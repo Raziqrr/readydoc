@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { WORKSPACE_COPY } from '../copy/workspace';
 
 export interface OfflineStatusSnapshot {
   online: boolean;
@@ -20,15 +21,15 @@ export function formatOfflinePillLabel(snapshot: OfflineStatusSnapshot): {
   tone: 'offline-ready' | 'online-ready' | 'ram-only';
 } {
   if (!snapshot.online && snapshot.swControlled) {
-    return { label: 'Offline: nothing can leave this device', tone: 'offline-ready' };
+    return { label: WORKSPACE_COPY.status.offlineSafe, tone: 'offline-ready' };
   }
   if (snapshot.online && snapshot.swControlled) {
-    return { label: 'Works offline', tone: 'online-ready' };
+    return { label: WORKSPACE_COPY.status.worksOffline, tone: 'online-ready' };
   }
   if (!snapshot.online) {
-    return { label: 'Offline · Local RAM', tone: 'offline-ready' };
+    return { label: WORKSPACE_COPY.status.offlineLocal, tone: 'offline-ready' };
   }
-  return { label: 'Local RAM', tone: 'ram-only' };
+  return { label: WORKSPACE_COPY.status.local, tone: 'ram-only' };
 }
 
 export function useOfflineStatus(): OfflineStatusSnapshot {

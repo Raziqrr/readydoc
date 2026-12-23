@@ -1,5 +1,7 @@
 import { Crop, Download, Layers, SlidersHorizontal, SquarePen } from 'lucide-react';
 import type { StudioStageMode } from '../lib/shortcuts';
+import { COMMON_COPY } from '../copy/common';
+import { WORKSPACE_COPY } from '../copy/workspace';
 
 interface MobileTabItem {
   mode: StudioStageMode;
@@ -8,10 +10,10 @@ interface MobileTabItem {
 }
 
 const STUDIO_MOBILE_TABS: MobileTabItem[] = [
-  { mode: 'preview', label: 'Watermark', icon: Layers },
-  { mode: 'redact', label: 'Hide', icon: SquarePen },
-  { mode: 'crop', label: 'Crop', icon: Crop },
-  { mode: 'inspect', label: 'Export', icon: SlidersHorizontal },
+  { mode: 'preview', label: COMMON_COPY.nav.watermark, icon: Layers },
+  { mode: 'redact', label: COMMON_COPY.nav.hide, icon: SquarePen },
+  { mode: 'crop', label: COMMON_COPY.nav.crop, icon: Crop },
+  { mode: 'inspect', label: COMMON_COPY.nav.export, icon: SlidersHorizontal },
 ];
 
 interface MobileBottomDockProps {
@@ -39,7 +41,7 @@ export function MobileBottomDock({
 
   return (
     <nav
-      aria-label="Studio tools"
+      aria-label={WORKSPACE_COPY.dock.label}
       className="fixed inset-x-0 bottom-0 z-40 border-t-[1.5px] border-slate-900 bg-white/95 px-2 pt-1.5 pb-[max(0.375rem,env(safe-area-inset-bottom))] shadow-[0_-4px_16px_rgba(15,23,42,0.1)] backdrop-blur-xs lg:hidden"
     >
       <div className="mx-auto flex max-w-lg items-center gap-1">
@@ -71,8 +73,8 @@ export function MobileBottomDock({
             type="button"
             disabled={exporting}
             onClick={onDownload}
-            aria-label={exporting ? 'Saving export' : `Download ${formatText}`}
-            title={`Download ${formatText}`}
+            aria-label={exporting ? WORKSPACE_COPY.dock.saving : COMMON_COPY.download(formatText)}
+            title={COMMON_COPY.download(formatText)}
             className="pop-pill-btn inline-flex h-12 w-12 shrink-0 cursor-pointer items-center justify-center rounded-xl bg-[#55abff] text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
           >
             <Download className="h-5 w-5" aria-hidden="true" />
