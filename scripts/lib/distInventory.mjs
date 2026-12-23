@@ -183,7 +183,7 @@ export function parseSitemapInventory(sitemapXml, expectedOrigin = DEFAULT_ORIGI
 export function checkLlmsParity(sitemapUrls, llmsText) {
   const sitemapSet = new Set(sitemapUrls);
   const llmsUrls = new Set(
-    [...llmsText.matchAll(/https?:\/\/readydoc\.dev(?:\/[^\s)\]"'<>`]*)?/gi)].map((m) =>
+    [...llmsText.matchAll(/https?:\/\/(?:[a-z0-9-]+\.)*readydoc\.dev(?:\/[^\s)\]"'<>`]*)?/gi)].map((m) =>
       m[0].replace(/[.,;:!?*]+$/, ''),
     ),
   );
@@ -229,9 +229,10 @@ function extractSrcsetUrls(srcset) {
  * Scan static HTML for unexpected external media URLs (`img`, `source`, SVG `image`,
  * `<link rel="icon|apple-touch-icon">`, and `<link rel="preload" as="image">`).
  *
- * Trust boundary: `public/_headers` CSP owns `script-src`/`connect-src` for
- * configurable GA4/AdSense/Cloudflare scripts, while this helper catches external
- * media leaks (including protocol-relative `//` and mixed-content `http://`).
+ * Trust boundary: `public/_headers` CSP owns `script-src`/`connect-src` and CSS
+ * `url(...)` origins for configurable tags; this helper catches external media
+ * URLs (including protocol-relative `//` and mixed-content `http://`) in trusted
+ * Astro static HTML output (HTML entities are not decoded).
  * @param {string} html
  * @param {Set<string>} [selfHosts]
  * @returns {{ count: number, hosts: string[] }}

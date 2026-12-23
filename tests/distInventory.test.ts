@@ -92,6 +92,7 @@ describe('checkLlmsParity', () => {
       - [Guide](https://readydoc.dev/guides/watermark-id-safely/).
       - [About](https://readydoc.dev/about/?ref=1)
       - [Insecure](http://readydoc.dev/privacy/)
+      - [WrongSubdomain](https://www.readydoc.dev/)
     `;
     const res = checkLlmsParity(sitemap, llms);
     expect(res.missingInLlms).toEqual([
@@ -102,6 +103,7 @@ describe('checkLlmsParity', () => {
     expect(res.extraInLlms).toEqual([
       'https://readydoc.dev/about/?ref=1',
       'http://readydoc.dev/privacy/',
+      'https://www.readydoc.dev/',
     ]);
   });
 });
@@ -188,14 +190,21 @@ describe('syncOrCheckGrowthKit', () => {
     expect(updated).toContain('line1\r\nline2\r\n');
     expect(syncOrCheckGrowthKit(dir, true, expected).status).toBe('synced');
 
-    // Broken symlink guard
+    // Broken symlink guard (keep assertion outside try/catch so regressions always fail).
     const symDir = makeTempDir();
     const symPath = join(symDir, GROWTH_KIT_FILENAME);
+    let symlinkCreated = false;
     try {
       symlinkSync(join(symDir, 'does-not-exist.md'), symPath);
+      symlinkCreated = true;
+    } catch (err) {
+      const code = err && typeof err === 'object' && 'code' in err ? String(err.code) : '';
+      if (process.platform !== 'win32' || (code !== 'EPERM' && code !== 'EACCES')) {
+        throw err;
+      }
+    }
+    if (symlinkCreated) {
       expect(syncOrCheckGrowthKit(symDir, true, expected).status).toBe('skipped-symlink');
-    } catch {
-      // Windows without symlink privilege may skip symlink creation cleanly.
     }
   });
 });
