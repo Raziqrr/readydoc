@@ -16,6 +16,7 @@ import {
 import { PdfPasswordRequiredError, type LeakCheckReport } from '../lib/leakCheck';
 import { SessionRamVault } from '../lib/ramVault';
 import { trackToolEvent } from '../lib/analytics';
+import { RedactionXrayDemo } from './RedactionXrayDemo';
 import type { DocumentPage } from '../lib/types';
 
 const Workspace = lazy(() => import('./Workspace').then((m) => ({ default: m.Workspace })));
@@ -454,6 +455,14 @@ export function LeakChecker() {
           <div role="alert" className="mt-4 rounded-xl border border-red-200 bg-red-50 px-4 py-3 text-xs text-red-900">
             {error}
           </div>
+        )}
+
+        {!report && (
+          <RedactionXrayDemo
+            onTrySample={() => {
+              if (!checking) void handleRunLeakySample();
+            }}
+          />
         )}
       </section>
 

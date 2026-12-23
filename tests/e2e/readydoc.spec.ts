@@ -589,7 +589,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/');
+    await page.goto('/', { waitUntil: 'networkidle' });
 
     const pngBuf = await createTransparentPngBuffer(page);
     await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
@@ -885,6 +885,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
         }
 
         const markers = page.getByText(c.marker, { exact: true });
+        await expect(markers.first()).toBeAttached();
         const count = await markers.count();
         expect(count).toBeGreaterThan(0);
 
@@ -918,6 +919,117 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await expect(mobileToggle).toHaveAttribute('aria-expanded', 'true');
     await page.getByRole('tab', { name: /^Redact$/i }).click();
     await expect(mobileToggle).toHaveAttribute('aria-expanded', 'false');
+  });
+
+  test('renders interactive Redaction X-Ray demo on /check-pdf-redaction/ with keyboard scrub and 320px zero overflow', async ({
+    page,
+  }) => {
+    const externalRequests: string[] = [];
+    page.on('request', (req) => {
+      const u = req.url();
+      if (!u.startsWith('http://127.0.0.1') && !u.startsWith('blob:') && !u.startsWith('data:')) {
+        externalRequests.push(u);
+      }
+    });
+
+    await page.setViewportSize({ width: 320, height: 740 });
+    await page.goto('/check-pdf-redaction/', { waitUntil: 'networkidle' });
+    await expect(page.getByText('Interactive X-Ray Demo')).toBeVisible();
+
+    const overflow = await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth + 1
+    );
+    expect(overflow).toBe(false);
+
+    const slider = page.getByRole('slider', {
+      name: /Compare fake black box overlay/i,
+    });
+    await expect(slider).toHaveValue('40');
+    await slider.focus();
+    await page.keyboard.press('ArrowRight');
+    await expect(slider).toHaveValue('41');
+    expect(externalRequests).toEqual([]);
+
+    // Clicking the demo CTA runs the real leaky sample and hides the demo behind the report
+    await page.getByRole('button', { name: /Test real leaky PDF/i }).click();
+    await expect(page.getByText('Leaks Detected')).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText('Interactive X-Ray Demo')).toHaveCount(0);
+  });
+
+  test('loads #hash watermark preset without stacking, clears hash, supports Clear and intake link builder', async ({
+    page,
+    context,
+  }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto('/watermark-id-online/#purpose=Tenancy+KYC&recipient=Acme+Realty&style=tiled', {
+      waitUntil: 'networkidle',
+    });
+
+    // Hash is stripped immediately from URL bar after reading
+    await expect(page.getByText('Pre-filled from request link')).toBeVisible();
+    const afterHash = await page.evaluate(() => window.location.hash);
+    expect(afterHash).toBe('');
+
+    // Opening sample ID preserves the single pre-filled layer instead of stacking a default layer
+    await page.getByRole('button', { name: /Try sample ID/i }).click();
+    await expect(page.locator('#wm-text')).toHaveValue('Tenancy KYC');
+    await expect(page.locator('#wm-style')).toHaveValue('tiled');
+    await expect(page.locator('#wm-recipient')).toHaveValue('Acme Realty');
+
+    // Studio Copy request link produces a clean #hash URL (zero query string)
+    await page.getByRole('button', { name: /^Copy request link$/i }).click();
+    await expect(page.getByRole('button', { name: /^Link copied$/i })).toBeVisible();
+    const copiedStudio = await page.evaluate(() => navigator.clipboard.readText());
+    const parsedStudio = new URL(copiedStudio);
+    expect(parsedStudio.search).toBe('');
+    expect(parsedStudio.hash).toContain('purpose=Tenancy+KYC');
+    expect(parsedStudio.hash).toContain('recipient=Acme+Realty');
+    expect(parsedStudio.hash).toContain('style=tiled');
+
+    // Test Clear + intake request-link builder on a fresh intake load
+    await page.goto('/', { waitUntil: 'networkidle' });
+    await page.goto('/watermark-id-online/#purpose=Visa+Only&recipient=Embassy', {
+      waitUntil: 'networkidle',
+    });
+    await expect(page.getByText('Pre-filled from request link')).toBeVisible();
+    await page.getByRole('button', { name: /^Clear$/i }).click();
+    await expect(page.getByText('Pre-filled from request link')).toHaveCount(0);
+
+    await page.getByRole('button', { name: /Create applicant request link/i }).click();
+    await page.locator('#rd-req-purpose').fill('Bank KYC');
+    await page.locator('#rd-req-recipient').fill('Metro Bank');
+    await page.locator('#rd-req-style').selectOption('stamp');
+    await page.getByRole('button', { name: /^Copy link$/i }).click();
+    await expect(page.getByRole('button', { name: /^Link copied$/i })).toBeVisible();
+    const copiedIntake = await page.evaluate(() => navigator.clipboard.readText());
+    const parsedIntake = new URL(copiedIntake);
+    expect(parsedIntake.search).toBe('');
+    expect(parsedIntake.hash).toContain('purpose=Bank+KYC');
+    expect(parsedIntake.hash).toContain('recipient=Metro+Bank');
+    expect(parsedIntake.hash).toContain('style=stamp');
+  });
+
+  test('shows calm next-step actions on fresh export receipt and resets cleanly', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 840 });
+    await page.goto('/');
+    await page.getByRole('button', { name: /Try sample ID/i }).click();
+    await expect(page.getByRole('tab', { name: /^Export$/i })).toBeVisible();
+    await page.getByRole('tab', { name: /^Export$/i }).click();
+
+    const [download] = await Promise.all([
+      page.waitForEvent('download'),
+      page.getByRole('button', { name: /^Download /i }).first().click(),
+    ]);
+    expect(download.suggestedFilename()).toBeTruthy();
+
+    const verifyLink = page.getByRole('link', { name: /Verify in Leak Checker/i });
+    await expect(verifyLink).toBeVisible();
+    await expect(verifyLink).toHaveAttribute('href', '/check-pdf-redaction/');
+    await expect(verifyLink).toHaveAttribute('target', '_blank');
+
+    await page.getByRole('button', { name: /Prepare another copy/i }).click();
+    await expect(page.getByRole('button', { name: /Choose files/i })).toBeVisible();
   });
 });
 

@@ -69,14 +69,24 @@ export function buildGoogleTagBootstrap(measurementId: string | null): string {
   ];
 
   if (measurementId) {
-    const config = {
-      // Keep GA to first-party page measurement only: no Google signals or ad personalization from analytics.
-      allow_google_signals: false,
-      allow_ad_personalization_signals: false,
-    };
     lines.push(
       "gtag('js', new Date());",
-      `gtag('config', ${JSON.stringify(measurementId)}, ${JSON.stringify(config)});`,
+      '(function(){',
+      '  var loc = window.location.origin + window.location.pathname;',
+      '  try {',
+      '    var allow = { utm_source: 1, utm_medium: 1, utm_campaign: 1, utm_term: 1, utm_content: 1 };',
+      '    var src = new URLSearchParams(window.location.search);',
+      '    var out = new URLSearchParams();',
+      '    src.forEach(function(v, k){',
+      '      var lk = k.toLowerCase();',
+      '      if (allow[lk]) out.set(lk, String(v).slice(0, 80));',
+      '    });',
+      '    var qs = out.toString();',
+      '    if (qs) loc += "?" + qs;',
+      '  } catch {}',
+      // Keep GA to first-party page measurement only: no Google signals, ad personalization, hash, or preset params.
+      `  gtag('config', ${JSON.stringify(measurementId)}, { allow_google_signals: false, allow_ad_personalization_signals: false, page_location: loc });`,
+      '})();',
       '(function(){',
       '  var load = function(){',
       "    var s = document.createElement('script');",

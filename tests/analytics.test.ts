@@ -35,12 +35,16 @@ describe('buildGoogleTagBootstrap', () => {
     expect(defaults.region).not.toContain('MY');
   });
 
-  it('sets consent before the GA4 config and loads gtag.js lazily', () => {
+  it('sets consent before the GA4 config, strips non-UTM params/hash from page_location, and loads gtag.js lazily', () => {
     const script = buildGoogleTagBootstrap('G-ABC123XYZ9');
     expect(script.indexOf("gtag('consent'")).toBeLessThan(script.indexOf("gtag('config'"));
     expect(script).toContain('https://www.googletagmanager.com/gtag/js?id=G-ABC123XYZ9');
     expect(script).toContain('requestIdleCallback');
-    expect(script).toContain('"allow_google_signals":false');
+    expect(script).toContain('allow_google_signals: false');
+    expect(script).toContain('page_location: loc');
+    expect(script).toContain('utm_source: 1');
+    expect(script).toContain('window.location.origin + window.location.pathname');
+    expect(script).not.toContain('"page_location":"window.location');
   });
 
   it('loads no analytics script without a measurement ID', () => {

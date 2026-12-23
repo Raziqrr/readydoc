@@ -12,6 +12,7 @@ interface Props {
   title: string;
   description: string;
   ogType?: 'website' | 'article';
+  ogImage?: string;
   noindex?: boolean;
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
@@ -20,6 +21,7 @@ const {
   title,
   description,
   ogType = 'website',
+  ogImage = '/og-card.png',
   noindex = false,
   jsonLd,
 } = Astro.props;
@@ -28,7 +30,11 @@ const siteOrigin = (Astro.site?.toString() ?? 'https://readydoc.dev').replace(/\
 const trimmed = Astro.url.pathname.replace(/\/+$/, '');
 const canonicalPath = trimmed ? `${trimmed}/` : '/';
 const canonicalUrl = `${siteOrigin}${canonicalPath}`;
-const ogImageUrl = `${siteOrigin}/og-card.png`;
+const safeOgImagePath =
+  typeof ogImage === 'string' && ogImage.startsWith('/') && !ogImage.startsWith('//') && !ogImage.includes('\\')
+    ? ogImage
+    : '/og-card.png';
+const ogImageUrl = `${siteOrigin}${safeOgImagePath}`;
 const robotsDirective = noindex ? 'noindex,nofollow' : 'index,follow,max-image-preview:large';
 const structuredBlocks = Array.isArray(jsonLd) ? jsonLd : jsonLd ? [jsonLd] : [];
 
