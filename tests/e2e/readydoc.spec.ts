@@ -579,11 +579,15 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await properties.getByRole('button', { name: /^Tiled grid$/i }).click();
     await page.getByLabel('Date stamp').fill('');
     await expect(hint).toHaveCount(0);
+    const pageBadge = page.getByTitle('1 watermark active');
+    await expect(pageBadge).toBeVisible();
 
     await page.getByLabel('Watermark text').fill('');
     await expect(hint).toBeVisible();
+    await expect(pageBadge).toHaveCount(0); // the page list must not promise a mark that is not printed
     await style.selectOption('palang'); // its two lines are still on the page
     await expect(hint).toHaveCount(0);
+    await expect(pageBadge).toBeVisible();
     await style.selectOption('stamp');
     await expect(hint).toBeVisible();
     await page.getByLabel('Watermark text').fill('FOR ACME ONLY');

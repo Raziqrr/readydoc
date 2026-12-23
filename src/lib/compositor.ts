@@ -80,6 +80,16 @@ export function doesLayerApplyToPage(
   return true;
 }
 
+/** True when the layer leaves a mark on the page: it applies there and has something to draw. */
+export function doesLayerPrintOnPage(
+  layer: WatermarkLayer,
+  page: DocumentPage,
+  pageIndex?: number,
+  totalPages?: number
+): boolean {
+  return doesLayerApplyToPage(layer, page, pageIndex, totalPages) && !isLayerBlank(layer);
+}
+
 export interface RenderPageOptions {
   fillBackground?: string;
 }
@@ -165,7 +175,7 @@ export function renderPageToCanvas(
 
   // 3. Draw modular watermark layers in order for matching page scope.
   for (const layer of layers) {
-    if (!doesLayerApplyToPage(layer, page, pageIndex, totalPages) || isLayerBlank(layer)) continue;
+    if (!doesLayerPrintOnPage(layer, page, pageIndex, totalPages)) continue;
     const renderer = WATERMARK_RENDERERS[layer.style];
     if (!renderer) continue;
     renderer.draw(ctx, bounds, layer);
