@@ -184,13 +184,14 @@ interface InspectorPanelProps {
   piiScanResult: PiiPageScanResult | null;
   piiSuggestions: ProjectedPiiSuggestion[];
   piiScanning: boolean;
-  hasIgnoredPii: boolean;
+  /** Finds of this page the user ignored and could still bring back. */
+  ignoredPiiCount: number;
   onScanPii: () => void;
   onApplyPiiSuggestion: (suggestion: ProjectedPiiSuggestion) => void;
   onApplyAllPii: () => void;
   onKeywordRedactAll?: (query: string) => Promise<{ boxCount: number; pageCount: number }>;
   onIgnorePii: (id: string) => void;
-  onResetIgnoredPii: () => void;
+  onShowIgnoredPii: () => void;
   leakNotice?: string | null;
   preExportCheck?: PreExportCheckControls;
 }
@@ -363,13 +364,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
     piiScanResult,
     piiSuggestions,
     piiScanning,
-    hasIgnoredPii,
+    ignoredPiiCount,
     onScanPii,
     onApplyPiiSuggestion,
     onApplyAllPii,
     onKeywordRedactAll,
     onIgnorePii,
-    onResetIgnoredPii,
+    onShowIgnoredPii,
     leakNotice = null,
     preExportCheck,
   } = props;
@@ -415,6 +416,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
   const isPaused = preExportCheck !== undefined && isExportPaused(preExportCheck);
   const downloadButtonRef = useRef<HTMLButtonElement | null>(null);
   const wasPausedRef = useRef(false);
+  const scanButtonRef = useRef<HTMLButtonElement | null>(null);
   useEffect(() => {
     if (isPaused) wasPausedRef.current = true;
     else if (wasPausedRef.current && !exporting) {
@@ -1498,6 +1500,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
                         <div className="flex items-center justify-between gap-2">
                           <button
+                            ref={scanButtonRef}
                             type="button"
                             disabled={piiScanning}
                             onClick={onScanPii}
@@ -1538,24 +1541,32 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           {piiScanResult &&
                             piiScanResult.hasTextLayer &&
                             piiSuggestions.length === 0 && (
-                              <div className="flex items-start justify-between gap-2 text-[11px] leading-relaxed text-slate-700">
-                                <span className="font-medium">
-                                  No email, phone, card, or ID number patterns matched auto-scan.
-                                  {leakNotice
-                                    ? ' Other hidden text spans still exist until you Export to flatten pixels.'
-                                    : ' Exporting still flattens any remaining selectable text into pixels.'}
-                                </span>
-                                {hasIgnoredPii && (
-                                  <button
-                                    type="button"
-                                    onClick={onResetIgnoredPii}
-                                    className="shrink-0 cursor-pointer font-bold text-[#155ec2] hover:underline"
-                                  >
-                                    Reset
-                                  </button>
-                                )}
-                              </div>
+                              <p className="text-[11px] leading-relaxed font-medium text-slate-700">
+                                {ignoredPiiCount === 0 &&
+                                  'No email, phone, card, or ID number patterns matched auto-scan. '}
+                                {leakNotice
+                                  ? 'Other hidden text spans still exist until you Export to flatten pixels.'
+                                  : 'Exporting still flattens any remaining selectable text into pixels.'}
+                              </p>
                             )}
+
+                          {ignoredPiiCount > 0 && (
+                            <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700">
+                              <span className="font-medium">
+                                You ignored {ignoredPiiCount} {ignoredPiiCount === 1 ? 'find' : 'finds'} on this page.
+                              </span>
+                              <button
+                                type="button"
+                                onClick={() => {
+                                  scanButtonRef.current?.focus({ preventScroll: true }); // this button goes away
+                                  onShowIgnoredPii();
+                                }}
+                                className="min-h-9 shrink-0 cursor-pointer font-bold text-[#155ec2] hover:underline lg:min-h-6"
+                              >
+                                Show again
+                              </button>
+                            </div>
+                          )}
 
                           {piiSuggestions.length > 0 && (
                             <ul className="sky-scrollbar space-y-1.5 pr-0.5 lg:max-h-44 lg:overflow-y-auto">

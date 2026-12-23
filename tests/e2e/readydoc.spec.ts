@@ -537,6 +537,39 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await expect(page.getByText(/FOR VERIFICATION ONLY/i).filter({ visible: true })).toHaveCount(0);
   });
 
+  test('brings back finds ignored by mistake, on this page only, while others are still listed', async ({ page }) => {
+    await openPdfInStudio(page, [
+      'Contact: jane@example.com Phone: +65 9123 4567',
+      'Contact: tom@example.com',
+    ]);
+    const properties = page.locator('aside[aria-label="Properties"]');
+    const ignore = properties.getByRole('button', { name: /^Ignore /i });
+    const ignoredNote = properties.getByText(/^You ignored 1 find on this page/);
+    const goToPage = (number: number) => page.getByRole('button', { name: new RegExp(`^Select page ${number}:`) }).click();
+    await page.getByRole('tab', { name: /^Hide/i }).click();
+    await expect(properties.getByRole('button', { name: /^Re-scan page$/i })).toBeEnabled();
+
+    await goToPage(2);
+    await expect(ignore).toHaveCount(1);
+    await ignore.click();
+    await expect(ignoredNote).toBeVisible();
+    await expect(properties.getByText(/patterns matched auto-scan/i)).toHaveCount(0); // one did match
+
+    await goToPage(1);
+    await expect(ignore).toHaveCount(2);
+    await expect(ignoredNote).toHaveCount(0);
+    await ignore.first().click();
+    await expect(ignore).toHaveCount(1);
+    await expect(ignoredNote).toBeVisible();
+    await properties.getByRole('button', { name: /^Show again$/i }).press('Enter');
+    await expect(ignore).toHaveCount(2);
+    await expect(properties.getByRole('button', { name: /^Re-scan page$/i })).toBeFocused(); // keyboard users keep their place
+
+    await goToPage(2);
+    await expect(ignore).toHaveCount(0);
+    await expect(ignoredNote).toBeVisible();
+  });
+
   test('keeps the keyboard user in place when export pauses and when the warning is settled', async ({ page }) => {
     await openPdfInStudio(page, ['Card: 4111 1111 1111 1111', 'Contact: jane@example.com']);
     await page.getByRole('tab', { name: /^Export$/i }).click();
