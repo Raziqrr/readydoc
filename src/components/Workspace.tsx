@@ -2221,16 +2221,16 @@ export function Workspace({
                       : activeWatermarkPreset?.style ?? 'palang';
                 const toggleLabel =
                   activeTab === 'redact'
-                    ? activeRedactPreset?.label ?? 'Redaction style'
+                    ? activeRedactPreset?.label ?? WORKSPACE_COPY.start.redactFallback
                     : activeTab === 'export'
-                      ? activeSizePreset?.label ?? 'Size target'
-                      : activeWatermarkPreset?.label ?? 'Watermark style';
+                      ? activeSizePreset?.label ?? WORKSPACE_COPY.start.sizeFallback
+                      : activeWatermarkPreset?.label ?? WORKSPACE_COPY.start.watermarkFallback;
                 const toggleHint =
                   activeTab === 'redact'
-                    ? activeRedactPreset?.hint ?? 'Tap to change fill'
+                    ? activeRedactPreset?.hint ?? WORKSPACE_COPY.start.redactFallbackHint
                     : activeTab === 'export'
-                      ? activeSizePreset?.hint ?? 'Tap to change cap'
-                      : activeWatermarkPreset?.hint ?? 'Optional — tap to add';
+                      ? activeSizePreset?.hint ?? WORKSPACE_COPY.start.sizeFallbackHint
+                      : activeWatermarkPreset?.hint ?? WORKSPACE_COPY.start.watermarkFallbackHint;
                 return (
                   <button
                     type="button"
@@ -2251,7 +2251,7 @@ export function Workspace({
                       </span>
                     </span>
                     <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2]">
-                      <span>{mobileIntakePresetsOpen ? 'Done' : 'Change'}</span>
+                      <span>{mobileIntakePresetsOpen ? WORKSPACE_COPY.start.presetsDone : WORKSPACE_COPY.start.presetsChange}</span>
                       <ChevronDown
                         className={`h-3.5 w-3.5 transition-transform duration-150 ${
                           mobileIntakePresetsOpen ? 'rotate-180' : ''
