@@ -119,6 +119,11 @@ async function main() {
     if (!savedUrls.includes('offline/')) {
       failures.push('dist/sw.js does not save the offline page.');
     }
+    for (const requiredAsset of ['specimen-portrait.jpg', 'badge-osa.svg']) {
+      if (!savedUrls.includes(requiredAsset)) {
+        failures.push(`dist/sw.js does not precache required local asset: ${requiredAsset}`);
+      }
+    }
     for (const url of savedUrls) {
       const file = join(distDir, url.endsWith('/') ? `${url}index.html` : url);
       if (!existsSync(file)) failures.push(`dist/sw.js saves a missing file: ${url}`);

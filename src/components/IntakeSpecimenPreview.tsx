@@ -250,12 +250,18 @@ export function IntakeSpecimenPreview({
   ingestMessage = null,
   onTrySample,
 }: IntakeSpecimenPreviewProps) {
-  const defaultSplitForTab = (tab: InspectorTab) => (tab === 'redact' ? 54 : tab === 'export' ? 54 : 58);
-  const [splitPct, setSplitPct] = useState<number>(() => defaultSplitForTab(activeTab));
-  const [prevTab, setPrevTab] = useState<InspectorTab>(activeTab);
-  if (prevTab !== activeTab) {
-    setPrevTab(activeTab);
-    setSplitPct(defaultSplitForTab(activeTab));
+  const defaultSplit = (tab: InspectorTab, style: WatermarkStyle) => {
+    if (tab === 'redact' || tab === 'export') return 54;
+    if (style === 'diagonal') return 82;
+    if (style === 'stamp') return 100;
+    return 58;
+  };
+  const viewKey = activeTab === 'watermark' ? `watermark:${watermarkStyle}` : activeTab;
+  const [splitPct, setSplitPct] = useState<number>(() => defaultSplit(activeTab, watermarkStyle));
+  const [prevViewKey, setPrevViewKey] = useState<string>(viewKey);
+  if (prevViewKey !== viewKey) {
+    setPrevViewKey(viewKey);
+    setSplitPct(defaultSplit(activeTab, watermarkStyle));
   }
   const sliderId = useId();
   const stageRef = useRef<HTMLDivElement | null>(null);
@@ -312,7 +318,7 @@ export function IntakeSpecimenPreview({
       </div>
 
       {/* Label strip outside clip container so pills never truncate */}
-      <div className="mb-1.5 flex items-center justify-between px-1.5 text-[10px] font-bold sm:px-3.5">
+      <div className="mb-1.5 flex items-center justify-between px-2 text-[10px] font-bold sm:px-3.5">
         <span
           className={`rounded-lg border border-[#0f172a] bg-[#0f172a] px-2 py-0.5 text-white shadow-xs transition-opacity ${
             splitPct <= 5 ? 'opacity-40' : 'opacity-100'
@@ -330,7 +336,7 @@ export function IntakeSpecimenPreview({
       </div>
 
       {/* Interactive Before / After Proof Card Stage — divider & clip share identical box */}
-      <div className="px-1.5 sm:px-3.5">
+      <div className="px-2 sm:px-3.5">
       <div
         ref={stageRef}
         onPointerDown={(e) => {
@@ -482,7 +488,7 @@ export function IntakeSpecimenPreview({
         {/* Full-width Divider hairline + 44x44 touch-none handle (travels past both card edges: 0% to 100%) */}
         <div
           aria-hidden="true"
-          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 bg-[#0f172a]"
+          className="pointer-events-none absolute inset-y-0 z-10 w-0.5 -translate-x-1/2 bg-[#0f172a]"
           style={{ left: `${splitPct}%` }}
         >
           <div

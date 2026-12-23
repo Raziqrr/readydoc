@@ -845,5 +845,79 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await page.getByRole('tab', { name: /^Export$/i }).click();
     await expect(page.getByText('Cropped · Reset')).toBeVisible();
   });
+
+  test('keeps all 4 watermark preview presets unclipped on desktop and 320px, and closes mobile presets on tab switch', async ({
+    page,
+  }) => {
+    const cases = [
+      { button: /^Cross-line/i, marker: 'BANK KYC ONLY', split: '58', some: false },
+      { button: /^Tiled grid/i, marker: 'BANK KYC · 18 DEC', split: '58', some: true },
+      { button: /^Diagonal banner/i, marker: 'FOR VERIFICATION ONLY', split: '82', some: false },
+      { button: /^Corner seal/i, marker: 'VERIFIED · BANK KYC', split: '100', some: false },
+    ] as const;
+
+    for (const vp of [
+      { width: 1280, height: 840, mobile: false },
+      { width: 320, height: 740, mobile: true },
+    ]) {
+      await page.setViewportSize({ width: vp.width, height: vp.height });
+      await page.goto('/');
+      const slider = page.locator('input[type="range"]').first();
+      await expect(slider).toBeAttached();
+      const handle = page.locator('input[type="range"] + div [role="presentation"]').first();
+
+      for (const c of cases) {
+        if (vp.mobile) {
+          const toggle = page.locator('[aria-controls="rd-intake-presets"]');
+          if ((await toggle.getAttribute('aria-expanded')) !== 'true') {
+            await toggle.click();
+          }
+        }
+        await page.getByRole('button', { name: c.button }).click();
+        await expect(slider).toHaveValue(c.split);
+
+        const handleBox = await handle.boundingBox();
+        expect(handleBox, `${vp.width}px ${c.marker} handle missing`).toBeTruthy();
+        const dividerCenterX = handleBox!.x + handleBox!.width / 2;
+
+        if (vp.mobile && c.split === '100') {
+          expect(handleBox!.x + handleBox!.width).toBeLessThanOrEqual(vp.width + 1);
+        }
+
+        const markers = page.getByText(c.marker, { exact: true });
+        const count = await markers.count();
+        expect(count).toBeGreaterThan(0);
+
+        if (c.some) {
+          let insideCount = 0;
+          let outsideCount = 0;
+          for (let i = 0; i < count; i++) {
+            const box = await markers.nth(i).boundingBox();
+            if (!box) continue;
+            if (box.x + box.width <= dividerCenterX + 1) insideCount++;
+            if (box.x >= dividerCenterX - 1) outsideCount++;
+          }
+          expect(insideCount, `${vp.width}px tiled marker inside left clip`).toBeGreaterThan(0);
+          expect(outsideCount, `${vp.width}px tiled marker outside left clip`).toBeGreaterThan(0);
+        } else {
+          const box = await markers.first().boundingBox();
+          expect(box, `${vp.width}px ${c.marker} boundingBox missing`).toBeTruthy();
+          expect(
+            box!.x + box!.width,
+            `${vp.width}px ${c.marker} clipped past divider (${Math.round(dividerCenterX)})`
+          ).toBeLessThanOrEqual(dividerCenterX + 1);
+        }
+      }
+    }
+
+    // Mobile tab switch auto-closes expanded preset panel
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.goto('/');
+    const mobileToggle = page.locator('[aria-controls="rd-intake-presets"]');
+    await mobileToggle.click();
+    await expect(mobileToggle).toHaveAttribute('aria-expanded', 'true');
+    await page.getByRole('tab', { name: /^Redact$/i }).click();
+    await expect(mobileToggle).toHaveAttribute('aria-expanded', 'false');
+  });
 });
 

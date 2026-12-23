@@ -2,10 +2,26 @@ import type { DocumentPage } from './types';
 import { browserCanvasFactory, canvasToBlob, purgeCanvas } from './canvasLifecycle';
 import { SPECIMEN_ID } from './specimenData';
 
-function loadSameOriginPortrait(url: string, timeoutMs = 1500): Promise<HTMLImageElement | null> {
-  if (typeof Image === 'undefined') return Promise.resolve(null);
+export function loadSameOriginPortrait(url: string, timeoutMs = 1500): Promise<HTMLImageElement | null> {
+  if (typeof window === 'undefined' || typeof Image === 'undefined') return Promise.resolve(null);
+  if (!url.trim()) return Promise.resolve(null);
+  let resolvedHref: string;
+  try {
+    const parsed = new URL(url, window.location.origin);
+    if (
+      parsed.origin !== window.location.origin ||
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') ||
+      parsed.pathname === '/'
+    ) {
+      return Promise.resolve(null);
+    }
+    resolvedHref = parsed.href;
+  } catch {
+    return Promise.resolve(null);
+  }
   return new Promise((resolve) => {
     const img = new Image();
+    img.referrerPolicy = 'no-referrer';
     let settled = false;
     const finish = (result: HTMLImageElement | null) => {
       if (settled) return;
@@ -18,7 +34,7 @@ function loadSameOriginPortrait(url: string, timeoutMs = 1500): Promise<HTMLImag
     const timer = setTimeout(() => finish(null), timeoutMs);
     img.onload = () => finish(img);
     img.onerror = () => finish(null);
-    img.src = url;
+    img.src = resolvedHref;
   });
 }
 
@@ -49,6 +65,7 @@ function drawRoundedRectPath(
  * exposing real personal documents.
  */
 export async function createSampleMockIdPage(): Promise<DocumentPage> {
+  const portraitPromise = loadSameOriginPortrait(SPECIMEN_ID.portraitUrl);
   const width = 1280;
   const height = 800;
   const canvas = browserCanvasFactory.create(width, height);
@@ -130,7 +147,7 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
     const py = 194;
     const pw = 296;
     const ph = 380;
-    const portrait = await loadSameOriginPortrait(SPECIMEN_ID.portraitUrl);
+    const portrait = await portraitPromise;
 
     ctx.save();
     drawRoundedRectPath(ctx, px, py, pw, ph, 22);

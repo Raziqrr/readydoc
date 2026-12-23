@@ -775,6 +775,7 @@ export function Workspace({
   function chooseStartingTool(tab: InspectorTab, mode: StageToolMode) {
     setActiveTab(tab);
     setToolMode(mode);
+    setMobileIntakePresetsOpen(false);
     if (tab !== activeTab) replaceLayers(tab === 'watermark' && initialWatermarkEnabled);
   }
 
