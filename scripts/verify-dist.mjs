@@ -9,6 +9,14 @@ const distDir = join(root, 'dist');
 const args = process.argv.slice(2);
 const jsonOutIdx = args.indexOf('--json');
 const jsonOutPath = jsonOutIdx >= 0 ? args[jsonOutIdx + 1] : null;
+const syncDocs = args.includes('--sync-docs');
+const docsDirIdx = args.indexOf('--docs-dir');
+const docsDir = docsDirIdx >= 0 && args[docsDirIdx + 1] ? resolve(root, args[docsDirIdx + 1]) : join(root, 'docs');
+
+const INVENTORY_START = '<!-- AUTO-INVENTORY:START -->';
+const INVENTORY_END = '<!-- AUTO-INVENTORY:END -->';
+const CORE_PATHS = new Set(['/', '/guides/', '/about/', '/privacy/', '/terms/']);
+const STANDALONE_UTILITY_PATHS = new Set(['/check-pdf-redaction/']);
 
 const MAX_LANDING_JS_GZIP_BYTES = 130_000;
 
@@ -53,6 +61,93 @@ function resolveDistPath(urlPath, fromHtmlFile) {
   return false;
 }
 
+function parseSitemapInventory(sitemapXml) {
+  const urls = [...sitemapXml.matchAll(/<loc>([^<]+)<\/loc>/gi)].map((m) => m[1].trim());
+  const tools = [];
+  const standalone = [];
+  const guides = [];
+  const core = [];
+  for (const url of urls) {
+    let pathname = '/';
+    try {
+      pathname = new URL(url).pathname;
+    } catch {
+      continue;
+    }
+    if (pathname.startsWith('/guides/') && pathname !== '/guides/') {
+      guides.push(pathname);
+    } else if (STANDALONE_UTILITY_PATHS.has(pathname)) {
+      standalone.push(pathname);
+    } else if (CORE_PATHS.has(pathname)) {
+      core.push(pathname);
+    } else {
+      tools.push(pathname);
+    }
+  }
+  return { urls, tools, standalone, guides, core };
+}
+
+function formatInventoryBlock(inv) {
+  const lines = [
+    INVENTORY_START,
+    `<!-- Auto-generated from dist/sitemap.xml (${inv.urls.length} canonical URLs). Run \`npm run verify:dist -- --sync-docs\` to update. -->`,
+    '```',
+    'Home / Full Studio (/)',
+    `├── ${inv.tools.length} Focused Single-Intent Tool Routes (L1 — Workspace pre-configured)`,
+    ...inv.tools.map((p, i) => `│   ${i === inv.tools.length - 1 ? '└──' : '├──'} ${p}`),
+  ];
+  if (inv.standalone.length > 0) {
+    lines.push('├── Standalone Utility Routes');
+    inv.standalone.forEach((p, i) => {
+      lines.push(`│   ${i === inv.standalone.length - 1 ? '└──' : '├──'} ${p}`);
+    });
+  }
+  lines.push(
+    '├── Visual Guides Hub (/guides/)',
+    `│   └── ${inv.guides.length} Intent Guides (/guides/<slug>/) cross-linked to matching tool routes`,
+    ...inv.guides.map((p, i) => `│       ${i === inv.guides.length - 1 ? '└──' : '├──'} ${p}`),
+    '└── Trust & Legal',
+    '    ├── /about/',
+    '    ├── /privacy/',
+    '    └── /terms/',
+    '```',
+    INVENTORY_END,
+  );
+  return lines.join('\n');
+}
+
+function syncOrCheckGrowthKit(targetDocsDir, shouldSync, generatedBlock, warnings) {
+  const kitPath = join(targetDocsDir, 'GROWTH_DISTRIBUTION_KIT.md');
+  if (!existsSync(kitPath)) return 'skipped-missing';
+
+  const raw = readFileSync(kitPath, 'utf8');
+  const eol = raw.includes('\r\n') ? '\r\n' : '\n';
+  const startIdx = raw.indexOf(INVENTORY_START);
+  const endIdx = raw.indexOf(INVENTORY_END);
+  if (startIdx < 0 || endIdx < 0 || endIdx <= startIdx) {
+    warnings.push(
+      `Local doc ${kitPath} is missing valid ${INVENTORY_START} / ${INVENTORY_END} markers; skipped update.`,
+    );
+    return 'malformed-markers';
+  }
+
+  const endAfter = endIdx + INVENTORY_END.length;
+  const expected = generatedBlock.replace(/\n/g, eol);
+  const current = raw.slice(startIdx, endAfter);
+  if (current === expected) return 'synced';
+
+  if (shouldSync) {
+    const next = `${raw.slice(0, startIdx)}${expected}${raw.slice(endAfter)}`;
+    writeFileSync(kitPath, next, 'utf8');
+    return 'updated';
+  }
+
+  warnings.push(
+    'docs/GROWTH_DISTRIBUTION_KIT.md inventory block is stale. Run "npm run verify:dist -- --sync-docs" to update.',
+  );
+  return 'stale';
+}
+
 async function main() {
   if (!existsSync(distDir)) {
     throw new Error('dist/ directory does not exist. Run "npm run build" first.');
@@ -69,6 +164,7 @@ async function main() {
     'pdf.worker.min.mjs',
     'robots.txt',
     'llms.txt',
+    'sitemap.xml',
     'sw.js',
     'privacy/index.html',
     'black-out-pdf-permanently/index.html',
@@ -170,10 +266,12 @@ async function main() {
     }
   }
 
-  // Crawl built HTML routes for broken internal links/assets & invalid JSON-LD
+  // Crawl built HTML routes for broken internal links/assets, external images & invalid JSON-LD
   const htmlFiles = allFiles.filter((f) => f.endsWith('.html'));
   let jsonLdCount = 0;
   let checkedRefCount = 0;
+  let externalImgCount = 0;
+  const externalImgHosts = new Set();
 
   for (const htmlFile of htmlFiles) {
     const content = readFileSync(htmlFile, 'utf8');
@@ -182,6 +280,15 @@ async function main() {
       failures.push(
         `External stylesheet in ${htmlFile.replace(distDir, 'dist')}: styles must be inlined to avoid layout jumps.`
       );
+    }
+
+    for (const m of content.matchAll(/<img\b[^>]*\bsrc=["'](https?:\/\/[^"']+)["'][^>]*>/gi)) {
+      externalImgCount += 1;
+      try {
+        externalImgHosts.add(new URL(m[1]).hostname);
+      } catch {
+        externalImgHosts.add(m[1]);
+      }
     }
 
     for (const m of content.matchAll(/<script[^>]+type=["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script>/gi)) {
@@ -217,6 +324,44 @@ async function main() {
     }
   }
 
+  if (externalImgCount > 0) {
+    // Warn until third-party footer badge is self-hosted (Task 2.1 promotes this to a hard failure).
+    warnings.push(
+      `External <img> requests detected (${externalImgCount} total) to host(s): ${[...externalImgHosts].sort().join(', ')}. Self-host assets to keep offline & error pages zero-leak.`,
+    );
+  }
+
+  // Verify sitemap.xml <-> llms.txt parity (tracked in git, enforced in CI) and sync local docs/ if present.
+  const sitemapPath = join(distDir, 'sitemap.xml');
+  const llmsPath = join(distDir, 'llms.txt');
+  let sitemapCounts = { total: 0, tools: 0, standalone: 0, guides: 0, core: 0 };
+  let llmsMissing = [];
+  let localDocsStatus = 'skipped-missing';
+
+  if (existsSync(sitemapPath)) {
+    const inv = parseSitemapInventory(readFileSync(sitemapPath, 'utf8'));
+    sitemapCounts = {
+      total: inv.urls.length,
+      tools: inv.tools.length,
+      standalone: inv.standalone.length,
+      guides: inv.guides.length,
+      core: inv.core.length,
+    };
+
+    if (existsSync(llmsPath)) {
+      const llmsText = readFileSync(llmsPath, 'utf8');
+      llmsMissing = inv.urls.filter((url) => !llmsText.includes(url));
+      if (llmsMissing.length > 0) {
+        failures.push(
+          `public/llms.txt is missing ${llmsMissing.length} canonical sitemap URL(s): ${llmsMissing.join(', ')}`,
+        );
+      }
+    }
+
+    const block = formatInventoryBlock(inv);
+    localDocsStatus = syncOrCheckGrowthKit(docsDir, syncDocs, block, warnings);
+  }
+
   const report = {
     schema: 'readydoc-dist-audit-v1',
     generatedAtIso: new Date().toISOString(),
@@ -229,6 +374,11 @@ async function main() {
     landingJsGzipBytes,
     landingJsBudgetGzipBytes: MAX_LANDING_JS_GZIP_BYTES,
     landingScripts,
+    sitemapCounts,
+    llmsMissing,
+    externalImgCount,
+    externalImgHosts: [...externalImgHosts].sort(),
+    localDocsStatus,
     warnings,
     failures,
   };
@@ -240,6 +390,9 @@ async function main() {
 
   console.log(
     `Dist audit: ${htmlFiles.length} routes, ${checkedRefCount} internal refs, ${jsonLdCount} JSON-LD blocks, landing JS ${(landingJsGzipBytes / 1024).toFixed(1)} KB gzip.`
+  );
+  console.log(
+    `Inventory: ${sitemapCounts.total} sitemap URLs (${sitemapCounts.tools} tools, ${sitemapCounts.standalone} standalone, ${sitemapCounts.guides} guides), llms.txt missing: ${llmsMissing.length}, local docs: ${localDocsStatus}.`
   );
   for (const w of warnings) console.warn(`WARN: ${w}`);
   if (failures.length > 0) {
