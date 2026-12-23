@@ -46,6 +46,7 @@
 
 ## Comparison & Reference Guides
 
+- [All Document Preparation Guides](https://readydoc.dev/guides/)
 - [ReadyDoc vs. Cloud PDF Tools (Smallpdf, iLovePDF, Adobe Online)](https://readydoc.dev/guides/readydoc-vs-cloud-pdf-tools/)
 - [Permanent PDF Redaction vs. Blur & Annotation Overlays](https://readydoc.dev/guides/permanent-redaction-vs-pdf-blur-or-overlays/)
 - [Portal PDF File Size Caps (100 KB–2 MB Reference Tables)](https://readydoc.dev/guides/portal-file-caps/)
