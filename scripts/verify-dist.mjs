@@ -231,8 +231,7 @@ async function main() {
   }
 
   if (externalImgCount > 0) {
-    // Warn until third-party footer badge is self-hosted (Task 2.1 promotes this to a hard failure).
-    warnings.push(
+    failures.push(
       `External media requests detected (${externalImgCount} total) to host(s): ${[...externalImgHosts].sort().join(', ')}. Self-host assets to keep offline & error pages zero-leak.`,
     );
   }

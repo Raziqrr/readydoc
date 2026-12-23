@@ -182,8 +182,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
         trackingUserWork &&
         !u.startsWith('http://127.0.0.1') &&
         !u.startsWith('blob:') &&
-        !u.startsWith('data:') &&
-        u !== 'https://www.opensourcealternatives.to/badge-osa.svg'
+        !u.startsWith('data:')
       ) {
         externalRequestsDuringWork.push(u);
       }
@@ -262,6 +261,10 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
       author: 'QA Studio',
     });
 
+    const mobilePresetsToggle = page.locator('[aria-controls="rd-intake-presets"]');
+    if (await mobilePresetsToggle.isVisible()) {
+      await mobilePresetsToggle.click();
+    }
     await page.getByRole('button', { name: /^Tiled grid/i }).click(); // a watermark is only added when chosen
     await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles([
       { name: 'scan.webp', mimeType: 'image/webp', buffer: webpBuf },

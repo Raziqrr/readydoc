@@ -1,9 +1,52 @@
 import type { DocumentPage } from './types';
 import { browserCanvasFactory, canvasToBlob, purgeCanvas } from './canvasLifecycle';
+import { SPECIMEN_ID } from './specimenData';
+
+function loadSameOriginPortrait(url: string, timeoutMs = 1500): Promise<HTMLImageElement | null> {
+  if (typeof Image === 'undefined') return Promise.resolve(null);
+  return new Promise((resolve) => {
+    const img = new Image();
+    let settled = false;
+    const finish = (result: HTMLImageElement | null) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      img.onload = null;
+      img.onerror = null;
+      resolve(result);
+    };
+    const timer = setTimeout(() => finish(null), timeoutMs);
+    img.onload = () => finish(img);
+    img.onerror = () => finish(null);
+    img.src = url;
+  });
+}
+
+function drawRoundedRectPath(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  w: number,
+  h: number,
+  r: number,
+) {
+  ctx.beginPath();
+  ctx.moveTo(x + r, y);
+  ctx.lineTo(x + w - r, y);
+  ctx.quadraticCurveTo(x + w, y, x + w, y + r);
+  ctx.lineTo(x + w, y + h - r);
+  ctx.quadraticCurveTo(x + w, y + h, x + w - r, y + h);
+  ctx.lineTo(x + r, y + h);
+  ctx.quadraticCurveTo(x, y + h, x, y + h - r);
+  ctx.lineTo(x, y + r);
+  ctx.quadraticCurveTo(x, y, x + r, y);
+  ctx.closePath();
+}
 
 /**
  * Creates a synthetic, non-sensitive mock ID card image in browser memory
- * so visitors can test ReadyDoc without exposing real personal documents.
+ * matching the landing specimen card so visitors can test ReadyDoc without
+ * exposing real personal documents.
  */
 export async function createSampleMockIdPage(): Promise<DocumentPage> {
   const width = 1280;
@@ -13,63 +56,171 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
     const ctx = canvas.getContext('2d') as unknown as CanvasRenderingContext2D;
     if (!ctx) throw new Error('Unable to create sample card canvas.');
 
-    // Card background
-    ctx.fillStyle = '#e2e8f0';
+    // Outer backing + crisp card surface
+    ctx.fillStyle = '#dce8f8';
     ctx.fillRect(0, 0, width, height);
 
-    ctx.fillStyle = '#f8fafc';
-    ctx.fillRect(36, 36, width - 72, height - 72);
-
-    // Header band
-    ctx.fillStyle = '#1e3a8a';
-    ctx.fillRect(36, 36, width - 72, 112);
-
-    ctx.fillStyle = '#ffffff';
-    ctx.font = '700 34px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('SAMPLE NATIONAL IDENTITY CARD (MOCK)', 72, 102);
-
-    // Photo box
-    ctx.fillStyle = '#cbd5e1';
-    ctx.fillRect(76, 194, 260, 320);
-    ctx.fillStyle = '#64748b';
-    ctx.beginPath();
-    ctx.arc(206, 305, 58, 0, Math.PI * 2);
+    drawRoundedRectPath(ctx, 32, 32, width - 64, height - 64, 34);
+    ctx.fillStyle = '#f9fbfe';
     ctx.fill();
-    ctx.fillRect(128, 385, 156, 105);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.stroke();
 
-    // Sample fields
+    // Clip decorative guilloche lines inside the card border
+    ctx.save();
+    drawRoundedRectPath(ctx, 32, 32, width - 64, height - 64, 34);
+    ctx.clip();
+
+    ctx.globalAlpha = 0.14;
+    ctx.strokeStyle = '#155ec2';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(-40, 180);
+    ctx.quadraticCurveTo(320, 40, 720, 220);
+    ctx.quadraticCurveTo(1040, 340, 1340, 160);
+    ctx.stroke();
+
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(-40, 280);
+    ctx.quadraticCurveTo(360, 140, 760, 320);
+    ctx.quadraticCurveTo(1080, 440, 1340, 260);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(-40, 560);
+    ctx.quadraticCurveTo(400, 420, 840, 592);
+    ctx.quadraticCurveTo(1120, 700, 1340, 520);
+    ctx.stroke();
+
+    ctx.strokeStyle = '#55abff';
+    ctx.beginPath();
+    ctx.arc(1072, 256, 136, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(1072, 256, 96, 0, Math.PI * 2);
+    ctx.stroke();
+    ctx.restore();
+
+    // Top official header bar
+    ctx.fillStyle = '#155ec2';
+    drawRoundedRectPath(ctx, 84, 84, 42, 42, 8);
+    ctx.fill();
+
+    ctx.fillStyle = '#155ec2';
+    ctx.font = '700 32px "Sora", "Work Sans", ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(SPECIMEN_ID.fullHeader, 144, 116);
+
     ctx.fillStyle = '#475569';
-    ctx.font = '600 20px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('DOCUMENT NO. (TRY REDACTING LAST 4 DIGITS)', 386, 224);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '700 40px ui-monospace, SFMono-Regular, monospace';
-    ctx.fillText('SAMPLE-0000-XXXX', 386, 272);
+    ctx.font = '600 22px "Work Sans", ui-sans-serif, system-ui, sans-serif';
+    ctx.textAlign = 'right';
+    ctx.fillText(SPECIMEN_ID.badge, width - 84, 114);
+    ctx.textAlign = 'left';
 
+    ctx.strokeStyle = '#e2e8f0';
+    ctx.lineWidth = 3;
+    ctx.beginPath();
+    ctx.moveTo(84, 152);
+    ctx.lineTo(width - 84, 152);
+    ctx.stroke();
+
+    // Portrait frame (real portrait with object-cover object-top crop, silhouette fallback)
+    const px = 84;
+    const py = 194;
+    const pw = 296;
+    const ph = 380;
+    const portrait = await loadSameOriginPortrait(SPECIMEN_ID.portraitUrl);
+
+    ctx.save();
+    drawRoundedRectPath(ctx, px, py, pw, ph, 22);
+    ctx.fillStyle = '#dce6f2';
+    ctx.fill();
+    ctx.clip();
+
+    if (portrait && portrait.naturalWidth > 0 && portrait.naturalHeight > 0) {
+      const scale = Math.max(pw / portrait.naturalWidth, ph / portrait.naturalHeight);
+      const drawW = portrait.naturalWidth * scale;
+      const drawH = portrait.naturalHeight * scale;
+      const dx = px + (pw - drawW) / 2;
+      const dy = py; // object-top anchor
+      ctx.drawImage(portrait, dx, dy, drawW, drawH);
+    } else {
+      ctx.fillStyle = '#64748b';
+      ctx.beginPath();
+      ctx.arc(px + pw / 2, py + 126, 62, 0, Math.PI * 2);
+      ctx.fill();
+      drawRoundedRectPath(ctx, px + 58, py + 210, pw - 116, 130, 36);
+      ctx.fill();
+    }
+    ctx.restore();
+
+    drawRoundedRectPath(ctx, px, py, pw, ph, 22);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.stroke();
+
+    // Right column fields
+    const fx = 428;
     ctx.fillStyle = '#475569';
-    ctx.font = '600 20px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('FULL NAME', 386, 344);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '700 32px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('ALEX MORGAN (SYNTHETIC SAMPLE)', 386, 386);
+    ctx.font = '600 22px "Work Sans", ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('CARD NUMBER', fx, 232);
 
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '700 44px "Work Sans", ui-monospace, SFMono-Regular, monospace';
+    ctx.fillText(SPECIMEN_ID.cardNumber, fx, 286);
+
+    // Metallic EMV contact chip
+    const cx = width - 196;
+    const cy = 216;
+    drawRoundedRectPath(ctx, cx, cy, 112, 78, 12);
+    ctx.fillStyle = '#fde68a';
+    ctx.fill();
+    ctx.lineWidth = 3.5;
+    ctx.strokeStyle = '#b45309';
+    ctx.stroke();
+    ctx.lineWidth = 2.2;
+    ctx.beginPath();
+    ctx.moveTo(cx + 36, cy + 2);
+    ctx.lineTo(cx + 36, cy + 76);
+    ctx.moveTo(cx + 76, cy + 2);
+    ctx.lineTo(cx + 76, cy + 76);
+    ctx.moveTo(cx + 2, cy + 39);
+    ctx.lineTo(cx + 110, cy + 39);
+    ctx.stroke();
+
+    // Holder name + valid thru
     ctx.fillStyle = '#475569';
-    ctx.font = '600 20px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('ADDRESS', 386, 456);
-    ctx.fillStyle = '#0f172a';
-    ctx.font = '500 26px ui-sans-serif, system-ui, sans-serif';
-    ctx.fillText('123 SAMPLE STREET, METRO DISTRICT', 386, 496);
-    ctx.fillText('00000 SAMPLE CITY · NON-SENSITIVE TEST CARD', 386, 534);
+    ctx.font = '600 22px "Work Sans", ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('HOLDER NAME', fx, 368);
+    ctx.fillText('VALID THRU', fx + 400, 368);
 
-    // Signature strip
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(76, 598, 420, 96);
+    ctx.fillStyle = '#0f172a';
+    ctx.font = '700 34px "Work Sans", ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(SPECIMEN_ID.holderName, fx, 412);
+    ctx.font = '600 32px "Work Sans", ui-sans-serif, system-ui, sans-serif';
     ctx.fillStyle = '#334155';
-    ctx.font = 'italic 32px Georgia, serif';
-    ctx.fillText('Alex Morgan', 112, 658);
+    ctx.fillText(SPECIMEN_ID.validThru, fx + 400, 412);
 
-    ctx.fillStyle = '#64748b';
-    ctx.font = '600 18px ui-monospace, monospace';
-    ctx.fillText('READYDOC SYNTHETIC TEST FIXTURE · NO REAL PII', 540, 660);
+    // Address
+    ctx.fillStyle = '#475569';
+    ctx.font = '600 22px "Work Sans", ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText('ADDRESS', fx, 492);
+    ctx.fillStyle = '#334155';
+    ctx.font = '500 28px "Work Sans", ui-sans-serif, system-ui, sans-serif';
+    ctx.fillText(SPECIMEN_ID.address, fx, 534);
+
+    // Bottom OCR-B machine-readable strip
+    drawRoundedRectPath(ctx, 84, 628, width - 168, 86, 14);
+    ctx.fillStyle = '#f1f5f9';
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.stroke();
+
+    ctx.fillStyle = '#475569';
+    ctx.font = '600 26px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
+    ctx.fillText(SPECIMEN_ID.mrz, 114, 680);
 
     const blob = await canvasToBlob(canvas, 'image/jpeg', 0.92);
     const thumbScale = 360 / width;
@@ -80,7 +231,7 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
       const thumbBlob = await canvasToBlob(thumbCanvas, 'image/jpeg', 0.72);
       return {
         id: `sample-${Date.now()}`,
-        sourceName: 'sample-mock-id.jpg',
+        sourceName: SPECIMEN_ID.sampleFilename,
         sourceType: 'image',
         sourceBlob: blob,
         width,

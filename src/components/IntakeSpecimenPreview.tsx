@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { ArrowRight, MoveHorizontal, ShieldCheck } from 'lucide-react';
+import { SPECIMEN_ID } from '../lib/specimenData';
 import type { RedactionMode, WatermarkStyle } from '../lib/types';
 import type { InspectorTab } from './InspectorPanel';
 
@@ -43,12 +44,12 @@ function renderSpecimenCardContent(portraitUrl: string) {
         <div className="flex min-w-0 items-center gap-2">
           <div className="h-3.5 w-3.5 shrink-0 rounded-sm bg-[#155ec2]" />
           <span className="font-display truncate text-[11px] font-bold tracking-[0.06em] text-[#155ec2]">
-            <span className="sm:hidden">SPECIMEN ID</span>
-            <span className="hidden sm:inline">SPECIMEN IDENTITY CARD</span>
+            <span className="sm:hidden">{SPECIMEN_ID.shortHeader}</span>
+            <span className="hidden sm:inline">{SPECIMEN_ID.fullHeader}</span>
           </span>
         </div>
         <span className="shrink-0 whitespace-nowrap text-[10px] font-semibold text-slate-600">
-          NON-PII SAMPLE
+          {SPECIMEN_ID.badge}
         </span>
       </div>
 
@@ -69,7 +70,7 @@ function renderSpecimenCardContent(portraitUrl: string) {
             <div>
               <div className="text-[10px] font-semibold tracking-wide text-slate-600">CARD NUMBER</div>
               <div className="tabular-nums text-xs font-bold tracking-tight text-slate-900 sm:text-sm">
-                RD-8492-0194
+                {SPECIMEN_ID.cardNumber}
               </div>
             </div>
             {/* Metallic EMV contact chip */}
@@ -84,24 +85,24 @@ function renderSpecimenCardContent(portraitUrl: string) {
           <div className="grid grid-cols-2 gap-2">
             <div>
               <div className="text-[10px] font-semibold tracking-wide text-slate-600">HOLDER NAME</div>
-              <div className="truncate text-[11px] font-bold text-slate-800 sm:text-xs">HANNAH TAN</div>
+              <div className="truncate text-[11px] font-bold text-slate-800 sm:text-xs">{SPECIMEN_ID.holderName}</div>
             </div>
             <div>
               <div className="text-[10px] font-semibold tracking-wide text-slate-600">VALID THRU</div>
-              <div className="tabular-nums text-[11px] font-semibold text-slate-700">14 AUG 2031</div>
+              <div className="tabular-nums text-[11px] font-semibold text-slate-700">{SPECIMEN_ID.validThru}</div>
             </div>
           </div>
 
           <div>
             <div className="text-[10px] font-semibold tracking-wide text-slate-600">ADDRESS</div>
-            <div className="truncate text-[11px] font-medium text-slate-600">42 SAMPLE AVENUE · DISTRICT 04</div>
+            <div className="truncate text-[11px] font-medium text-slate-600">{SPECIMEN_ID.address}</div>
           </div>
         </div>
       </div>
 
       {/* Bottom OCR-B Machine-Readable Strip */}
       <div className="tabular-nums relative truncate rounded border border-slate-200 bg-slate-100/80 px-2 py-1 text-[10px] font-semibold tracking-[0.12em] text-slate-600">
-        IDMYS880412145921&lt;&lt;&lt;&lt;&lt;TAN&lt;&lt;HANNAH&lt;&lt;&lt;&lt;&lt;
+        {SPECIMEN_ID.mrz}
       </div>
     </div>
   );
@@ -157,13 +158,13 @@ function renderStatementContent(redactBarStyle: 'none' | 'solid' | 'pixelate' | 
       </div>
 
       <div className="my-2.5 space-y-2 text-[11px] sm:text-xs">
-        <div className="flex min-h-[28px] items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+        <div className="grid min-h-[28px] grid-cols-[56px_minmax(0,1fr)] items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 sm:grid-cols-[64px_minmax(0,1fr)]">
           <span className="shrink-0 font-medium text-slate-600">Account</span>
-          {showMask ? maskBox('w-24 sm:w-32') : <span className="tabular-nums whitespace-nowrap font-bold text-slate-900">4829-7710-9012</span>}
+          {showMask ? maskBox('w-full max-w-[144px]') : <span className="tabular-nums whitespace-nowrap font-bold text-slate-900">4829-7710-9012</span>}
         </div>
-        <div className="flex min-h-[28px] items-center justify-between gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5">
+        <div className="grid min-h-[28px] grid-cols-[56px_minmax(0,1fr)] items-center gap-2 rounded-lg bg-slate-50 px-2.5 py-1.5 sm:grid-cols-[64px_minmax(0,1fr)]">
           <span className="shrink-0 font-medium text-slate-600">Routing</span>
-          {showMask ? maskBox('w-20 sm:w-24') : <span className="tabular-nums whitespace-nowrap font-semibold text-slate-900">0210-000-21</span>}
+          {showMask ? maskBox('w-full max-w-[120px]') : <span className="tabular-nums whitespace-nowrap font-semibold text-slate-900">0210-000-21</span>}
         </div>
         <div className="flex min-h-[26px] items-center justify-between gap-2 px-2.5 py-0.5">
           <span className="shrink-0 font-medium text-slate-600">Balance</span>
@@ -249,7 +250,7 @@ export function IntakeSpecimenPreview({
   ingestMessage = null,
   onTrySample,
 }: IntakeSpecimenPreviewProps) {
-  const defaultSplitForTab = (tab: InspectorTab) => (tab === 'redact' ? 72 : tab === 'export' ? 46 : 17);
+  const defaultSplitForTab = (tab: InspectorTab) => (tab === 'redact' ? 54 : tab === 'export' ? 54 : 58);
   const [splitPct, setSplitPct] = useState<number>(() => defaultSplitForTab(activeTab));
   const [prevTab, setPrevTab] = useState<InspectorTab>(activeTab);
   if (prevTab !== activeTab) {
@@ -313,18 +314,18 @@ export function IntakeSpecimenPreview({
       {/* Label strip outside clip container so pills never truncate */}
       <div className="mb-1.5 flex items-center justify-between px-1.5 text-[10px] font-bold sm:px-3.5">
         <span
-          className={`rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-slate-700 shadow-xs transition-opacity ${
+          className={`rounded-lg border border-[#0f172a] bg-[#0f172a] px-2 py-0.5 text-white shadow-xs transition-opacity ${
             splitPct <= 5 ? 'opacity-40' : 'opacity-100'
           }`}
         >
-          Original
+          After
         </span>
         <span
-          className={`rounded-lg border border-[#0f172a] bg-[#0f172a] px-2 py-0.5 text-white shadow-xs transition-opacity ${
+          className={`rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-slate-700 shadow-xs transition-opacity ${
             splitPct >= 95 ? 'opacity-40' : 'opacity-100'
           }`}
         >
-          After
+          Original
         </span>
       </div>
 
@@ -357,13 +358,26 @@ export function IntakeSpecimenPreview({
         className="relative touch-pan-y select-none"
       >
         <div className="relative h-[252px] w-full sm:aspect-[16/10] sm:h-auto sm:min-h-[228px]">
-          {/* Layer 1 (Base): Protected / Processed Output (After) */}
+          {/* Layer 1 (Base): Original Unprotected Specimen (right side) */}
           <div className="absolute inset-0">
+            {activeTab === 'redact'
+              ? renderStatementContent('none', '#000000')
+              : activeTab === 'export'
+                ? renderCompressPackContent('raw', resolvedSize)
+                : renderSpecimenCardContent(SPECIMEN_ID.portraitUrl)}
+          </div>
+
+          {/* Layer 2 (Clipped Top): Protected / Processed Output (After, left side) */}
+          <div
+            aria-hidden="true"
+            className="pointer-events-none absolute inset-0"
+            style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
+          >
             {activeTab === 'redact'
               ? renderStatementContent(redactMode, redactionColor)
               : activeTab === 'export'
                 ? renderCompressPackContent('compressed', resolvedSize)
-                : renderSpecimenCardContent('/specimen-portrait.jpg')}
+                : renderSpecimenCardContent(SPECIMEN_ID.portraitUrl)}
 
             {/* Dynamic Watermark Overlays */}
             {activeTab === 'watermark' && watermarkStyle === 'palang' && (
@@ -446,26 +460,12 @@ export function IntakeSpecimenPreview({
                 <div className="tabular-nums text-[10px] font-semibold text-slate-600">18 DEC 2026</div>
               </div>
             )}
-
-          </div>
-
-          {/* Layer 2 (Clipped Top): Original Unprotected Specimen (Before) */}
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0"
-            style={{ clipPath: `inset(0 ${100 - splitPct}% 0 0)` }}
-          >
-            {activeTab === 'redact'
-              ? renderStatementContent('none', '#000000')
-              : activeTab === 'export'
-                ? renderCompressPackContent('raw', resolvedSize)
-                : renderSpecimenCardContent('/specimen-portrait.jpg')}
           </div>
         </div>
 
         {/* Accessible Full End-to-End Scrub Slider (0–100); touch swipes pass through */}
         <label htmlFor={sliderId} className="sr-only">
-          Compare original specimen with ReadyDoc protected output
+          Compare ReadyDoc protected output (left) with original specimen (right)
         </label>
         <input
           id={sliderId}
