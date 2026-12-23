@@ -3,6 +3,7 @@ import { ArrowRight, MoveHorizontal, ShieldCheck } from 'lucide-react';
 import { SPECIMEN_ID } from '../lib/specimenData';
 import type { RedactionMode, WatermarkStyle } from '../lib/types';
 import type { InspectorTab } from './InspectorPanel';
+import { COMMON_COPY } from '../copy/common';
 
 interface IntakeSpecimenPreviewProps {
   activeTab: InspectorTab;
@@ -16,10 +17,10 @@ interface IntakeSpecimenPreviewProps {
 }
 
 const SIZE_METRICS: Record<number, { cap: string; out: string; ratio: number; reduction: string; pages: [string, string, string] }> = {
-  500_000: { cap: 'Under 500 KB', out: '430 KB', ratio: 14, reduction: '-95%', pages: ['160 KB', '145 KB', '125 KB'] },
-  1_000_000: { cap: 'Under 1 MB', out: '840 KB', ratio: 22, reduction: '-90%', pages: ['310 KB', '290 KB', '240 KB'] },
-  2_000_000: { cap: 'Under 2 MB', out: '1.6 MB', ratio: 38, reduction: '-81%', pages: ['580 KB', '540 KB', '480 KB'] },
-  5_000_000: { cap: 'Under 5 MB', out: '3.1 MB', ratio: 62, reduction: '-63%', pages: ['1.2 MB', '1.0 MB', '900 KB'] },
+  500_000: { cap: COMMON_COPY.sizes.under500kb, out: '430 KB', ratio: 14, reduction: '-95%', pages: ['160 KB', '145 KB', '125 KB'] },
+  1_000_000: { cap: COMMON_COPY.sizes.under1mb, out: '840 KB', ratio: 22, reduction: '-90%', pages: ['310 KB', '290 KB', '240 KB'] },
+  2_000_000: { cap: COMMON_COPY.sizes.under2mb, out: '1.6 MB', ratio: 38, reduction: '-81%', pages: ['580 KB', '540 KB', '480 KB'] },
+  5_000_000: { cap: COMMON_COPY.sizes.under5mb, out: '3.1 MB', ratio: 62, reduction: '-63%', pages: ['1.2 MB', '1.0 MB', '900 KB'] },
 };
 
 function renderSpecimenCardContent(portraitUrl: string) {
@@ -290,7 +291,7 @@ export function IntakeSpecimenPreview({
     activeTab === 'redact'
       ? `${
           redactMode === 'pixelate'
-            ? 'Block Blur'
+            ? COMMON_COPY.cover.blockBlur
             : redactMode === 'auto-bg'
               ? 'Match Paper Erase'
               : 'Flattened Redact'
