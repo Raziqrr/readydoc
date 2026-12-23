@@ -90,6 +90,8 @@ import { PRE_EXPORT_COPY } from '../lib/preExportCopy';
 import { focusIfLost } from './focus';
 import type { StageToolMode } from './StageCanvas';
 import PreExportCheckPanel, { isExportPaused, type PreExportCheckControls } from './PreExportCheckPanel';
+import { COMMON_COPY } from '../copy/common';
+import { INSPECTOR_COPY } from '../copy/inspector';
 
 export type InspectorTab = 'watermark' | 'redact' | 'export';
 
@@ -197,24 +199,24 @@ interface InspectorPanelProps {
 }
 
 const STYLE_LABELS: Record<WatermarkStyle, string> = {
-  palang: 'Cross-line',
-  tiled: 'Tiled grid',
-  diagonal: 'Diagonal banner',
-  stamp: 'Corner seal',
+  palang: COMMON_COPY.styles.palang,
+  tiled: COMMON_COPY.styles.tiled,
+  diagonal: COMMON_COPY.styles.diagonal,
+  stamp: COMMON_COPY.styles.stamp,
 };
 
 const BOX_COLORS = [
-  { label: 'Black', value: '#000000' },
-  { label: 'White', value: '#ffffff' },
-  { label: 'Slate', value: '#475569' },
-  { label: 'Navy', value: '#1e3a8a' },
+  { label: COMMON_COPY.colors.black, value: '#000000' },
+  { label: COMMON_COPY.colors.white, value: '#ffffff' },
+  { label: COMMON_COPY.colors.slate, value: '#475569' },
+  { label: COMMON_COPY.colors.navy, value: '#1e3a8a' },
 ];
 
 const QUICK_KB_STEPS = [
-  { label: '500 KB', bytes: 500_000 },
-  { label: '1 MB', bytes: 1_000_000 },
-  { label: '2 MB', bytes: 2_000_000 },
-  { label: '5 MB', bytes: 5_000_000 },
+  { label: INSPECTOR_COPY.size.kb500, bytes: 500_000 },
+  { label: INSPECTOR_COPY.size.mb1, bytes: 1_000_000 },
+  { label: INSPECTOR_COPY.size.mb2, bytes: 2_000_000 },
+  { label: INSPECTOR_COPY.size.mb5, bytes: 5_000_000 },
 ];
 
 function formatBytes(bytes: number): string {
@@ -494,29 +496,29 @@ export function InspectorPanel(props: InspectorPanelProps) {
   })();
 
   const exportButtonLabel = exporting
-    ? 'Creating…'
+    ? INSPECTOR_COPY.export.creating
     : (exportFormat === 'jpg' || exportFormat === 'png') && pageCount > 1
       ? bundleZip
-        ? 'Download ZIP'
-        : `Download ${pageCount} ${exportFormat.toUpperCase()}s`
-      : `Download ${exportFormat.toUpperCase()}`;
+        ? INSPECTOR_COPY.export.downloadZip
+        : INSPECTOR_COPY.export.downloadMany(pageCount, exportFormat.toUpperCase())
+      : COMMON_COPY.download(exportFormat.toUpperCase());
 
   return (
     <aside
-      aria-label="Properties"
+      aria-label={INSPECTOR_COPY.tabs.panel}
       className="pop-card flex min-w-0 flex-col overflow-hidden rounded-2xl lg:max-h-[calc(100vh-140px)]"
     >
       {/* Tabs with Icons — desktop only (mobile uses single MobileBottomDock) */}
       <div
         role="tablist"
-        aria-label="Tools"
+        aria-label={INSPECTOR_COPY.tabs.label}
         className="hidden grid-cols-[1fr_1.24fr_0.88fr] gap-1 border-b border-[#dcebfa] bg-[#f4f9ff] p-1.5 lg:grid"
       >
         {(
           [
-            { id: 'watermark', label: 'Watermark', icon: Layers, title: 'Watermark settings (W)' },
-            { id: 'redact', label: 'Hide & Crop', icon: SquarePen, title: 'Hide details & crop (H / C)' },
-            { id: 'export', label: 'Export', icon: Download, title: 'Export & file size options' },
+            { id: 'watermark', label: COMMON_COPY.nav.watermark, icon: Layers, title: INSPECTOR_COPY.tabs.watermarkTitle },
+            { id: 'redact', label: INSPECTOR_COPY.tabs.hideCrop, icon: SquarePen, title: INSPECTOR_COPY.tabs.hideCropTitle },
+            { id: 'export', label: COMMON_COPY.nav.export, icon: Download, title: INSPECTOR_COPY.tabs.exportTitle },
           ] as const
         ).map((tab) => {
           const Icon = tab.icon;
@@ -554,33 +556,33 @@ export function InspectorPanel(props: InspectorPanelProps) {
       <div className="sky-scrollbar space-y-3.5 p-4 pb-6 lg:min-h-0 lg:flex-1 lg:overflow-y-auto lg:overscroll-contain">
         {toolMode === 'crop' && (
           <div className="space-y-3">
-            <SectionHeading icon={Crop} title="Crop Selection" />
+            <SectionHeading icon={Crop} title={INSPECTOR_COPY.crop.title} />
             <div className="space-y-2 rounded-xl bg-[#f5f9ff] p-3 text-xs text-slate-700">
               {cropDims && (
                 <div className="flex items-center justify-between font-semibold text-slate-900">
-                  <span>Output size</span>
+                  <span>{INSPECTOR_COPY.crop.outputSize}</span>
                   <span className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-[#155ec2]">
-                    {cropDims.width} × {cropDims.height} px
+                    {INSPECTOR_COPY.crop.outputDims(cropDims.width, cropDims.height)}
                   </span>
                 </div>
               )}
               {estimatedCropBytes !== null && (
                 <div className="flex items-center justify-between font-semibold text-slate-700">
-                  <span>Est. page size</span>
+                  <span>{INSPECTOR_COPY.crop.pageSize}</span>
                   <span
-                    title="Approximate preview-scale size (excludes watermarks, redactions, and export compression)"
+                    title={COMMON_COPY.cropSizeHint}
                     className="tabular-nums rounded-lg bg-white px-2 py-0.5 text-slate-900"
                   >
-                    ~{Math.max(1, Math.round(estimatedCropBytes / 1024))} KB
+                    {INSPECTOR_COPY.crop.pageSizeKb(Math.max(1, Math.round(estimatedCropBytes / 1024)))}
                   </span>
                 </div>
               )}
               {onCropAspectPresetChange && (
                 <div className="space-y-1.5 pt-1">
-                  <span className="text-[11px] font-semibold text-slate-700">Aspect ratio</span>
+                  <span className="text-[11px] font-semibold text-slate-700">{INSPECTOR_COPY.crop.aspectRatio}</span>
                   <div
                     role="group"
-                    aria-label="Crop aspect ratio presets"
+                    aria-label={INSPECTOR_COPY.crop.aspectPresets}
                     className="flex flex-wrap gap-1"
                   >
                     {CROP_ASPECT_PRESETS.map((preset) => {
@@ -605,7 +607,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 </div>
               )}
               <p className="leading-relaxed text-slate-600">
-                Drag corners or edges on the document to trim borders. Press Enter to apply, or Esc to cancel.
+                {INSPECTOR_COPY.crop.help}
               </p>
             </div>
 
@@ -620,7 +622,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl bg-[#55abff] px-3 py-2 text-xs font-bold text-slate-950 hover:bg-[#70b9ff]"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Apply crop
+                {COMMON_COPY.actions.applyCrop}
               </button>
               <div className="grid grid-cols-2 gap-2">
                 <button
@@ -632,7 +634,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff]"
                 >
                   <Maximize2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  Reset full page
+                  {INSPECTOR_COPY.crop.resetFullPage}
                 </button>
                 <button
                   type="button"
@@ -640,7 +642,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-semibold text-slate-600 hover:bg-[#eef5ff]"
                 >
                   <X className="h-3.5 w-3.5" aria-hidden="true" />
-                  Cancel
+                  {COMMON_COPY.actions.cancel}
                 </button>
               </div>
             </div>
@@ -650,10 +652,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
         {toolMode !== 'crop' && activeTab === 'watermark' && (
           <>
             <ModuleCard
-              title="Add Watermark Layer"
+              title={INSPECTOR_COPY.layers.add}
               icon={Layers}
               topBorder={false}
-              badge={layers.length > 0 ? `${layers.length} active` : undefined}
+              badge={layers.length > 0 ? INSPECTOR_COPY.layers.active(layers.length) : undefined}
               open={openModules.addLayer}
               onToggle={() => toggleModule('addLayer')}
             >
@@ -678,9 +680,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 const scopeLabel =
                   layer.pageScope === 'selected'
                     ? layer.pageRange?.trim()
-                      ? `Pg ${layer.pageRange}`
-                      : `Pg ${layerPageNumbers(layer, pages).join(', ') || 'none'}`
-                    : 'All';
+                      ? INSPECTOR_COPY.layers.scopeRange(layer.pageRange)
+                      : INSPECTOR_COPY.layers.scopePages(layerPageNumbers(layer, pages).join(', '))
+                    : INSPECTOR_COPY.layers.scopeAll;
                 return (
                   <div
                     key={layer.id}
@@ -696,7 +698,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       className="min-w-0 flex-1 cursor-pointer text-left"
                     >
                       <div dir="auto" className="truncate text-xs font-bold text-slate-900">
-                        {STYLE_LABELS[layer.style]} · {layer.text || 'Watermark'}
+                        {STYLE_LABELS[layer.style]} · {layer.text || INSPECTOR_COPY.layers.unnamed}
                       </div>
                       <div className="tabular-nums text-[10px] text-slate-500">
                         {scopeLabel} · {Math.round(layer.opacity * 100)}%
@@ -707,7 +709,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         type="button"
                         onClick={() => onUpdateLayer(layer.id, { enabled: !layer.enabled })}
-                        aria-label={layer.enabled ? 'Hide layer' : 'Show layer'}
+                        aria-label={layer.enabled ? INSPECTOR_COPY.layers.hide : COMMON_COPY.actions.showLayer}
                         className={`inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors lg:min-h-0 lg:min-w-0 ${
                           layer.enabled
                             ? 'text-[#155ec2] hover:bg-[#dcebfa]'
@@ -723,7 +725,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         type="button"
                         onClick={() => onDuplicateLayer(layer.id)}
-                        aria-label="Duplicate layer"
+                        aria-label={INSPECTOR_COPY.layers.duplicate}
                         className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-600 transition-colors hover:bg-[#dcebfa] lg:min-h-0 lg:min-w-0"
                       >
                         <Copy className="h-3.5 w-3.5" aria-hidden="true" />
@@ -731,7 +733,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         type="button"
                         onClick={() => onDeleteLayer(layer.id)}
-                        aria-label="Delete layer"
+                        aria-label={INSPECTOR_COPY.layers.delete}
                         className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-100 hover:text-red-700 lg:min-h-0 lg:min-w-0"
                       >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -742,7 +744,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               })}
               {layers.length === 0 && (
                 <div className="rounded-xl border border-dashed border-[#cfe2fb] bg-[#f5f9ff] px-3 py-2.5 text-center text-[11px] font-medium text-slate-600">
-                  No watermark layers active. Pick a style above to add one, or move to Hide &amp; Crop.
+                  {INSPECTOR_COPY.layers.none}
                 </div>
               )}
             </div>
@@ -750,11 +752,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
             {activeLayer && (
               <div className="space-y-2.5 pt-1">
                 <ModuleCard
-                  title="Pages"
+                  title={INSPECTOR_COPY.range.title}
                   badge={
                     activeLayer.pageScope === 'selected'
-                      ? `${matchedRangeCount}/${pageCount} pg`
-                      : 'All'
+                      ? INSPECTOR_COPY.range.badge(matchedRangeCount, pageCount)
+                      : INSPECTOR_COPY.range.badgeAll
                   }
                   open={openModules.scope}
                   onToggle={() => toggleModule('scope')}
@@ -771,7 +773,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
-                      All pages
+                      {INSPECTOR_COPY.range.allPages}
                     </button>
                     <button
                       type="button"
@@ -787,7 +789,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           : 'text-slate-600 hover:bg-slate-100'
                       }`}
                     >
-                      Custom range
+                      {INSPECTOR_COPY.range.custom}
                     </button>
                   </div>
 
@@ -795,12 +797,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <div className="space-y-2">
                       <input
                         type="text"
-                        aria-label="Page range"
+                        aria-label={INSPECTOR_COPY.range.label}
                         value={activeLayer.pageRange ?? ''}
                         onChange={(e) =>
                           onUpdateLayer(activeLayer.id, { pageRange: e.target.value })
                         }
-                        placeholder={layerPageNumbers(activeLayer, pages).join(', ') || 'e.g. 1-3, 5, 10-20 or odd'}
+                        placeholder={layerPageNumbers(activeLayer, pages).join(', ') || INSPECTOR_COPY.range.placeholder}
                         className="tabular-nums w-full rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
                       />
                       <div className="flex flex-wrap items-center justify-between gap-1">
@@ -812,21 +814,21 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             }
                             className="cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-[#eef5ff]"
                           >
-                            Current ({activePageNumber})
+                            {INSPECTOR_COPY.range.current(activePageNumber)}
                           </button>
                           <button
                             type="button"
                             onClick={() => onUpdateLayer(activeLayer.id, { pageRange: 'odd' })}
                             className="cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-[#eef5ff]"
                           >
-                            Odd
+                            {INSPECTOR_COPY.range.odd}
                           </button>
                           <button
                             type="button"
                             onClick={() => onUpdateLayer(activeLayer.id, { pageRange: 'even' })}
                             className="cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-semibold text-slate-700 hover:bg-[#eef5ff]"
                           >
-                            Even
+                            {INSPECTOR_COPY.range.even}
                           </button>
                         </div>
                         <span className="tabular-nums text-[11px] font-bold text-[#155ec2]">
@@ -835,7 +837,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       </div>
                       {Boolean(activeLayer.pageRange?.trim()) && matchedRangeCount === 0 && (
                         <p className="text-[11px] font-semibold text-amber-700">
-                          No pages matched in 1–{pageCount}. Try e.g. &quot;1-3, 5&quot;, &quot;odd&quot;, or &quot;even&quot;.
+                          {INSPECTOR_COPY.range.noMatch(pageCount)}
                         </p>
                       )}
                     </div>
@@ -843,8 +845,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 </ModuleCard>
 
                 <ModuleCard
-                  title="Text & Tags"
-                  badge={activeLayer.text || 'Empty'}
+                  title={INSPECTOR_COPY.text.title}
+                  badge={activeLayer.text || INSPECTOR_COPY.text.empty}
                   open={openModules.content}
                   onToggle={() => toggleModule('content')}
                 >
@@ -852,11 +854,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     id="wm-text"
                     dir="auto"
                     type="text"
-                    aria-label="Watermark text"
+                    aria-label={INSPECTOR_COPY.text.label}
                     autoComplete="off"
                     value={activeLayer.text}
                     onChange={(e) => onUpdateLayer(activeLayer.id, { text: e.target.value })}
-                    placeholder="Enter text…"
+                    placeholder={INSPECTOR_COPY.text.placeholder}
                     className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-sm font-medium text-slate-900"
                   />
 
@@ -868,7 +870,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff] lg:min-h-0 lg:py-0.5"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
-                        Recipient
+                        {INSPECTOR_COPY.text.addRecipient}
                       </button>
                     )}
                     {!activeLayer.includeDate && (
@@ -878,7 +880,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         className="inline-flex min-h-[30px] cursor-pointer items-center gap-1 rounded-full border border-dashed border-[#93c5fd] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#155ec2] hover:bg-[#eef5ff] lg:min-h-0 lg:py-0.5"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
-                        Date
+                        {INSPECTOR_COPY.text.addDate}
                       </button>
                     )}
                   </div>
@@ -889,16 +891,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         id="wm-recipient"
                         dir="auto"
                         type="text"
-                        aria-label="Recipient"
+                        aria-label={INSPECTOR_COPY.text.recipientLabel}
                         autoComplete="off"
                         value={activeLayer.recipient}
                         onChange={(e) => onUpdateLayer(activeLayer.id, { recipient: e.target.value })}
-                        placeholder="Recipient name…"
+                        placeholder={INSPECTOR_COPY.text.recipientPlaceholder}
                         className="flex-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs text-slate-900"
                       />
                       <button
                         type="button"
-                        aria-label="Remove recipient"
+                        aria-label={INSPECTOR_COPY.text.removeRecipient}
                         onClick={() => {
                           setShowRecipientField(false);
                           onUpdateLayer(activeLayer.id, { recipient: '' });
@@ -913,10 +915,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   <div className="flex flex-wrap gap-1">
                     {(
                       [
-                        { label: 'Bank KYC', Icon: Landmark },
-                        { label: 'Landlord / Tenant', Icon: Home },
-                        { label: 'HR Onboarding', Icon: Briefcase },
-                        { label: 'Govt Portal', Icon: Building2 },
+                        { label: INSPECTOR_COPY.text.bankKyc, Icon: Landmark },
+                        { label: INSPECTOR_COPY.text.landlord, Icon: Home },
+                        { label: INSPECTOR_COPY.text.hrOnboarding, Icon: Briefcase },
+                        { label: INSPECTOR_COPY.text.govtPortal, Icon: Building2 },
                       ] as const
                     ).map(({ label: preset, Icon }) => (
                       <button
@@ -943,7 +945,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <input
                         id="wm-date"
                         type="text"
-                        aria-label="Date stamp"
+                        aria-label={INSPECTOR_COPY.text.dateLabel}
                         autoComplete="off"
                         value={activeLayer.dateText}
                         onChange={(e) => onUpdateLayer(activeLayer.id, { dateText: e.target.value })}
@@ -951,7 +953,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       />
                       <button
                         type="button"
-                        aria-label="Remove date"
+                        aria-label={INSPECTOR_COPY.text.removeDate}
                         onClick={() => onUpdateLayer(activeLayer.id, { includeDate: false })}
                         className="cursor-pointer rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-red-600"
                       >
@@ -989,15 +991,15 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 </ModuleCard>
 
                 <ModuleCard
-                  title="Style"
-                  badge={`${Math.round(activeLayer.opacity * 100)}% · ${activeLayer.angle}°`}
+                  title={INSPECTOR_COPY.style.title}
+                  badge={INSPECTOR_COPY.style.badge(Math.round(activeLayer.opacity * 100), activeLayer.angle)}
                   open={openModules.style}
                   onToggle={() => toggleModule('style')}
                 >
                   <div className="grid grid-cols-2 gap-2">
                     <div>
                       <label htmlFor="wm-style" className="mb-1 block text-[11px] font-semibold text-slate-600">
-                        Type
+                        {INSPECTOR_COPY.style.type}
                       </label>
                       <select
                         id="wm-style"
@@ -1017,7 +1019,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
                     <div>
                       <label htmlFor="wm-weight" className="mb-1 block text-[11px] font-semibold text-slate-600">
-                        Weight
+                        {INSPECTOR_COPY.style.weight}
                       </label>
                       <select
                         id="wm-weight"
@@ -1029,9 +1031,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         }
                         className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2 py-1.5 text-xs font-semibold text-slate-900"
                       >
-                        <option value="normal">Regular</option>
-                        <option value="bold">Bold</option>
-                        <option value="heavy">Heavy</option>
+                        <option value="normal">{INSPECTOR_COPY.style.regular}</option>
+                        <option value="bold">{INSPECTOR_COPY.style.bold}</option>
+                        <option value="heavy">{INSPECTOR_COPY.style.heavy}</option>
                       </select>
                     </div>
                   </div>
@@ -1041,7 +1043,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <button
                         key={c.value}
                         type="button"
-                        aria-label={`Set color ${c.label}`}
+                        aria-label={INSPECTOR_COPY.style.setColor(c.label)}
                         onClick={() => onUpdateLayer(activeLayer.id, { color: c.value })}
                         style={{ backgroundColor: c.value }}
                         className={`h-6 w-6 cursor-pointer rounded-full border transition-transform hover:scale-110 ${
@@ -1052,12 +1054,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       />
                     ))}
                     <label className="sr-only" htmlFor="wm-hex">
-                      Custom color
+                      {INSPECTOR_COPY.style.customColor}
                     </label>
                     <input
                       id="wm-hex"
                       type="color"
-                      aria-label="Custom color"
+                      aria-label={INSPECTOR_COPY.style.customColor}
                       value={activeLayer.color}
                       onChange={(e) => onUpdateLayer(activeLayer.id, { color: e.target.value })}
                       className="h-7 w-9 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white p-0.5"
@@ -1067,7 +1069,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   <div>
                     <div className="mb-1 flex justify-between text-xs">
                       <label htmlFor="wm-opacity" className="font-semibold text-slate-800">
-                        Opacity
+                        {INSPECTOR_COPY.style.opacity}
                       </label>
                       <span className="tabular-nums text-slate-600">
                         {Math.round(activeLayer.opacity * 100)}%
@@ -1087,7 +1089,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     {activeLayer.opacity > 0.65 && (
                       <p className="mt-1 flex items-center gap-1.5 rounded-lg bg-amber-50 px-2 py-1 text-[11px] text-amber-900">
                         <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        High opacity can hide document text.
+                        {INSPECTOR_COPY.style.opacityWarning}
                       </p>
                     )}
                   </div>
@@ -1096,7 +1098,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
                         <label htmlFor="wm-size" className="font-semibold text-slate-800">
-                          Size
+                          {INSPECTOR_COPY.style.size}
                         </label>
                         <span className="tabular-nums text-slate-600">{activeLayer.fontSize}</span>
                       </div>
@@ -1116,7 +1118,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
                         <label htmlFor="wm-angle" className="font-semibold text-slate-800">
-                          Angle
+                          {INSPECTOR_COPY.style.angle}
                         </label>
                         <span className="tabular-nums text-slate-600">{activeLayer.angle}°</span>
                       </div>
@@ -1137,7 +1139,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
                 {/* Position & Custom X/Y + Lines */}
                 <ModuleCard
-                  title="Position & Lines"
+                  title={INSPECTOR_COPY.position.title}
                   badge={STYLE_LABELS[activeLayer.style]}
                   open={openModules.placement}
                   onToggle={() => toggleModule('placement')}
@@ -1226,7 +1228,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <div>
                       <div className="mb-1 flex justify-between text-xs">
                         <label htmlFor="wm-spacing" className="font-semibold text-slate-800">
-                          Grid spacing
+                          {INSPECTOR_COPY.position.gridSpacing}
                         </label>
                         <span className="tabular-nums text-slate-600">
                           {activeLayer.spacing.toFixed(1)}×
@@ -1258,7 +1260,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             }
                             className="accent-[#155ec2]"
                           />
-                          {activeLayer.style === 'stamp' ? 'Box border' : 'Parallel lines'}
+                          {activeLayer.style === 'stamp' ? INSPECTOR_COPY.position.boxBorder : INSPECTOR_COPY.position.parallelLines}
                         </label>
 
                         {activeLayer.style === 'palang' && (
@@ -1278,7 +1280,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   : 'text-slate-600'
                               }`}
                             >
-                              Corner
+                              {INSPECTOR_COPY.position.corner}
                             </button>
                             <button
                               type="button"
@@ -1295,7 +1297,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   : 'text-slate-600'
                               }`}
                             >
-                              Full sheet
+                              {INSPECTOR_COPY.position.fullSheet}
                             </button>
                           </div>
                         )}
@@ -1306,10 +1308,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           <div>
                             <div className="mb-1 flex justify-between text-[11px]">
                               <label htmlFor="wm-rail-width" className="font-semibold text-slate-700">
-                                Stroke
+                                {INSPECTOR_COPY.position.stroke}
                               </label>
                               <span className="tabular-nums text-slate-600">
-                                {activeLayer.lineWidth} px
+                                {INSPECTOR_COPY.position.strokePx(activeLayer.lineWidth)}
                               </span>
                             </div>
                             <input
@@ -1332,7 +1334,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <div>
                               <div className="mb-1 flex justify-between text-[11px]">
                                 <label htmlFor="wm-rail-gap" className="font-semibold text-slate-700">
-                                  Line gap
+                                  {INSPECTOR_COPY.position.lineGap}
                                 </label>
                                 <span className="tabular-nums text-slate-600">
                                   {activeLayer.bandGap}
@@ -1365,7 +1367,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
           <div className="space-y-3">
             <div className="hidden lg:block">
               <ModuleCard
-                title="Rotate & Crop"
+                title={INSPECTOR_COPY.rotate.title}
                 icon={Crop}
                 topBorder={false}
                 open={openModules.rotateCrop}
@@ -1394,7 +1396,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-bold text-slate-800 transition-colors hover:bg-[#e4efff]"
                   >
                     <Crop className="h-3.5 w-3.5" aria-hidden="true" />
-                    Crop
+                    {COMMON_COPY.nav.crop}
                   </button>
                 </div>
               </ModuleCard>
@@ -1403,9 +1405,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
             {(
               <>
                 <ModuleCard
-                  title="Private Text Check"
+                  title={INSPECTOR_COPY.privateText.title}
                   icon={ScanSearch}
-                  badge={piiSuggestions.length > 0 ? `${piiSuggestions.length} found` : undefined}
+                  badge={piiSuggestions.length > 0 ? INSPECTOR_COPY.privateText.found(piiSuggestions.length) : undefined}
                   open={openModules.piiCheck}
                   onToggle={() => toggleModule('piiCheck')}
                 >
@@ -1415,18 +1417,17 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       role="status"
                       className="rounded-xl border border-amber-300 bg-amber-50 p-3 text-[11px] leading-relaxed text-amber-950"
                     >
-                      <div className="font-bold">Leak Check flagged this file</div>
+                      <div className="font-bold">{INSPECTOR_COPY.privateText.leakFlagged}</div>
                       <p className="mt-0.5">{leakNotice}</p>
                       <p className="mt-1 text-amber-900">
-                        Cover anything you want hidden below, then click{' '}
+                        {INSPECTOR_COPY.privateText.leakFlaggedBefore}{' '}
                         <button
                           type="button"
                           onClick={() => onTabChange('export')}
                           className="cursor-pointer font-bold underline"
                         >
-                          Export
-                        </button>{' '}
-                        to flatten every page into pixels and strip metadata.
+                          {COMMON_COPY.nav.export}
+                        </button>{' '}{INSPECTOR_COPY.privateText.leakFlaggedAfter}
                       </p>
                     </div>
                   )}
@@ -1434,7 +1435,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3 text-xs">
                     {activePage?.sourceType !== 'pdf' ? (
                       <p className="leading-relaxed text-slate-600">
-                        Images have no readable text layer. Draw cover boxes directly on the page.
+                        {INSPECTOR_COPY.privateText.imageOnly}
                       </p>
                     ) : (
                       <>
@@ -1450,14 +1451,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 const res = await onKeywordRedactAll(clean);
                                 setKeywordStatus(
                                   res.boxCount > 0
-                                    ? `Covered ${res.boxCount} match${res.boxCount === 1 ? '' : 'es'} across ${res.pageCount} page${res.pageCount === 1 ? '' : 's'}.`
-                                    : `No matches found for "${clean}" in PDF text.`
+                                    ? INSPECTOR_COPY.privateText.covered(res.boxCount, res.pageCount)
+                                    : INSPECTOR_COPY.privateText.noMatches(clean)
                                 );
                               } catch (err) {
                                 setKeywordStatus(
                                   err instanceof Error
                                     ? err.message
-                                    : 'Unable to search PDF text locally.'
+                                    : INSPECTOR_COPY.privateText.searchFailed
                                 );
                               } finally {
                                 setKeywordSearching(false);
@@ -1478,8 +1479,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                     setKeywordQuery(e.target.value);
                                     if (keywordStatus) setKeywordStatus(null);
                                   }}
-                                  aria-label="Find and redact phrase across PDF pages"
-                                  placeholder="Find & redact word, name, ID…"
+                                  aria-label={INSPECTOR_COPY.privateText.searchLabel}
+                                  placeholder={INSPECTOR_COPY.privateText.searchPlaceholder}
                                   className="min-h-[42px] w-full rounded-xl border border-[#cfe2fb] bg-white py-2 pr-2.5 pl-8 text-xs text-slate-900 sm:min-h-0 sm:py-1.5"
                                 />
                               </div>
@@ -1489,7 +1490,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 className="inline-flex min-h-[42px] w-full shrink-0 cursor-pointer items-center justify-center gap-1 rounded-xl border border-slate-900 bg-[#55abff] px-3 py-2 text-xs font-bold text-slate-950 shadow-[0_1.5px_0_#0f172a] hover:bg-[#70b9ff] disabled:cursor-default disabled:opacity-50 sm:min-h-0 sm:w-auto sm:px-2.5 sm:py-1.5"
                               >
                                 <EyeOff className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                                {keywordSearching ? 'Finding…' : 'Redact all'}
+                                {keywordSearching ? INSPECTOR_COPY.privateText.finding : INSPECTOR_COPY.privateText.redactAll}
                               </button>
                             </div>
                             {keywordStatus && (
@@ -1508,10 +1509,10 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           >
                             <ScanSearch className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
                             {piiScanning
-                              ? 'Scanning…'
+                              ? INSPECTOR_COPY.privateText.scanning
                               : piiScanResult
-                                ? 'Re-scan page'
-                                : 'Find private text'}
+                                ? INSPECTOR_COPY.privateText.rescan
+                                : INSPECTOR_COPY.privateText.scan}
                           </button>
 
                           {piiSuggestions.length > 0 && (
@@ -1520,7 +1521,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               onClick={onApplyAllPii}
                               className="inline-flex min-h-[34px] cursor-pointer items-center gap-1 rounded-xl border border-slate-900 bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950 shadow-[0_1.5px_0_#0f172a] hover:bg-[#70b9ff]"
                             >
-                              Hide all ({piiSuggestions.length})
+                              {INSPECTOR_COPY.privateText.hideAll(piiSuggestions.length)}
                             </button>
                           )}
                         </div>
@@ -1528,13 +1529,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         <div aria-live="polite" className="space-y-1.5">
                           {!piiScanResult && !piiScanning && (
                             <p className="text-[11px] leading-relaxed text-slate-600">
-                              Finds emails, phone numbers, card digits, IBANs, and IDs on this PDF page in your browser.
+                              {INSPECTOR_COPY.privateText.help}
                             </p>
                           )}
 
                           {piiScanResult && !piiScanResult.hasTextLayer && (
                             <p className="text-[11px] leading-relaxed text-slate-600">
-                              Scanned PDF page — no text layer found. Draw cover boxes directly.
+                              {INSPECTOR_COPY.privateText.scannedPage}
                             </p>
                           )}
 
@@ -1542,18 +1543,17 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             piiScanResult.hasTextLayer &&
                             piiSuggestions.length === 0 && (
                               <p className="text-[11px] leading-relaxed font-medium text-slate-700">
-                                {ignoredPiiCount === 0 &&
-                                  'No email, phone, card, or ID number patterns matched auto-scan. '}
+                                {ignoredPiiCount === 0 && `${INSPECTOR_COPY.privateText.noneFound} `}
                                 {leakNotice
-                                  ? 'Other hidden text spans still exist until you Export to flatten pixels.'
-                                  : 'Exporting still flattens any remaining selectable text into pixels.'}
+                                  ? INSPECTOR_COPY.privateText.hiddenTextRemains
+                                  : INSPECTOR_COPY.privateText.exportStillFlattens}
                               </p>
                             )}
 
                           {ignoredPiiCount > 0 && (
                             <div className="flex items-center justify-between gap-2 text-[11px] text-slate-700">
                               <span className="font-medium">
-                                You ignored {ignoredPiiCount} {ignoredPiiCount === 1 ? 'find' : 'finds'} on this page.
+                                {INSPECTOR_COPY.privateText.ignored(ignoredPiiCount)}
                               </span>
                               <button
                                 type="button"
@@ -1563,7 +1563,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 }}
                                 className="min-h-9 shrink-0 cursor-pointer font-bold text-[#155ec2] hover:underline lg:min-h-6"
                               >
-                                Show again
+                                {INSPECTOR_COPY.privateText.showIgnored}
                               </button>
                             </div>
                           )}
@@ -1587,16 +1587,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                     <button
                                       type="button"
                                       onClick={() => onApplyPiiSuggestion(s)}
-                                      aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
+                                      aria-label={COMMON_COPY.hideSuggestion(s.label.toLowerCase(), s.maskedPreview)}
                                       className="inline-flex min-h-[36px] min-w-[44px] cursor-pointer items-center justify-center rounded-lg bg-[#55abff] px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-[#70b9ff] lg:min-h-0 lg:min-w-0"
                                     >
-                                      Hide
+                                      {COMMON_COPY.nav.hide}
                                     </button>
                                     <button
                                       type="button"
                                       onClick={() => onIgnorePii(s.id)}
-                                      aria-label={`Ignore ${s.label.toLowerCase()} ${s.maskedPreview}`}
-                                      title="Ignore suggestion"
+                                      aria-label={INSPECTOR_COPY.privateText.ignore(s.label.toLowerCase(), s.maskedPreview)}
+                                      title={INSPECTOR_COPY.privateText.ignoreTitle}
                                       className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800 lg:min-h-0 lg:min-w-0"
                                     >
                                       <X className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1613,13 +1613,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 </ModuleCard>
 
                 <ModuleCard
-                  title="Cover Box Style"
+                  title={INSPECTOR_COPY.cover.title}
                   icon={Palette}
                   badge={(() => {
                     const pageBoxes = activePage?.redactions ?? [];
                     const selSet = new Set(selectedRedactionIds);
                     const selCount = pageBoxes.filter((b) => selSet.has(b.id)).length;
-                    return selCount > 0 ? `${selCount} selected` : undefined;
+                    return selCount > 0 ? INSPECTOR_COPY.cover.selected(selCount) : undefined;
                   })()}
                   open={openModules.coverStyle}
                   onToggle={() => toggleModule('coverStyle')}
@@ -1664,7 +1664,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     }> = [
                       {
                         id: 'color',
-                        label: 'Color',
+                        label: INSPECTOR_COPY.cover.color,
                         Icon: Palette,
                         active: isColorTab,
                         onClick: () => {
@@ -1676,7 +1676,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       },
                       {
                         id: 'auto-bg',
-                        label: 'Erase',
+                        label: COMMON_COPY.cover.erase,
                         Icon: Eraser,
                         active: displayMode === 'auto-bg',
                         onClick: () => {
@@ -1687,7 +1687,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       },
                       {
                         id: 'pixelate',
-                        label: 'Blur',
+                        label: COMMON_COPY.cover.blur,
                         Icon: Grid3x3,
                         active: displayMode === 'pixelate',
                         onClick: () => {
@@ -1702,7 +1702,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       },
                       {
                         id: 'pattern',
-                        label: 'Pattern',
+                        label: INSPECTOR_COPY.cover.pattern,
                         Icon: Hash,
                         active: displayMode === 'pattern',
                         onClick: () => {
@@ -1717,7 +1717,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       },
                       {
                         id: 'mask-stars',
-                        label: 'Mask',
+                        label: INSPECTOR_COPY.cover.mask,
                         Icon: Asterisk,
                         active: displayMode === 'mask-stars',
                         onClick: () => {
@@ -1734,7 +1734,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           <button
                             key={c.value}
                             type="button"
-                            aria-label={`Box color ${c.label}`}
+                            aria-label={COMMON_COPY.boxColor(c.label)}
                             onClick={() => {
                               const patch = resolveColorSelectionPatch(c.value, targetMode);
                               onRedactionColorChange(c.value);
@@ -1750,12 +1750,12 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           />
                         ))}
                         <label className="sr-only" htmlFor="box-hex">
-                          Custom box color
+                          {INSPECTOR_COPY.cover.customColor}
                         </label>
                         <input
                           id="box-hex"
                           type="color"
-                          aria-label="Custom box color"
+                          aria-label={INSPECTOR_COPY.cover.customColor}
                           value={displayColor}
                           onChange={(e) => {
                             const patch = resolveColorSelectionPatch(e.target.value, targetMode);
@@ -1768,8 +1768,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         <button
                           type="button"
                           aria-pressed={eyedropperActive}
-                          aria-label="Pick color from document"
-                          title="Sample exact paper or ink color from document (I)"
+                          aria-label={INSPECTOR_COPY.cover.pickLabel}
+                          title={INSPECTOR_COPY.cover.pickTitle}
                           onClick={() => {
                             onToolModeChange('redact');
                             onEyedropperActiveChange(!eyedropperActive);
@@ -1781,7 +1781,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           }`}
                         >
                           <Pipette className="h-3.5 w-3.5" aria-hidden="true" />
-                          <span>Pick</span>
+                          <span>{INSPECTOR_COPY.cover.pick}</span>
                         </button>
                         <span className="tabular-nums ml-auto text-[11px] font-semibold uppercase text-slate-600">
                           {displayColor}
@@ -1816,9 +1816,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
                         {displayMode === 'auto-bg' && (
                           <div className="space-y-1.5 rounded-lg bg-white/80 px-2.5 py-2 text-[11px] leading-snug text-slate-700">
-                            <p className="font-semibold text-slate-900">Match background paper</p>
+                            <p className="font-semibold text-slate-900">{INSPECTOR_COPY.cover.matchPaper}</p>
                             <p className="text-slate-600">
-                              Samples the border outside each box and blends over the covered area as if erased.
+                              {INSPECTOR_COPY.cover.matchPaperHelp}
                             </p>
                           </div>
                         )}
@@ -1828,9 +1828,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <div className="grid grid-cols-3 gap-1">
                               {(
                                 [
-                                  { id: 'mosaic', label: 'Mosaic', Icon: LayoutGrid },
-                                  { id: 'smooth', label: 'Smooth', Icon: Sparkles },
-                                  { id: 'bars', label: 'Scanlines', Icon: Rows3 },
+                                  { id: 'mosaic', label: INSPECTOR_COPY.cover.mosaic, Icon: LayoutGrid },
+                                  { id: 'smooth', label: INSPECTOR_COPY.cover.smooth, Icon: Sparkles },
+                                  { id: 'bars', label: INSPECTOR_COPY.cover.scanlines, Icon: Rows3 },
                                 ] as const
                               ).map((bv) => {
                                 const BvIcon = bv.Icon;
@@ -1861,9 +1861,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             </div>
                             <div className="flex items-center justify-between text-xs">
                               <label htmlFor="blur-strength" className="font-semibold text-slate-800">
-                                Blur strength
+                                {INSPECTOR_COPY.cover.blurStrength}
                               </label>
-                              <span className="tabular-nums font-bold text-[#155ec2]">{displayBlur}px</span>
+                              <span className="tabular-nums font-bold text-[#155ec2]">{INSPECTOR_COPY.cover.blurPx(displayBlur)}</span>
                             </div>
                             <input
                               id="blur-strength"
@@ -1886,9 +1886,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <div className="grid grid-cols-3 gap-1">
                               {(
                                 [
-                                  { label: 'Light', val: 10 },
-                                  { label: 'Medium', val: 18 },
-                                  { label: 'Heavy', val: 30 },
+                                  { label: INSPECTOR_COPY.cover.light, val: 10 },
+                                  { label: INSPECTOR_COPY.cover.medium, val: 18 },
+                                  { label: INSPECTOR_COPY.cover.heavy, val: 30 },
                                 ] as const
                               ).map((preset) => (
                                 <button
@@ -1914,7 +1914,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               ))}
                             </div>
                             <p className="text-[11px] leading-snug text-slate-600">
-                              Use solid Color, Erase, or Pattern for ID numbers; reserve Blur for backgrounds.
+                              {INSPECTOR_COPY.cover.blurWarning}
                             </p>
                           </div>
                         )}
@@ -1924,9 +1924,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             <div className="grid grid-cols-3 gap-1">
                               {(
                                 [
-                                  { id: 'hatch', label: 'Hatch', Icon: Slash },
-                                  { id: 'grid', label: 'Grid', Icon: Grid2x2 },
-                                  { id: 'noise', label: 'Grain', Icon: Grip },
+                                  { id: 'hatch', label: INSPECTOR_COPY.cover.hatch, Icon: Slash },
+                                  { id: 'grid', label: INSPECTOR_COPY.cover.grid, Icon: Grid2x2 },
+                                  { id: 'noise', label: INSPECTOR_COPY.cover.grain, Icon: Grip },
                                 ] as const
                               ).map((pv) => {
                                 const PvIcon = pv.Icon;
@@ -1988,7 +1988,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               ))}
                             </div>
                             <p className="text-[11px] leading-snug text-slate-600">
-                              Erases original pixels to match paper color, then stamps flattened mask characters (0 text left).
+                              {INSPECTOR_COPY.cover.maskHelp}
                             </p>
                           </div>
                         )}
@@ -1996,13 +1996,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         {selectedOnPage.length > 0 && (
                           <div className="space-y-2 border-t border-[#e2edfc] pt-2">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-slate-700">Shape</span>
+                              <span className="text-[11px] font-semibold text-slate-700">{INSPECTOR_COPY.cover.shape}</span>
                               <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
                                 {(
                                   [
-                                    { id: 'rect', label: 'Square', Icon: Square },
-                                    { id: 'rounded', label: 'Rounded', Icon: RectangleHorizontal },
-                                    { id: 'oval', label: 'Oval', Icon: Circle },
+                                    { id: 'rect', label: INSPECTOR_COPY.cover.square, Icon: Square },
+                                    { id: 'rounded', label: INSPECTOR_COPY.cover.rounded, Icon: RectangleHorizontal },
+                                    { id: 'oval', label: INSPECTOR_COPY.cover.oval, Icon: Circle },
                                   ] as const
                                 ).map((sh) => {
                                   const ShIcon = sh.Icon;
@@ -2031,13 +2031,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                             </div>
 
                             <div className="flex items-center justify-between gap-2">
-                              <span className="text-[11px] font-semibold text-slate-700">Border</span>
+                              <span className="text-[11px] font-semibold text-slate-700">{INSPECTOR_COPY.cover.border}</span>
                               <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
                                 {(
                                   [
-                                    { w: 0, label: 'None' },
-                                    { w: 2, label: 'Thin' },
-                                    { w: 5, label: 'Bold' },
+                                    { w: 0, label: INSPECTOR_COPY.cover.borderNone },
+                                    { w: 2, label: INSPECTOR_COPY.cover.borderThin },
+                                    { w: 5, label: INSPECTOR_COPY.cover.borderBold },
                                   ] as const
                                 ).map((bd) => {
                                   const uniformBorder = getUniformSelectionAttr(
@@ -2076,19 +2076,19 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     const allSelected = boxes.length > 0 && selectedBoxes.length === boxes.length;
                     const badgeLabel =
                       selectedBoxes.length > 0
-                        ? `${selectedBoxes.length}/${boxes.length} selected`
-                        : `${boxes.length} on page`;
+                        ? INSPECTOR_COPY.boxes.selectedBadge(selectedBoxes.length, boxes.length)
+                        : INSPECTOR_COPY.boxes.onPage(boxes.length);
 
                     return (
                       <ModuleCard
-                        title="Boxes"
+                        title={INSPECTOR_COPY.boxes.title}
                         badge={badgeLabel}
                         open={Boolean(openModules.boxes)}
                         onToggle={() => toggleModule('boxes')}
                       >
                         {boxes.length === 0 ? (
                           <div className="rounded-xl bg-[#f5f9ff] px-3 py-2.5 text-[11px] font-medium text-slate-600">
-                            0 boxes on page. Drag on the document or click Hide above.
+                            {INSPECTOR_COPY.boxes.none}
                           </div>
                         ) : (
                           <div className="space-y-2">
@@ -2101,7 +2101,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                   }
                                   className="cursor-pointer font-bold text-[#155ec2] hover:underline"
                                 >
-                                  {allSelected ? 'None' : 'Select all'}
+                                  {allSelected ? INSPECTOR_COPY.boxes.selectNone : INSPECTOR_COPY.boxes.selectAll}
                                 </button>
                                 {selectedBoxes.length > 0 && (
                                   <button
@@ -2109,7 +2109,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                     onClick={() => onDeleteRedactions(selectedBoxes.map((b) => b.id))}
                                     className="cursor-pointer font-bold text-red-700 hover:underline"
                                   >
-                                    Delete ({selectedBoxes.length})
+                                    {INSPECTOR_COPY.boxes.deleteSelected(selectedBoxes.length)}
                                   </button>
                                 )}
                               </div>
@@ -2118,14 +2118,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                 onClick={onClearPageRedactions}
                                 className="cursor-pointer font-semibold text-red-600 hover:underline"
                               >
-                                Clear page
+                                {INSPECTOR_COPY.boxes.clearPage}
                               </button>
                             </div>
 
                             <ul className="sky-scrollbar space-y-1 pr-0.5 lg:max-h-44 lg:overflow-y-auto">
                               {boxes.map((box, idx) => {
                                 const checked = selSet.has(box.id);
-                                const boxLabel = box.label ?? `Box ${idx + 1}`;
+                                const boxLabel = box.label ?? INSPECTOR_COPY.boxes.name(idx + 1);
                                 const visual = getBoxListVisual(box);
                                 const styleMeta = visual.metaLabel;
 
@@ -2141,7 +2141,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                     <div className="flex min-w-0 flex-1 items-center gap-2">
                                       <input
                                         type="checkbox"
-                                        aria-label={`Select ${boxLabel}`}
+                                        aria-label={INSPECTOR_COPY.boxes.select(boxLabel)}
                                         checked={checked}
                                         onChange={(e) => {
                                           const isShift =
@@ -2215,7 +2215,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                                     <button
                                       type="button"
                                       onClick={() => onDeleteRedactions([box.id])}
-                                      aria-label={`Delete ${boxLabel}`}
+                                      aria-label={INSPECTOR_COPY.boxes.delete(boxLabel)}
                                       className="inline-flex min-h-[36px] min-w-[36px] shrink-0 cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 hover:bg-red-50 hover:text-red-600 lg:min-h-0 lg:min-w-0"
                                     >
                                       <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
@@ -2238,11 +2238,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
           // Locked while a file is being made, so what is on screen is what ends up in it.
           <fieldset
             disabled={exporting}
-            aria-label="Export settings"
+            aria-label={INSPECTOR_COPY.export.settings}
             className="min-w-0 space-y-3 transition-opacity disabled:pointer-events-none disabled:opacity-60"
           >
             <ModuleCard
-              title="File Name"
+              title={INSPECTOR_COPY.fileName.title}
               icon={FileText}
               topBorder={false}
               badge={!openModules.fileName ? outputFilenamePreview : undefined}
@@ -2253,7 +2253,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 id="export-name"
                 dir="auto"
                 type="text"
-                aria-label="File name"
+                aria-label={INSPECTOR_COPY.fileName.label}
                 autoComplete="off"
                 spellCheck={false}
                 value={baseFilename}
@@ -2262,16 +2262,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-2 text-sm font-medium text-slate-900"
               />
               <p dir="auto" className="truncate text-[11px] font-medium text-slate-500">
-                Output: <span className="font-semibold text-slate-700">{outputFilenamePreview}</span>
+                {INSPECTOR_COPY.fileName.output} <span className="font-semibold text-slate-700">{outputFilenamePreview}</span>
               </p>
             </ModuleCard>
 
             <ModuleCard
-              title="Format"
+              title={INSPECTOR_COPY.format.title}
               icon={FileImage}
               badge={
                 exportFormat.toUpperCase() +
-                (pdfPasswordEnabled && exportFormat === 'pdf' ? ' · Locked' : '')
+                (pdfPasswordEnabled && exportFormat === 'pdf' ? INSPECTOR_COPY.format.locked : '')
               }
               open={openModules.format}
               onToggle={() => toggleModule('format')}
@@ -2308,7 +2308,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] p-2.5">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                     <Layers className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
-                    Output
+                    {INSPECTOR_COPY.format.output}
                   </span>
                   <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
                     <button
@@ -2318,7 +2318,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         exportMode === 'combined' ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
-                      Combined
+                      {INSPECTOR_COPY.format.combined}
                     </button>
                     <button
                       type="button"
@@ -2327,7 +2327,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         exportMode === 'per-document' ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
-                      Per document
+                      {INSPECTOR_COPY.format.perDocument}
                     </button>
                   </div>
                 </div>
@@ -2337,7 +2337,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <div className="mt-2.5 flex items-center justify-between gap-2 rounded-xl bg-[#f5f9ff] p-2.5">
                   <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-slate-800">
                     <FolderArchive className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
-                    Download
+                    {INSPECTOR_COPY.format.download}
                   </span>
                   <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
                     <button
@@ -2347,7 +2347,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         !bundleZip ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
-                      Individually
+                      {INSPECTOR_COPY.format.individually}
                     </button>
                     <button
                       type="button"
@@ -2356,7 +2356,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         bundleZip ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
-                      Together (ZIP)
+                      {INSPECTOR_COPY.format.together}
                     </button>
                   </div>
                 </div>
@@ -2374,7 +2374,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           className="h-4 w-4 cursor-pointer rounded border-[#cfe2fb] accent-[#155ec2]"
                         />
                         <Lock className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
-                        <span>Protect PDF with password</span>
+                        <span>{INSPECTOR_COPY.password.protect}</span>
                       </label>
 
                       {pdfPasswordEnabled && (
@@ -2382,17 +2382,17 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           <div className="flex items-center gap-1.5">
                             <input
                               type={showExportPassword ? 'text' : 'password'}
-                              aria-label="PDF export password"
+                              aria-label={INSPECTOR_COPY.password.label}
                               autoComplete="new-password"
                               value={pdfPassword}
                               onChange={(e) => onPdfPasswordChange(e.target.value)}
-                              placeholder="Enter open password"
+                              placeholder={INSPECTOR_COPY.password.placeholder}
                               className="min-w-0 flex-1 rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-xs font-medium text-slate-900"
                             />
                             <button
                               type="button"
                               onClick={() => setShowExportPassword((s) => !s)}
-                              aria-label={showExportPassword ? 'Hide password' : 'Show password'}
+                              aria-label={showExportPassword ? COMMON_COPY.password.hide : COMMON_COPY.password.show}
                               className="inline-flex min-h-[32px] min-w-[32px] cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-white text-slate-600 hover:bg-[#eef5ff]"
                             >
                               {showExportPassword ? (
@@ -2404,11 +2404,11 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           </div>
                           {pdfPassword.length === 0 ? (
                             <p className="text-[11px] font-semibold text-amber-900">
-                              Enter a password or uncheck Protect PDF with password.
+                              {INSPECTOR_COPY.password.required}
                             </p>
                           ) : (
                             <p className="text-[11px] leading-snug text-slate-600">
-                              AES-256 open password encrypted locally in RAM and verified against bypass before download.
+                              {INSPECTOR_COPY.password.help}
                             </p>
                           )}
                         </div>
@@ -2419,7 +2419,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       <p className="flex items-start gap-1.5 text-[11px] font-semibold text-amber-900">
                         <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
                         <span>
-                          Password protection applies to PDF exports only — {exportFormat.toUpperCase()} files export unencrypted.
+                          {INSPECTOR_COPY.password.pdfOnly(exportFormat.toUpperCase())}
                         </span>
                       </p>
                     )
@@ -2429,9 +2429,9 @@ export function InspectorPanel(props: InspectorPanelProps) {
             </ModuleCard>
 
             <ModuleCard
-              title="File Size"
+              title={INSPECTOR_COPY.size.title}
               icon={HardDrive}
-              badge={targetBytes === null ? 'Original' : `${currentLimitKb} KB`}
+              badge={targetBytes === null ? COMMON_COPY.sizes.original : INSPECTOR_COPY.size.badge(currentLimitKb)}
               open={openModules.fileSize}
               onToggle={() => toggleModule('fileSize')}
             >
@@ -2439,7 +2439,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
-                    Limit
+                    {INSPECTOR_COPY.size.limit}
                   </span>
                   <div className="inline-flex gap-1 rounded-lg border border-[#dcebfa] bg-white p-0.5">
                     <button
@@ -2449,7 +2449,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         targetBytes === null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
-                      Original
+                      {COMMON_COPY.sizes.original}
                     </button>
                     <button
                       type="button"
@@ -2460,7 +2460,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         targetBytes !== null ? 'bg-[#55abff] text-slate-950' : 'text-slate-600'
                       }`}
                     >
-                      Cap size
+                      {INSPECTOR_COPY.size.cap}
                     </button>
                   </div>
                 </div>
@@ -2470,7 +2470,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     <div className="flex items-center gap-2">
                       <input
                         type="range"
-                        aria-label="Target size slider"
+                        aria-label={INSPECTOR_COPY.size.slider}
                         min={100}
                         max={5000}
                         step={50}
@@ -2483,7 +2483,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           id="custom-kb"
                           type="number"
                           inputMode="numeric"
-                          aria-label="Target size in KB"
+                          aria-label={INSPECTOR_COPY.size.inKb}
                           min={10}
                           max={50000}
                           value={editingCustomKb ? customKbText : String(currentLimitKb)}
@@ -2508,7 +2508,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                           }}
                           className="tabular-nums min-h-[28px] w-14 text-right text-xs font-bold text-slate-900 focus:outline-none lg:min-h-0"
                         />
-                        <span className="text-[11px] font-semibold text-slate-500">KB</span>
+                        <span className="text-[11px] font-semibold text-slate-500">{INSPECTOR_COPY.size.kb}</span>
                       </div>
                     </div>
 
@@ -2582,7 +2582,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
               >
                 <div className="flex items-start gap-1.5 font-bold">
                   <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-700" aria-hidden="true" />
-                  <span>Safety check paused download</span>
+                  <span>{INSPECTOR_COPY.export.safetyPaused}</span>
                 </div>
                 <p className="text-[11px] leading-relaxed text-amber-900">
                   {pendingBlockedExport.reason}
@@ -2593,7 +2593,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                     onClick={onDownloadAnyway}
                     className="pop-pill-btn cursor-pointer rounded-lg bg-[#55abff] px-2.5 py-1 text-[11px] font-bold text-slate-950 hover:bg-[#70b9ff]"
                   >
-                    Download anyway
+                    {COMMON_COPY.actions.downloadAnyway}
                   </button>
                   {onDismissBlockedExport && (
                     <button
@@ -2601,7 +2601,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       onClick={onDismissBlockedExport}
                       className="cursor-pointer rounded-lg border border-amber-300 bg-white px-2.5 py-1 text-[11px] font-semibold text-amber-900 hover:bg-amber-100"
                     >
-                      Dismiss
+                      {COMMON_COPY.actions.dismiss}
                     </button>
                   )}
                 </div>
@@ -2619,24 +2619,24 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 }`}
               >
                 <div dir="auto" className="break-all font-bold">
-                  {receipt.outdated ? 'Earlier version' : 'Done'} ·{' '}
-                  {receipt.fileCount > 1 ? `${receipt.fileCount} files` : receipt.filename}
+                  {receipt.outdated ? INSPECTOR_COPY.receipt.earlier : INSPECTOR_COPY.receipt.done} ·{' '}
+                  {receipt.fileCount > 1 ? COMMON_COPY.files(receipt.fileCount) : receipt.filename}
                 </div>
                 <div className="tabular-nums mt-0.5 text-[11px]">
                   {formatBytes(receipt.totalBytes)}
-                  {receipt.outdated && ' · Made before your last change'}
+                  {receipt.outdated && INSPECTOR_COPY.receipt.beforeChange}
                 </div>
 
                 {receipt.targetBytes !== null &&
                   receipt.totalBytes > receipt.targetBytes && (
                     <p className="mt-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900">
-                      Smallest readable export exceeded the {formatBytes(receipt.targetBytes)} target. Crop tighter or split pages to shrink further.
+                      {INSPECTOR_COPY.receipt.overTarget(formatBytes(receipt.targetBytes))}
                     </p>
                   )}
 
                 {receipt.lowRes && (
                   <p className="mt-1.5 rounded-lg border border-amber-300/80 bg-amber-50 px-2 py-1 text-[11px] font-semibold text-amber-900">
-                    Pages scaled below 900 px to fit — check small text before uploading.
+                    {INSPECTOR_COPY.receipt.lowRes}
                   </p>
                 )}
 
@@ -2650,7 +2650,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   <div className="mt-1.5 flex items-start gap-1.5 border-t border-amber-300/70 pt-1.5 text-[11px] font-semibold text-amber-900">
                     <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                     <span>
-                      Downloaded with safety override ({receipt.verification?.summaryText ?? 'unverified'}).
+                      {INSPECTOR_COPY.receipt.override(receipt.verification?.summaryText)}
                     </span>
                   </div>
                 ) : (
@@ -2673,14 +2673,14 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 {receipt.files.length > 1 && onDownloadExportFile && (
                   <div className="mt-2 space-y-1.5 border-t border-slate-200 pt-2">
                     <div className="flex items-center justify-between gap-2 text-[11px] font-semibold">
-                      <span>Files ready ({receipt.files.length}):</span>
+                      <span>{INSPECTOR_COPY.receipt.filesReady(receipt.files.length)}</span>
                       {onSaveExportAsZip && (
                         <button
                           type="button"
                           onClick={onSaveExportAsZip}
                           className="cursor-pointer rounded-md border border-[#cfe2fb] bg-white px-2 py-0.5 font-bold text-[#155ec2] hover:bg-[#eef5ff]"
                         >
-                          Download all (.zip)
+                          {INSPECTOR_COPY.receipt.downloadAll}
                         </button>
                       )}
                     </div>
@@ -2703,8 +2703,8 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               </div>
                               <div className="tabular-nums text-[10px] text-slate-600">
                                 {formatBytes(meta?.bytes ?? f.blob.size)}
-                                {meta?.overBudget ? ' · over limit' : ''}
-                                {meta && !meta.verificationPassed ? ' · flagged' : ''}
+                                {meta?.overBudget ? INSPECTOR_COPY.receipt.overLimit : ''}
+                                {meta && !meta.verificationPassed ? INSPECTOR_COPY.receipt.flagged : ''}
                               </div>
                             </div>
                             <button
@@ -2712,7 +2712,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                               onClick={() => onDownloadExportFile(f)}
                               className="shrink-0 cursor-pointer rounded-md border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-0.5 font-bold text-[#155ec2] hover:bg-[#e4efff]"
                             >
-                              Download
+                              {INSPECTOR_COPY.receipt.download}
                             </button>
                           </li>
                         );
@@ -2757,7 +2757,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             }}
             className="pop-pill-btn hidden w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] lg:flex"
           >
-            Next: Hide & Crop
+            {INSPECTOR_COPY.export.nextHide}
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
@@ -2770,7 +2770,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             }}
             className="pop-pill-btn hidden w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] lg:flex"
           >
-            Next: Export
+            {INSPECTOR_COPY.export.nextExport}
             <ArrowRight className="h-4 w-4" aria-hidden="true" />
           </button>
         )}
@@ -2780,7 +2780,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
             type="button"
             disabled={exporting}
             onClick={onExport}
-            title="Download exported file (Ctrl+S)"
+            title={COMMON_COPY.downloadTitle}
             className="pop-pill-btn flex w-full cursor-pointer items-center justify-center gap-2 rounded-xl bg-[#55abff] px-4 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
           >
             <Download className="h-4 w-4" aria-hidden="true" />
