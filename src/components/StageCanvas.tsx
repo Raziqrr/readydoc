@@ -32,6 +32,8 @@ import {
 } from '../lib/pii/projection';
 import { browserCanvasFactory, canvasToBlob, purgeCanvas } from '../lib/canvasLifecycle';
 import { doesLayerApplyToPage, renderPageToCanvas } from '../lib/compositor';
+import { isLayerBlank } from '../lib/watermark/textFormat';
+import { STAGE_COPY } from '../copy/stage';
 import {
   applyAspectLockToRect,
   clamp01,
@@ -340,9 +342,11 @@ export function StageCanvas({
             ? {
                 text: `Active layer targets "${activeLayer.pageRange || 'custom'}", not page ${pageIndex + 1}.`,
               }
-            : activeLayer.style === 'tiled'
-              ? { text: 'Tiled grid repeats automatically across the sheet.' }
-              : null
+            : isLayerBlank(activeLayer)
+              ? { text: STAGE_COPY.emptyWatermark }
+              : activeLayer.style === 'tiled'
+                ? { text: 'Tiled grid repeats automatically across the sheet.' }
+                : null
       : null;
 
   const [uncontrolledRedactTool, setUncontrolledRedactTool] = useState<RedactPointerTool>('draw');

@@ -570,6 +570,25 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await expect(ignoredNote).toBeVisible();
   });
 
+  test('says so when the selected watermark has no words left to print', async ({ page }) => {
+    await openPdfInStudio(page, ['My own file']);
+    const hint = page.getByText('This watermark is empty. Add text to show it.');
+    const style = page.getByLabel('Type', { exact: true });
+    const properties = page.locator('aside[aria-label="Properties"]');
+    await properties.getByRole('button', { name: /^Tiled grid$/i }).click();
+    await page.getByLabel('Date stamp').fill('');
+    await expect(hint).toHaveCount(0);
+
+    await page.getByLabel('Watermark text').fill('');
+    await expect(hint).toBeVisible();
+    await style.selectOption('palang'); // its two lines are still on the page
+    await expect(hint).toHaveCount(0);
+    await style.selectOption('stamp');
+    await expect(hint).toBeVisible();
+    await page.getByLabel('Watermark text').fill('FOR ACME ONLY');
+    await expect(hint).toHaveCount(0);
+  });
+
   test('keeps the keyboard user in place when export pauses and when the warning is settled', async ({ page }) => {
     await openPdfInStudio(page, ['Card: 4111 1111 1111 1111', 'Contact: jane@example.com']);
     await page.getByRole('tab', { name: /^Export$/i }).click();

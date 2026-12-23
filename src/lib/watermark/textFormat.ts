@@ -4,6 +4,7 @@ export function getReferenceScale(bounds: RenderBounds): number {
   return Math.max(0.35, Math.hypot(bounds.width, bounds.height) / 1000);
 }
 
+/** The words of a layer, main text first. Empty when the user typed none. */
 export function buildLayerLines(layer: WatermarkLayer): string[] {
   const lines: string[] = [];
   const main = layer.text.trim();
@@ -19,7 +20,13 @@ export function buildLayerLines(layer: WatermarkLayer): string[] {
   if (metaParts.length > 0) {
     lines.push(metaParts.join(' · '));
   }
-  return lines.length > 0 ? lines : ['READYDOC'];
+  return lines;
+}
+
+/** True when a layer has nothing to draw. The two lines of a cross-line watermark are a mark even without words. */
+export function isLayerBlank(layer: WatermarkLayer): boolean {
+  const hasRails = layer.style === 'palang' && layer.showRails !== false;
+  return !hasRails && buildLayerLines(layer).length === 0;
 }
 
 export function toRadians(deg: number): number {

@@ -3,6 +3,7 @@ import { purgeCanvas } from './canvasLifecycle';
 import { getOrientedDimensions, normalizeRect, scaleDimensionsToMaxEdge } from './geometry';
 import { REDACTION_RENDERERS, sampleBoxPerimeterBackground } from './redact/registry';
 import { WATERMARK_RENDERERS } from './watermark/registry';
+import { isLayerBlank } from './watermark/textFormat';
 
 /**
  * Parses human page range expressions (e.g., "1-3, 5, 10-12", "odd", "even") into 1-based page numbers.
@@ -164,7 +165,7 @@ export function renderPageToCanvas(
 
   // 3. Draw modular watermark layers in order for matching page scope.
   for (const layer of layers) {
-    if (!doesLayerApplyToPage(layer, page, pageIndex, totalPages)) continue;
+    if (!doesLayerApplyToPage(layer, page, pageIndex, totalPages) || isLayerBlank(layer)) continue;
     const renderer = WATERMARK_RENDERERS[layer.style];
     if (!renderer) continue;
     renderer.draw(ctx, bounds, layer);

@@ -2,7 +2,8 @@ import { describe, expect, it, vi } from 'vitest';
 import { purgeCanvas, runWithMemoryStepDown } from '../src/lib/canvasLifecycle';
 import { doesLayerApplyToPage, parsePageRange, renderPageToCanvas } from '../src/lib/compositor';
 import { buildLayerForStyle, WATERMARK_PRESETS } from '../src/lib/presets';
-import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage } from '../src/lib/types';
+import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage, WatermarkLayer, WatermarkStyle } from '../src/lib/types';
+import { isLayerBlank } from '../src/lib/watermark/textFormat';
 
 function createMockCanvasFactory() {
   const drawCalls: Array<{ op: string; args: unknown[] }> = [];
@@ -307,5 +308,62 @@ describe('Streaming memory lifecycle & modular SOLID compositor', () => {
     if (line1Xs.length === 2) {
       expect(Math.abs(line1Xs[1] - line1Xs[0])).toBeGreaterThan(250);
     }
+  });
+});
+
+describe('watermarks without any words', () => {
+  const STYLES: WatermarkStyle[] = ['palang', 'tiled', 'diagonal', 'stamp'];
+  const NO_WORDS = { text: '  ', recipient: ' ', includeDate: true, dateText: ' ' };
+
+  function drawnWith(layer: WatermarkLayer) {
+    const { factory, drawCalls } = createMockCanvasFactory();
+    const page: DocumentPage = {
+      id: 'p',
+      sourceName: 'id.jpg',
+      sourceType: 'image',
+      sourceBlob: new Blob(['1']),
+      width: 800,
+      height: 600,
+      thumbnailUrl: '',
+      prep: { rotation: 0, crop: null },
+      redactions: [],
+      applyWatermark: true,
+    };
+    renderPageToCanvas(factory.create(800, 600), page, [layer], 800, factory);
+    return {
+      words: drawCalls.filter((c) => c.op === 'fillText').map((c) => String(c.args[0])),
+      strokes: drawCalls.filter((c) => c.op === 'stroke' || c.op === 'strokeRect').length,
+    };
+  }
+
+  it.each(STYLES)('prints nothing the user did not type (%s)', (style) => {
+    expect(drawnWith({ ...buildLayerForStyle(style, ''), ...NO_WORDS }).words).toEqual([]);
+  });
+
+  it('keeps the two lines of a cross-line watermark, which are a mark of their own', () => {
+    const lines = { ...buildLayerForStyle('palang', ''), ...NO_WORDS };
+    expect(isLayerBlank(lines)).toBe(false);
+    expect(drawnWith(lines).strokes).toBe(1);
+
+    const noLines = { ...lines, showRails: false };
+    expect(isLayerBlank(noLines)).toBe(true);
+    expect(drawnWith(noLines).strokes).toBe(0);
+  });
+
+  it('does not leave an empty frame behind for a corner seal', () => {
+    const seal = { ...buildLayerForStyle('stamp', ''), ...NO_WORDS };
+    expect(isLayerBlank(seal)).toBe(true);
+    expect(drawnWith(seal).strokes).toBe(0);
+  });
+
+  it.each(STYLES)('still prints a recipient or a date on its own (%s)', (style) => {
+    const blank = { ...buildLayerForStyle(style, ''), ...NO_WORDS };
+    expect(drawnWith({ ...blank, recipient: 'Acme Bank' }).words).toContain('TO: Acme Bank');
+    expect(drawnWith({ ...blank, dateText: '23 Dec 2026' }).words).toContain('23 Dec 2026');
+  });
+
+  it('treats a switched-off date as no words', () => {
+    const layer = { ...buildLayerForStyle('tiled', '23 Dec 2026'), text: '', includeDate: false };
+    expect(isLayerBlank(layer)).toBe(true);
   });
 });
