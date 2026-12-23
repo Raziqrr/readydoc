@@ -1,6 +1,6 @@
 import { createAbortError, isAbortError, mapWithConcurrency } from '../async';
 import { boundingRect, clampRect } from '../geometry';
-import type { DocumentPage, NormalizedRect } from '../types';
+import type { CanvasFactory, DocumentPage, NormalizedRect } from '../types';
 import {
   getPiiScanConcurrency,
   PII_AXIS_ALIGNED_MAX_SINE,
@@ -28,6 +28,7 @@ import {
   PII_WRAP_MAX_LINE_GAP,
 } from './constants';
 import { annotationRect, placeTextPieces, readDrawnPage, type DrawnPage, type TextPiece } from './drawnText';
+import { getDefaultCanvasFactory, snapHiddenMatchesToPageInk } from './inkSnap';
 import { normalizeForScan } from './normalize';
 import { MAX_SCAN_LINE_LENGTH, PII_RULES } from './rules';
 import {
@@ -51,6 +52,8 @@ export const MAX_SCAN_ITERATIONS_PER_LINE = 1000;
 export interface PiiScanOptions {
   /** Places match boundaries by glyph width. Defaults to equal-width characters. */
   measurer?: TextWidthMeasurer;
+  /** Optional 2D canvas factory used to snap invisible OCR matches to rendered glyph ink. */
+  canvasFactory?: CanvasFactory;
 }
 
 export interface DocumentScanOptions extends PiiScanOptions {
@@ -496,8 +499,9 @@ function buildSpanParts(
   spanStart: number,
   spanEnd: number,
   measurer: TextWidthMeasurer
-): { rawRect: NormalizedRect; parts: PiiMatchPart[] } | null {
+): { rawRect: NormalizedRect; parts: PiiMatchPart[]; fromInvisible?: boolean } | null {
   const slicesByLine = new Map<number, RunSlice[]>();
+  let fromInvisible = false;
   for (const seg of segments) {
     if (seg.end <= spanStart || seg.start >= spanEnd) continue;
     const first = seg.runOffset + Math.max(0, spanStart - seg.start);
@@ -505,6 +509,7 @@ function buildSpanParts(
     const origStart = seg.starts[first];
     const origEnd = seg.ends[last];
     if (origStart === undefined || origEnd === undefined) continue;
+    if (seg.run.invisible) fromInvisible = true;
     const slices = slicesByLine.get(seg.lineIndex) ?? [];
     slices.push(sliceRun(seg.run, origStart, origEnd, measurer));
     slicesByLine.set(seg.lineIndex, slices);
@@ -522,7 +527,11 @@ function buildSpanParts(
       ),
     })
   );
-  return { rawRect: clampRect(boundingRect(parts.map((part) => part.box))), parts };
+  return {
+    rawRect: clampRect(boundingRect(parts.map((part) => part.box))),
+    parts,
+    ...(fromInvisible ? { fromInvisible: true } : {}),
+  };
 }
 
 function collectPiiCandidates(
@@ -690,12 +699,13 @@ function scanPiiMatchesInternal(
   return {
     matches: kept
       .sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x)
-      .map(({ id, category, label, maskedPreview, confidence, rawRect, parts }) => ({
+      .map(({ id, category, label, maskedPreview, confidence, fromInvisible, rawRect, parts }) => ({
         id,
         category,
         label,
         maskedPreview,
         confidence,
+        ...(fromInvisible ? { fromInvisible: true } : {}),
         rawRect,
         parts,
       })),
@@ -744,14 +754,16 @@ interface ExtractedPage {
   textItemCount: number;
   annotationTextCount: number;
   annotationPictureCount: number;
-  /** Known only when the page has annotations, because only then its drawing is read up front. */
-  hasPicture: boolean;
+  /** Latest known picture presence (updated once drawing operators are read). */
+  getHasPicture: () => boolean;
   runs: PdfTextRun[];
   /**
    * The same runs with the real place of every glyph, for placing boxes exactly. Reads the page's
    * drawing operators, so it is only worth calling once something was found.
    */
   loadMeasuredRuns: () => Promise<PdfTextRun[]>;
+  /** Refines invisible-OCR matches against rendered page pixels when a picture is underneath. */
+  snapHiddenMatches: (matches: PiiMatch[], factory: CanvasFactory) => Promise<PiiMatch[]>;
 }
 
 /** The page side the tops of the letters face, or undefined for slanted text. */
@@ -843,23 +855,32 @@ async function extractRunsFromPdfPage(
   const readDrawing = () => (drawnPage ??= pdfPage.getOperatorList().then((operators) => readDrawnPage(operators, OPS)));
 
   const drawnFirst = (await hasDrawnAnnotations(pdfPage)) ? await readDrawing() : null;
+  let hasPicture = drawnFirst?.hasPicture ?? false;
   const fromAnnotations = drawnFirst ? annotationRuns(drawnFirst, baseViewport) : [];
   const loadMeasuredRuns = async () => {
-    const placed = placeTextPieces(pieces, (await readDrawing()).glyphs);
+    const drawn = await readDrawing();
+    hasPicture = drawn.hasPicture;
+    const placed = placeTextPieces(pieces, drawn.glyphs);
     const measured = runs.map((run, index) => ({
       ...run,
       glyphOffsets: placed[index]?.offsets ?? null,
       positionIsGuess: placed[index]?.invisible ?? true,
+      ...(placed[index]?.invisible ? { invisible: true } : {}),
     }));
     return [...measured, ...fromAnnotations];
+  };
+  const snapHiddenMatches = async (matches: PiiMatch[], factory: CanvasFactory) => {
+    if (!hasPicture || !matches.some((match) => match.fromInvisible)) return matches;
+    return snapHiddenMatchesToPageInk(pdfPage, matches, factory);
   };
   return {
     textItemCount,
     annotationTextCount: fromAnnotations.length,
     annotationPictureCount: drawnFirst?.annotations.filter((item) => item.hasPicture && !item.text.trim()).length ?? 0,
-    hasPicture: drawnFirst?.hasPicture ?? false,
+    getHasPicture: () => hasPicture,
     runs: [...runs, ...fromAnnotations],
     loadMeasuredRuns,
+    snapHiddenMatches,
   };
 }
 
@@ -1018,6 +1039,7 @@ export async function scanDocumentPagesForPii(
 ): Promise<Record<string, PiiPageScanResult>> {
   const results: Record<string, PiiPageScanResult> = {};
   const measurer = options.measurer ?? getDefaultTextMeasurer();
+  const canvasFactory = options.canvasFactory ?? getDefaultCanvasFactory();
   const record = (page: DocumentPage, result: PiiPageScanResult) => {
     results[page.id] = result;
     options.onPageScanned?.(page, result);
@@ -1026,9 +1048,15 @@ export async function scanDocumentPagesForPii(
   await visitPdfPageRuns(
     pages,
     pdfjsLoader,
-    async (page, { runs, textItemCount, annotationTextCount, annotationPictureCount, hasPicture, loadMeasuredRuns }) => {
+    async (page, { runs, textItemCount, annotationTextCount, annotationPictureCount, getHasPicture, loadMeasuredRuns, snapHiddenMatches }) => {
       let scanned = scanPiiMatchesInternal(runs, measurer);
-      if (scanned.matches.length > 0) scanned = scanPiiMatchesInternal(await loadMeasuredRuns(), measurer);
+      if (scanned.matches.length > 0) {
+        scanned = scanPiiMatchesInternal(await loadMeasuredRuns(), measurer);
+        if (canvasFactory) {
+          scanned = { ...scanned, matches: await snapHiddenMatches(scanned.matches, canvasFactory) };
+        }
+      }
+      const hasPicture = getHasPicture();
       record(page, {
         hasTextLayer: textItemCount > 0,
         textItemCount,
@@ -1066,12 +1094,18 @@ export async function searchDocumentPagesForKeyword(
   let truncated = false;
   if (!query.trim()) return { matchesByPage, truncated };
   const measurer = options.measurer ?? getDefaultTextMeasurer();
+  const canvasFactory = options.canvasFactory ?? getDefaultCanvasFactory();
   await visitPdfPageRuns(
     pages,
     pdfjsLoader,
-    async (page, { runs, loadMeasuredRuns }) => {
+    async (page, { runs, loadMeasuredRuns, snapHiddenMatches }) => {
       let res = scanKeywordMatchesInternal(runs, query, measurer);
-      if (res.matches.length > 0) res = scanKeywordMatchesInternal(await loadMeasuredRuns(), query, measurer);
+      if (res.matches.length > 0) {
+        res = scanKeywordMatchesInternal(await loadMeasuredRuns(), query, measurer);
+        if (canvasFactory) {
+          res = { ...res, matches: await snapHiddenMatches(res.matches, canvasFactory) };
+        }
+      }
       if (res.truncated) truncated = true;
       if (res.matches.length > 0) matchesByPage[page.id] = res.matches;
     },

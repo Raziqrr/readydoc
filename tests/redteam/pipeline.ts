@@ -45,7 +45,10 @@ export function pageFor(bytes: Uint8Array, id = 'redteam-page'): DocumentPage {
 
 /** The app's own scanner, with a real font measurer, on one page. */
 export async function scanPage(page: DocumentPage): Promise<PiiPageScanResult> {
-  const results = await scanDocumentPagesForPii([page], legacyPdfJsLoader, undefined, { measurer: textMeasurer });
+  const results = await scanDocumentPagesForPii([page], legacyPdfJsLoader, undefined, {
+    measurer: textMeasurer,
+    canvasFactory,
+  });
   return results[page.id];
 }
 

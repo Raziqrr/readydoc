@@ -22,6 +22,8 @@ export interface PiiMatch {
   rawRect: NormalizedRect;
   /** Defaults to 'high'. */
   confidence?: PiiConfidence;
+  /** True when at least one run of this match was drawn invisibly (render mode 3/7 OCR layer). */
+  fromInvisible?: boolean;
   /** One entry per line of text. Hand-built matches may omit it; see `matchParts`. */
   parts?: PiiMatchPart[];
 }
@@ -46,6 +48,8 @@ export interface PdfTextRun {
   glyphOffsets?: number[] | null;
   /** True when the glyph offsets may not match what the page shows (the hidden text layer of a scan). */
   positionIsGuess?: boolean;
+  /** True when the underlying glyphs were drawn invisibly (render mode 3 or 7). */
+  invisible?: boolean;
   /** Which side of `rawRect` the tops of the letters face. Set only for text parallel to a page edge. */
   topSide?: 'top' | 'right' | 'bottom' | 'left';
   /** True when the text cannot be located inside its rect (annotations), so a hit covers the whole rect. */

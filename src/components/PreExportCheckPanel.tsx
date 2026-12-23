@@ -38,6 +38,7 @@ const HIDEABLE_KINDS: readonly PreExportFindingKind[] = [...FIXABLE_FINDING_KIND
 
 /** Page-level warnings worth a line. Form fields being read as well is good news, so it is left out. */
 const SHOWN_PAGE_WARNINGS: readonly PreExportFindingKind[] = [
+  PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN,
   PRE_EXPORT_FINDING.NO_TEXT_LAYER,
   PRE_EXPORT_FINDING.SCAN_TRUNCATED,
   PRE_EXPORT_FINDING.PICTURE_ANNOTATION,
