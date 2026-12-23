@@ -1,3 +1,6 @@
+import { currentYear } from './currentYear';
+import { PRE_EXPORT_COPY } from './preExportCopy';
+
 export type OfflineProofVariant = 'about' | 'redact' | 'leak-check';
 
 export interface OfflineProofStep {
@@ -29,7 +32,14 @@ export function shouldShowOfflineProofForSlug(slug: string): boolean {
   return OFFLINE_TEST_SLUGS.has(slug);
 }
 
-export function getOfflineProofContent(variant: OfflineProofVariant): OfflineProofContent {
+/** The zero is about the visitor's file: analytics and ads do use the network while online. */
+const NO_REQUEST_HAS_YOUR_FILE =
+  'In the Network tab, confirm 0 requests contain your file. When you are online, small analytics or ad requests may appear. They never include your document.';
+
+export function getOfflineProofContent(
+  variant: OfflineProofVariant,
+  year: number = currentYear()
+): OfflineProofContent {
   const stepOne: OfflineProofStep = {
     number: '1',
     title: 'Go offline',
@@ -41,20 +51,20 @@ export function getOfflineProofContent(variant: OfflineProofVariant): OfflinePro
     return {
       heading: 'Run the 10-Second Offline & Network Tab Test',
       subtitle:
-        'Verify in 2026 that your files are never uploaded before trusting any ID or bank statement to the page.',
+        `Verify in ${year} that your files are never uploaded before trusting any ID or bank statement to the page.`,
       steps: [
         stepOne,
         {
           number: '2',
           title: 'Edit and export locally',
           detail:
-            'Drop any sample PDF, draw cover boxes or crop margins, and click Download. ReadyDoc finishes with 0 bytes uploaded.',
+            'Drop any sample PDF, draw cover boxes or crop margins, and click Download. ReadyDoc finishes with 0 bytes of your file uploaded.',
         },
         {
           number: '3',
           title: 'Confirm zero leaks',
           detail:
-            'Watch DevTools stay at 0 network requests, check the "No hidden text or metadata" line on the receipt, or re-test the exported file in the Leak Checker.',
+            `${NO_REQUEST_HAS_YOUR_FILE} Then check the "${PRE_EXPORT_COPY.fileCheckPassed}" line on the receipt, or re-test the exported file in the Leak Checker.`,
         },
       ],
       actions: [
@@ -68,7 +78,7 @@ export function getOfflineProofContent(variant: OfflineProofVariant): OfflinePro
     return {
       heading: 'Run the 10-Second Offline & Network Tab Test',
       subtitle:
-        'Prove in 2026 that files are never uploaded while checking PDF text layers or JPEG location tags.',
+        `Prove in ${year} that files are never uploaded while checking PDF text layers or JPEG location tags.`,
       steps: [
         stepOne,
         {
@@ -81,7 +91,7 @@ export function getOfflineProofContent(variant: OfflineProofVariant): OfflinePro
           number: '3',
           title: 'Verify 0 bytes sent',
           detail:
-            'Confirm 0 requests leave your browser in the Network tab, then jump straight into Permanent Redact to flatten any flagged leaks.',
+            `${NO_REQUEST_HAS_YOUR_FILE} Then open Permanent Redact to flatten any flagged leaks.`,
         },
       ],
       actions: [
@@ -94,7 +104,7 @@ export function getOfflineProofContent(variant: OfflineProofVariant): OfflinePro
   return {
     heading: 'Run the 10-Second Offline & Network Tab Test',
     subtitle:
-      'Verify in 2026 that your files are never uploaded — run this 10-second offline test inside your browser.',
+      `Verify in ${year} that your files are never uploaded — run this 10-second offline test inside your browser.`,
     steps: [
       stepOne,
       {
@@ -107,7 +117,7 @@ export function getOfflineProofContent(variant: OfflineProofVariant): OfflinePro
         number: '3',
         title: 'Confirm 0 bytes, 0 leaks',
         detail:
-          'Confirm DevTools Network stays at 0 bytes uploaded and drop the saved PDF into Leak Checker to verify 0 surviving text or GPS tags.',
+          `${NO_REQUEST_HAS_YOUR_FILE} Then drop the saved PDF into Leak Checker to verify 0 surviving text or GPS tags.`,
       },
     ],
     actions: [

@@ -4,9 +4,10 @@ import { Font } from 'astro:assets';
 import { AD_PROVIDER_ADAPTERS, resolveAdProvider } from '../lib/ads/adapter';
 import { buildGoogleTagBootstrap, resolveMeasurementId } from '../lib/analytics';
 import { FOOTER_CONVERT_LINKS, FOOTER_PROTECT_LINKS } from '../lib/toolPages';
+import { currentYear } from '../lib/currentYear';
 import MobileNavDrawer from '../components/MobileNavDrawer.astro';
 
-const buildYear = new Date().getFullYear();
+const buildYear = currentYear();
 
 interface Props {
   title: string;

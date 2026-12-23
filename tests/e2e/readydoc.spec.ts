@@ -590,6 +590,18 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await expect(hint).toHaveCount(0);
   });
 
+  test('shows the current year in the offline test without a new deploy', async ({ page }) => {
+    const nextYear = new Date().getFullYear() + 1;
+    await page.clock.setFixedTime(new Date(nextYear, 0, 1, 9));
+    await page.goto('/about/');
+    await expect(page.getByText(`Verify in ${nextYear} that your files are never uploaded`)).toBeVisible();
+
+    await page.clock.setFixedTime(new Date(2001, 0, 1)); // a wrong clock
+    await page.reload();
+    await expect(page.getByText(/Verify in 2001/)).toHaveCount(0);
+    await expect(page.getByText(/Verify in 20\d\d that your files are never uploaded/)).toBeVisible();
+  });
+
   test('keeps the keyboard user in place when export pauses and when the warning is settled', async ({ page }) => {
     await openPdfInStudio(page, ['Card: 4111 1111 1111 1111', 'Contact: jane@example.com']);
     await page.getByRole('tab', { name: /^Export$/i }).click();
