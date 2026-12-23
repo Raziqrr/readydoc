@@ -288,16 +288,26 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await page.keyboard.press('Escape');
     await page.locator('nav[aria-label="Studio tools"]').getByRole('button', { name: /^Hide$/i }).click();
     await page.getByRole('button', { name: /Find private text|Re-scan page/i }).first().click();
+    const rescanBtn = page.getByRole('button', { name: 'Re-scan page' });
+    await expect(rescanBtn).toBeEnabled(); // the button reads "Scanning…" until the scan is done
     await expect(page.getByRole('button', { name: /Hide all/i }).first()).toBeVisible();
-    const skipBtn = page.getByRole('button', { name: /^Ignore /i }).first();
-    await expect(skipBtn).toBeVisible();
+    const ignoreButtons = page.getByRole('button', { name: /^Ignore /i });
+    await expect(ignoreButtons).toHaveCount(2); // the email and the phone number
+    const skipBtn = page.getByRole('button', { name: /^Ignore Email/i });
     const skipBox = await skipBtn.boundingBox();
     expect(skipBox?.height ?? 0).toBeGreaterThanOrEqual(32);
     await skipBtn.click();
+    await expect(skipBtn).toHaveCount(0);
+
+    // Scanning again must not bring back a find the user ignored.
+    await rescanBtn.click();
+    await expect(rescanBtn).toBeEnabled();
+    await expect(ignoreButtons).toHaveCount(1);
+    await expect(skipBtn).toHaveCount(0);
 
     await page.locator('nav[aria-label="Studio tools"]').getByRole('button', { name: /^Export$/i }).click();
 
-    // Page 1 still holds an email and a phone number nobody covered, so the leak check pauses the download.
+    // A phone number and another page's email are still uncovered, so the leak check pauses the download.
     const check = page.getByTestId('pre-export-check');
     await page.getByRole('button', { name: /Download PDF/i }).first().click();
     await expect(check.getByRole('alert')).toContainText(/still readable/i);
@@ -306,7 +316,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await expect(check.getByText(/still readable/i)).toBeInViewport({ ratio: 1 });
     await check.getByText(/still readable/i).click({ trial: true });
     await check.getByRole('button', { name: /^Hide all/i }).click();
-    await expect(check.getByText(/no readable secrets found/i)).toBeVisible();
+    await expect(check.getByText(/1 secret kept readable/i)).toBeVisible(); // the ignored email
 
     const [pdfDownload] = await Promise.all([
       page.waitForEvent('download'),
