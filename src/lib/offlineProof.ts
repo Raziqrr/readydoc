@@ -89,7 +89,7 @@ export function getOfflineProofContent(
         },
         {
           number: '3',
-          title: 'Verify 0 bytes sent',
+          title: 'Verify 0 bytes of your file sent',
           detail:
             `${NO_REQUEST_HAS_YOUR_FILE} Then open Permanent Redact to flatten any flagged leaks.`,
         },
@@ -115,7 +115,7 @@ export function getOfflineProofContent(
       },
       {
         number: '3',
-        title: 'Confirm 0 bytes, 0 leaks',
+        title: 'Confirm 0 bytes of your file sent, 0 leaks',
         detail:
           `${NO_REQUEST_HAS_YOUR_FILE} Then drop the saved PDF into Leak Checker to verify 0 surviving text or GPS tags.`,
       },

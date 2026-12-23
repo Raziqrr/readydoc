@@ -31,7 +31,7 @@ describe('10-Second Offline & Network Tab Test content (#14)', () => {
       const text = steps.map((s) => `${s.title} ${s.detail}`).join(' ');
       expect(text).toContain('0 requests contain your file');
       expect(text).toContain('analytics or ad requests may appear');
-      expect(text).not.toMatch(/(0|zero) network requests|0 requests leave/i);
+      expect(text).not.toMatch(/(0|zero) network requests|0 requests leave|0 bytes(?! of your file)/i);
     }
   });
 
