@@ -49,4 +49,5 @@ export const COMMON_COPY = {
   downloadTitle: 'Download exported file (Ctrl+S)',
   mutedOnPage: (page: number) => `Watermarks muted on page ${page}.`,
   layerHidden: 'Selected watermark layer is hidden.',
+  emptyWatermark: 'This watermark is empty. Add text to show it.',
 } as const;

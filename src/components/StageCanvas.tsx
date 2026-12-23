@@ -51,6 +51,7 @@ import {
   isColorFillMode,
 } from '../lib/redact/fill';
 import { SelectionQuickBar } from './SelectionQuickBar';
+import { COMMON_COPY } from '../copy/common';
 
 export type StageToolMode = StudioStageMode;
 
@@ -337,17 +338,17 @@ export function StageCanvas({
   const watermarkSuppressionReason: { text: string; action?: 'unmute' | 'showLayer' } | null =
     toolMode === 'preview' && activeLayer
       ? !page.applyWatermark
-        ? { text: `Watermarks muted on page ${pageIndex + 1}.`, action: 'unmute' }
+        ? { text: COMMON_COPY.mutedOnPage(pageIndex + 1), action: 'unmute' }
         : !activeLayer.enabled
-          ? { text: 'Selected watermark layer is hidden.', action: 'showLayer' }
+          ? { text: COMMON_COPY.layerHidden, action: 'showLayer' }
           : !activeLayerVisibleHere
             ? {
-                text: `Active layer targets "${activeLayer.pageRange || 'custom'}", not page ${pageIndex + 1}.`,
+                text: STAGE_COPY.hint.layerElsewhere(activeLayer.pageRange, pageIndex + 1),
               }
             : isLayerBlank(activeLayer)
-              ? { text: STAGE_COPY.emptyWatermark }
+              ? { text: COMMON_COPY.emptyWatermark }
               : activeLayer.style === 'tiled'
-                ? { text: 'Tiled grid repeats automatically across the sheet.' }
+                ? { text: STAGE_COPY.hint.tiled }
                 : null
       : null;
 
@@ -569,7 +570,7 @@ export function StageCanvas({
         sourceCacheRef.current = { pageId: page.id, canvas: src };
       } catch (err) {
         if (!cancelled) {
-          setDecodeError(err instanceof Error ? err.message : 'Unable to decode page.');
+          setDecodeError(err instanceof Error ? err.message : STAGE_COPY.page.decodeFailed);
         }
       } finally {
         if (!cancelled) setDecoding(false);
@@ -689,13 +690,13 @@ export function StageCanvas({
     const { nx, ny, w, h } = getPointerMetrics(e.clientX, e.clientY);
 
     if (toolMode === 'inspect') {
-      showCanvasHint('Export preview locked — click Watermark above to move or adjust it.');
+      showCanvasHint(STAGE_COPY.hint.lockedClick);
       return;
     }
 
     if (eyedropperActive && toolMode === 'redact') {
       if (decoding) {
-        showCanvasHint('Page still loading — click once ready.');
+        showCanvasHint(STAGE_COPY.hint.pageLoading);
         return;
       }
       const target = displayCanvasRef.current;
@@ -759,7 +760,7 @@ export function StageCanvas({
         return;
       }
       if (e.pointerType !== 'mouse' && !watermarkTouchDrag) {
-        showCanvasHint('Tap Move mark above to drag watermark with touch.');
+        showCanvasHint(STAGE_COPY.hint.moveMark);
         return;
       }
       e.currentTarget.setPointerCapture(e.pointerId);
@@ -1111,7 +1112,7 @@ export function StageCanvas({
         });
         onSelectRedactions([id]);
       } else if (draftBox.width > 0.002 || draftBox.height > 0.002) {
-        showCanvasHint('Drag slightly wider to place a cover box (use Zoom + for small text).');
+        showCanvasHint(STAGE_COPY.hint.widerBox);
       }
       setDraftBox(null);
     } else if (drag.kind === 'marquee') {
@@ -1119,7 +1120,7 @@ export function StageCanvas({
     }
   }
 
-  const safeTitle = page.sourceName.trim() || 'Untitled page';
+  const safeTitle = page.sourceName.trim() || STAGE_COPY.page.untitled;
   const orientedDims = getOrientedDimensions(page.width, page.height, page.prep);
   const previewCropDims =
     toolMode === 'crop'
@@ -1200,10 +1201,10 @@ export function StageCanvas({
             <button
               type="button"
               onClick={() => onApplyCrop(null)}
-              title="Reset crop to full page"
+              title={STAGE_COPY.crop.resetTitle}
               className="shrink-0 cursor-pointer rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[10px] font-bold text-[#155ec2] hover:bg-[#eef5ff]"
             >
-              Cropped · Reset
+              {STAGE_COPY.crop.croppedReset}
             </button>
           )}
         </div>
@@ -1214,7 +1215,7 @@ export function StageCanvas({
             <button
               type="button"
               onClick={() => onToolModeChange('preview')}
-              title="Watermark mode — drag to reposition (W)"
+              title={STAGE_COPY.tools.watermarkTitle}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'preview'
                   ? 'bg-[#55abff] text-slate-950'
@@ -1222,12 +1223,12 @@ export function StageCanvas({
               }`}
             >
               <Move className="h-3.5 w-3.5" aria-hidden="true" />
-              Watermark
+              {COMMON_COPY.nav.watermark}
             </button>
             <button
               type="button"
               onClick={() => onToolModeChange('redact')}
-              title="Hide details — draw black-out or blur cover boxes (H)"
+              title={STAGE_COPY.tools.hideTitle}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'redact'
                   ? 'bg-[#55abff] text-slate-950'
@@ -1235,12 +1236,12 @@ export function StageCanvas({
               }`}
             >
               <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
-              Hide
+              {COMMON_COPY.nav.hide}
             </button>
             <button
               type="button"
               onClick={() => onToolModeChange('crop')}
-              title="Crop page area (C)"
+              title={STAGE_COPY.tools.cropTitle}
               className={`inline-flex cursor-pointer items-center gap-1 rounded-lg px-2 py-1 text-xs font-bold transition-colors ${
                 toolMode === 'crop'
                   ? 'bg-[#55abff] text-slate-950'
@@ -1248,7 +1249,7 @@ export function StageCanvas({
               }`}
             >
               <Crop className="h-3.5 w-3.5" aria-hidden="true" />
-              Crop
+              {COMMON_COPY.nav.crop}
             </button>
           </div>
 
@@ -1257,7 +1258,7 @@ export function StageCanvas({
               type="button"
               aria-pressed={watermarkTouchDrag}
               onClick={() => setWatermarkTouchDrag((cur) => !cur)}
-              title="Toggle touch dragging watermark on mobile screens"
+              title={STAGE_COPY.tools.moveMarkTitle}
               className={`inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-xl border px-2 py-1 text-xs font-bold transition-colors lg:min-h-0 ${
                 watermarkTouchDrag
                   ? 'border-slate-900 bg-[#ffde59] text-slate-950'
@@ -1265,25 +1266,25 @@ export function StageCanvas({
               }`}
             >
               <Move className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Move mark</span>
+              <span>{STAGE_COPY.tools.moveMark}</span>
             </button>
           )}
 
           {toolMode === 'redact' && (
             <div
               role="group"
-              aria-label="Hide pointer tool"
+              aria-label={STAGE_COPY.tools.pointer}
               className="flex items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5"
             >
               <button
                 type="button"
-                aria-label="Scroll tool"
+                aria-label={STAGE_COPY.tools.scrollLabel}
                 aria-pressed={effectiveRedactTool === 'pan'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('pan');
                 }}
-                title="Scroll / pan page cleanly (P or hold Space)"
+                title={STAGE_COPY.tools.scrollTitle}
                 className={`inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors sm:min-h-[30px] sm:min-w-[30px] sm:px-2 sm:py-1 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'pan'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
@@ -1291,17 +1292,17 @@ export function StageCanvas({
                 }`}
               >
                 <Hand className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Scroll</span>
+                <span className="hidden sm:inline">{STAGE_COPY.tools.scroll}</span>
               </button>
               <button
                 type="button"
-                aria-label="Draw tool"
+                aria-label={STAGE_COPY.tools.drawLabel}
                 aria-pressed={effectiveRedactTool === 'draw'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('draw');
                 }}
-                title="Draw new cover box (B · Shift + drag to marquee select)"
+                title={STAGE_COPY.tools.drawTitle}
                 className={`inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors sm:min-h-[30px] sm:min-w-[30px] sm:px-2 sm:py-1 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'draw'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
@@ -1309,17 +1310,17 @@ export function StageCanvas({
                 }`}
               >
                 <SquarePen className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Draw</span>
+                <span className="hidden sm:inline">{STAGE_COPY.tools.draw}</span>
               </button>
               <button
                 type="button"
-                aria-label="Select tool"
+                aria-label={STAGE_COPY.tools.selectLabel}
                 aria-pressed={effectiveRedactTool === 'select'}
                 onClick={() => {
                   onEyedropperActiveChange(false);
                   setRedactPointerTool('select');
                 }}
-                title="Select or move cover boxes (V)"
+                title={STAGE_COPY.tools.selectTitle}
                 className={`inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors sm:min-h-[30px] sm:min-w-[30px] sm:px-2 sm:py-1 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'select'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
@@ -1327,7 +1328,7 @@ export function StageCanvas({
                 }`}
               >
                 <MousePointer className="h-3.5 w-3.5" aria-hidden="true" />
-                <span className="hidden sm:inline">Select</span>
+                <span className="hidden sm:inline">{STAGE_COPY.tools.select}</span>
               </button>
             </div>
           )}
@@ -1343,7 +1344,7 @@ export function StageCanvas({
                 className="pop-pill-btn inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg bg-[#55abff] px-2.5 py-1 text-xs font-bold text-slate-950 lg:min-h-0"
               >
                 <Check className="h-3.5 w-3.5" aria-hidden="true" />
-                Apply crop
+                {COMMON_COPY.actions.applyCrop}
               </button>
               <button
                 type="button"
@@ -1354,7 +1355,7 @@ export function StageCanvas({
                 className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-700 hover:bg-[#eef5ff] lg:min-h-0"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                Reset
+                {STAGE_COPY.crop.reset}
               </button>
               <button
                 type="button"
@@ -1362,7 +1363,7 @@ export function StageCanvas({
                 className="inline-flex min-h-[32px] cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-1 text-xs font-semibold text-slate-500 hover:bg-[#eef5ff] hover:text-slate-800 lg:min-h-0"
               >
                 <X className="h-3 w-3" aria-hidden="true" />
-                Cancel
+                {COMMON_COPY.actions.cancel}
               </button>
             </div>
           )}
@@ -1372,8 +1373,8 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={() => onRotatePage(-90)}
-                aria-label="Rotate left 90 degrees"
-                title="Rotate left 90° (Q)"
+                aria-label={STAGE_COPY.view.rotateLeft}
+                title={STAGE_COPY.view.rotateLeftTitle}
                 className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:min-w-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1381,8 +1382,8 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={() => onRotatePage(90)}
-                aria-label="Rotate right 90 degrees"
-                title="Rotate right 90° (E)"
+                aria-label={STAGE_COPY.view.rotateRight}
+                title={STAGE_COPY.view.rotateRightTitle}
                 className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:min-w-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1393,8 +1394,8 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
-                aria-label="Zoom out preview"
-                title="Zoom out (-)"
+                aria-label={STAGE_COPY.view.zoomOut}
+                title={STAGE_COPY.view.zoomOutTitle}
                 className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1402,7 +1403,7 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={() => setZoom(1)}
-                title="Reset zoom to 100% (0)"
+                title={STAGE_COPY.view.zoomResetTitle}
                 className="tabular-nums inline-flex min-h-[28px] min-w-[38px] cursor-pointer items-center justify-center px-1 text-[11px] font-semibold text-slate-800 hover:text-[#155ec2] sm:min-h-[30px] sm:px-1.5 sm:text-xs lg:min-h-[24px]"
               >
                 {Math.round(zoom * 100)}%
@@ -1410,8 +1411,8 @@ export function StageCanvas({
               <button
                 type="button"
                 onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
-                aria-label="Zoom in preview"
-                title="Zoom in (+)"
+                aria-label={STAGE_COPY.view.zoomIn}
+                title={STAGE_COPY.view.zoomInTitle}
                 className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1434,7 +1435,7 @@ export function StageCanvas({
               className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-900 hover:bg-red-100"
             >
               <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-              Retry
+              {STAGE_COPY.page.retry}
             </button>
             {onRemovePage && (
               <button
@@ -1443,7 +1444,7 @@ export function StageCanvas({
                 className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-900 hover:bg-red-100"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                Remove page
+                {STAGE_COPY.page.remove}
               </button>
             )}
           </div>
@@ -1464,12 +1465,12 @@ export function StageCanvas({
             tabIndex={toolMode === 'redact' || toolMode === 'crop' ? 0 : undefined}
             aria-label={
               toolMode === 'redact'
-                ? 'Interactive cover box surface'
+                ? STAGE_COPY.surface.coverBoxes
                 : toolMode === 'crop'
-                  ? 'Interactive crop surface'
+                  ? STAGE_COPY.surface.crop
                   : toolMode === 'inspect'
-                    ? 'Document export preview'
-                    : 'Document canvas — drag to move watermark'
+                    ? STAGE_COPY.surface.exportPreview
+                    : STAGE_COPY.surface.watermark
             }
             onPointerDown={handlePointerDown}
             onPointerMove={handlePointerMove}
@@ -1517,7 +1518,7 @@ export function StageCanvas({
 
             {decoding && (
               <div className="absolute inset-0 flex items-center justify-center rounded-[2px] bg-white/85 text-xs font-semibold text-[#155ec2] backdrop-blur-[1px]">
-                Loading page…
+                {STAGE_COPY.page.loading}
               </div>
             )}
 
@@ -1540,8 +1541,8 @@ export function StageCanvas({
                     aria-hidden={partIndex === 0 ? undefined : true}
                     onPointerDown={(e) => e.stopPropagation()}
                     onClick={() => onApplyPiiSuggestion(s)}
-                    aria-label={`Hide ${s.label.toLowerCase()} ${s.maskedPreview}`}
-                    title={`Click to hide ${s.label.toLowerCase()} (${s.maskedPreview})`}
+                    aria-label={COMMON_COPY.hideSuggestion(s.label.toLowerCase(), s.maskedPreview)}
+                    title={STAGE_COPY.page.clickToHide(s.label.toLowerCase(), s.maskedPreview)}
                     style={{
                       left: `${box.x * 100}%`,
                       top: `${box.y * 100}%`,
@@ -1683,13 +1684,14 @@ export function StageCanvas({
                     />
                   ))}
                   <span
-                    title="Approximate preview-scale size (excludes watermarks, redactions, and export compression)"
+                    title={COMMON_COPY.cropSizeHint}
                     className="tabular-nums absolute right-2 bottom-2 rounded-lg bg-slate-900/90 px-2 py-0.5 text-[10px] font-bold text-white"
                   >
-                    {previewCropDims.width}×{previewCropDims.height} px
-                    {estimatedCropBytes !== null
-                      ? ` · ~${Math.max(1, Math.round(estimatedCropBytes / 1024))} KB`
-                      : ''}
+                    {STAGE_COPY.crop.size(
+                      previewCropDims.width,
+                      previewCropDims.height,
+                      estimatedCropBytes === null ? null : Math.max(1, Math.round(estimatedCropBytes / 1024))
+                    )}
                   </span>
                 </div>
               </>
@@ -1720,10 +1722,10 @@ export function StageCanvas({
         >
           <span>
             {eyedropperActive
-              ? 'Eyedropper active — click any pixel on the document to sample its color.'
+              ? STAGE_COPY.hint.eyedropper
               : canvasHint ??
                 watermarkSuppressionReason?.text ??
-                'Export preview locked — switch to Watermark to adjust.'}
+                STAGE_COPY.hint.lockedSwitch}
           </span>
           <div className="flex flex-wrap items-center gap-1.5">
             {eyedropperActive && (
@@ -1732,7 +1734,7 @@ export function StageCanvas({
                 onClick={() => onEyedropperActiveChange(false)}
                 className="inline-flex cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-bold text-slate-700 hover:bg-[#e4efff]"
               >
-                Cancel
+                {COMMON_COPY.actions.cancel}
               </button>
             )}
             {!canvasHint && watermarkSuppressionReason?.action === 'unmute' && onUnmutePageWatermark && (
@@ -1742,7 +1744,7 @@ export function StageCanvas({
                 className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff] lg:min-h-0 lg:px-2 lg:py-0.5"
               >
                 <Eye className="h-3 w-3" aria-hidden="true" />
-                Show on page
+                {STAGE_COPY.hint.showOnPage}
               </button>
             )}
             {!canvasHint && watermarkSuppressionReason?.action === 'showLayer' && onShowActiveLayer && (
@@ -1752,7 +1754,7 @@ export function StageCanvas({
                 className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg border border-[#55abff] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff] lg:min-h-0 lg:px-2 lg:py-0.5"
               >
                 <Eye className="h-3 w-3" aria-hidden="true" />
-                Show layer
+                {COMMON_COPY.actions.showLayer}
               </button>
             )}
             {toolMode === 'inspect' && !canvasHint && (
@@ -1762,7 +1764,7 @@ export function StageCanvas({
                 className="hidden cursor-pointer items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2 py-0.5 text-[11px] font-bold text-[#155ec2] hover:bg-[#e4efff] lg:inline-flex"
               >
                 <Move className="h-3 w-3" aria-hidden="true" />
-                Watermark
+                {COMMON_COPY.nav.watermark}
               </button>
             )}
           </div>
