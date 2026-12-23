@@ -79,7 +79,7 @@ export function buildGoogleTagBootstrap(measurementId: string | null): string {
       '    var out = new URLSearchParams();',
       '    src.forEach(function(v, k){',
       '      var lk = k.toLowerCase();',
-      '      if (allow[lk]) out.set(lk, String(v).slice(0, 80));',
+      '      if (Object.prototype.hasOwnProperty.call(allow, lk)) out.set(lk, String(v).slice(0, 80));',
       '    });',
       '    var qs = out.toString();',
       '    if (qs) loc += "?" + qs;',

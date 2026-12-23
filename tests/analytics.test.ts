@@ -1,3 +1,4 @@
+import { runInNewContext } from 'node:vm';
 import { describe, expect, it, vi } from 'vitest';
 import {
   CONSENT_REQUIRED_REGIONS,
@@ -45,6 +46,39 @@ describe('buildGoogleTagBootstrap', () => {
     expect(script).toContain('utm_source: 1');
     expect(script).toContain('window.location.origin + window.location.pathname');
     expect(script).not.toContain('"page_location":"window.location');
+  });
+
+  it('strips __proto__, preset, and unknown params while preserving allowlisted utm_* at runtime', () => {
+    const script = buildGoogleTagBootstrap('G-ABC123XYZ9');
+    const fakeWindow: Record<string, unknown> = {
+      dataLayer: [] as unknown[],
+      location: {
+        origin: 'https://readydoc.dev',
+        pathname: '/watermark-id-online/',
+        search: '?__proto__=leak&purpose=Secret&utm_source=hn&utm_campaign=launch',
+        hash: '#recipient=Acme',
+      },
+      addEventListener: vi.fn(),
+      URLSearchParams,
+    };
+    fakeWindow.window = fakeWindow;
+    fakeWindow.document = {
+      readyState: 'loading',
+      createElement: () => ({ async: false, src: '' }),
+      head: { appendChild: vi.fn() },
+    };
+
+    runInNewContext(script, fakeWindow);
+
+    const dataLayer = fakeWindow.dataLayer as ArrayLike<unknown>[];
+    const configEntry = dataLayer.find((entry) => entry[0] === 'config');
+    expect(configEntry).toBeDefined();
+    const configOpts = configEntry![2] as Record<string, unknown>;
+    expect(configOpts.page_location).toBe(
+      'https://readydoc.dev/watermark-id-online/?utm_source=hn&utm_campaign=launch'
+    );
+    expect(configOpts.allow_google_signals).toBe(false);
+    expect(configOpts.allow_ad_personalization_signals).toBe(false);
   });
 
   it('loads no analytics script without a measurement ID', () => {

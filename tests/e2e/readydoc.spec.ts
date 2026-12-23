@@ -987,6 +987,16 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     expect(parsedStudio.hash).toContain('recipient=Acme+Realty');
     expect(parsedStudio.hash).toContain('style=tiled');
 
+    // Same-page #hash change while in Studio updates watermark via Undo history + toast
+    await page.evaluate(() => {
+      window.location.hash = 'purpose=Updated+Link&recipient=NewCo&style=diagonal';
+    });
+    await expect(page.locator('#wm-text')).toHaveValue('Updated Link');
+    await expect(page.locator('#wm-style')).toHaveValue('diagonal');
+    await expect(page.getByText('Watermark updated from request link.').last()).toBeVisible();
+    await page.getByRole('button', { name: 'Undo' }).first().click();
+    await expect(page.locator('#wm-text')).toHaveValue('Tenancy KYC');
+
     // Test Clear + intake request-link builder on a fresh intake load
     await page.goto('/', { waitUntil: 'networkidle' });
     await page.goto('/watermark-id-online/#purpose=Visa+Only&recipient=Embassy', {

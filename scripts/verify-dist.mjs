@@ -238,10 +238,12 @@ async function main() {
       }
     }
 
-    for (const ogMatch of content.matchAll(
-      /<meta\s[^>]*property=["']og:image["'][^>]*content=["']([^"']+)["']/gi
-    )) {
-      const ogUrl = ogMatch[1].trim();
+    for (const metaMatch of content.matchAll(/<meta\s[^>]*>/gi)) {
+      const tag = metaMatch[0];
+      if (!/(?:^|\s)property=["']og:image["']/i.test(tag)) continue;
+      const contentMatch = tag.match(/(?:^|\s)content=["']([^"']+)["']/i);
+      if (!contentMatch) continue;
+      const ogUrl = contentMatch[1].trim();
       if (!ogUrl.startsWith('https://readydoc.dev/og/')) continue;
       const relOg = ogUrl.slice('https://readydoc.dev/'.length);
       const ogPath = join(distDir, relOg);

@@ -67,8 +67,8 @@ function renderLayer(xray: boolean) {
         </div>
       </div>
 
-      <div className="flex items-center justify-between gap-2 border-t border-slate-200 pt-2 text-[10px] font-medium text-slate-600">
-        <span className="truncate">{xray ? 'Selectable text' : 'Hidden visually'}</span>
+      <div className="flex items-center justify-end gap-2 border-t border-slate-200 pt-2 text-[10px] font-medium text-slate-600 min-[360px]:justify-between">
+        <span className="hidden truncate min-[360px]:inline">{xray ? 'Selectable text' : 'Hidden visually'}</span>
         <span className="shrink-0 whitespace-nowrap">{xray ? 'Text layer intact' : 'Overlay only'}</span>
       </div>
     </div>

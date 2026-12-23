@@ -255,6 +255,7 @@ export function Workspace({
   const [reqCopyState, setReqCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
   const [reqFallbackUrl, setReqFallbackUrl] = useState<string>('');
   const hashPresetCheckedRef = useRef<boolean>(false);
+  const applyHashPresetRef = useRef<(fromHashChange: boolean) => boolean>(() => false);
   const reqCopyTimerRef = useRef<number | null>(null);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
   const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
@@ -658,26 +659,34 @@ export function Workspace({
     };
   }, []);
 
-  useEffect(() => {
-    const win = window as Window & {
-      __rdWorkspaceHydrated?: boolean;
-      __rdPendingSample?: string | null;
+  const applyHashPreset = (fromHashChange: boolean): boolean => {
+    if (initialFiles?.length) return false;
+    const preset = parseWatermarkPresetFromHash(window.location.hash);
+    if (!preset) return false;
+    const base = buildLayerForStyle(preset.style ?? initialWatermarkStyle, formatDefaultDate());
+    const presetLayer: WatermarkLayer = {
+      ...base,
+      enabled: true,
+      text: preset.purpose || base.text,
+      recipient: preset.recipient,
+      pageScope: 'all',
+      pageIds: [],
     };
-    win.__rdWorkspaceHydrated = true;
-
-    const applyHashPreset = (): boolean => {
-      if (initialFiles?.length) return false;
-      const preset = parseWatermarkPresetFromHash(window.location.hash);
-      if (!preset) return false;
-      const base = buildLayerForStyle(preset.style ?? initialWatermarkStyle, formatDefaultDate());
-      const presetLayer: WatermarkLayer = {
-        ...base,
-        enabled: true,
-        text: preset.purpose || base.text,
-        recipient: preset.recipient,
-        pageScope: 'all',
-        pageIds: [],
-      };
+    if (fromHashChange && pagesRef.current.length > 0) {
+      if (cropDirty) {
+        setCropDraft(null);
+        setCropDirty(false);
+      }
+      applyStudioEdit((cur) => ({
+        ...cur,
+        layers: [presetLayer],
+        activeLayerId: presetLayer.id,
+      }));
+      noteContentChange();
+      setActiveTab('watermark');
+      setToolMode('preview');
+      showStatusToast('Watermark updated from request link.');
+    } else {
       setHistory((cur) => ({
         ...cur,
         present: {
@@ -689,18 +698,27 @@ export function Workspace({
       setActiveTab('watermark');
       setToolMode('preview');
       setPresetNotice(true);
-      try {
-        window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
-      } catch {
-        // Ignore restricted history contexts.
-      }
-      return true;
+    }
+    try {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    } catch {
+      // Ignore restricted history contexts.
+    }
+    return true;
+  };
+  applyHashPresetRef.current = applyHashPreset;
+
+  useEffect(() => {
+    const win = window as Window & {
+      __rdWorkspaceHydrated?: boolean;
+      __rdPendingSample?: string | null;
     };
+    win.__rdWorkspaceHydrated = true;
 
     let skipSampleLayers = false;
     if (!hashPresetCheckedRef.current) {
       hashPresetCheckedRef.current = true;
-      skipSampleLayers = applyHashPreset();
+      skipSampleLayers = applyHashPresetRef.current(false);
     }
     const pending = win.__rdPendingSample;
     if (pending === 'dropzone' || pending === 'specimen') {
@@ -709,7 +727,7 @@ export function Workspace({
     }
 
     const onHashChange = () => {
-      applyHashPreset();
+      applyHashPresetRef.current(true);
     };
     window.addEventListener('hashchange', onHashChange);
     return () => {
@@ -844,7 +862,10 @@ export function Workspace({
     setActiveTab(tab);
     setToolMode(mode);
     setMobileIntakePresetsOpen(false);
-    if (tab !== activeTab) replaceLayers(tab === 'watermark' && initialWatermarkEnabled);
+    if (tab !== activeTab) {
+      setPresetNotice(false);
+      replaceLayers(tab === 'watermark' && initialWatermarkEnabled);
+    }
   }
 
   async function handleTrySample(skipSampleLayers = false) {
