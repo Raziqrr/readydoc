@@ -40,7 +40,7 @@ export default defineConfig({
       strategies: 'buildSW',
       buildSW: {
         swSrc: 'src/sw.ts',
-        globPatterns: ['offline/index.html', '**/*.{js,css,svg,mjs}'],
+        globPatterns: ['offline/index.html', 'specimen-portrait.jpg', '**/*.{js,css,svg,mjs}'],
         globIgnores: ['**/heic-to*'],
         maximumFileSizeToCacheInBytes: 2 * 1024 * 1024,
       },

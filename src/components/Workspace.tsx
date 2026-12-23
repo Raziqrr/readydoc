@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import {
   AlertTriangle,
   ArrowLeft,
+  ChevronDown,
   CreditCard,
   Download,
   EyeOff,
@@ -239,6 +240,7 @@ export function Workspace({
   const [estimatedCropBytes, setEstimatedCropBytes] = useState<number | null>(null);
   const [cropAspectPreset, setCropAspectPreset] = useState<CropAspectPreset>('free');
   const [mobilePagesOpen, setMobilePagesOpen] = useState<boolean>(false);
+  const [mobileIntakePresetsOpen, setMobileIntakePresetsOpen] = useState<boolean>(false);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
   const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
@@ -773,6 +775,7 @@ export function Workspace({
   function chooseStartingTool(tab: InspectorTab, mode: StageToolMode) {
     setActiveTab(tab);
     setToolMode(mode);
+    setMobileIntakePresetsOpen(false);
     if (tab !== activeTab) replaceLayers(tab === 'watermark' && initialWatermarkEnabled);
   }
 
@@ -2091,87 +2094,156 @@ export function Workspace({
             </div>
           </div>
 
-          <div className="grid grid-cols-1 gap-5 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-stretch">
-            <div className="flex flex-col justify-between gap-4">
-              {activeTab === 'redact' ? (
-                <div className="grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2">
-                  {INTAKE_REDACT_STYLES.map((rs) => {
-                    const selected =
-                      activeRedactionMode === rs.mode &&
-                      (rs.mode === 'pixelate' ||
-                        rs.mode === 'auto-bg' ||
-                        activeRedactionColor.toLowerCase() === rs.color);
-                    return (
-                      <button
-                        key={rs.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveRedactionMode(rs.mode);
-                          setActiveRedactionColor(rs.color);
-                          setToolMode('redact');
-                        }}
-                        className={presetTileClass(selected)}
-                      >
-                        <PresetThumb kind={rs.id} active={selected} />
-                        <div className="min-w-0">
-                          <div className="font-display text-xs font-bold sm:text-sm">{rs.label}</div>
-                          <div className="mt-0.5 truncate text-[11px] opacity-85">{rs.hint}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : activeTab === 'export' ? (
-                <div className="grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2">
-                  {INTAKE_SIZE_PRESETS.map((sp) => {
-                    const selected = targetBytes === sp.bytes;
-                    return (
-                      <button
-                        key={sp.bytes}
-                        type="button"
-                        onClick={() => setTargetBytes(sp.bytes)}
-                        className={presetTileClass(selected)}
-                      >
-                        <PresetThumb kind={sp.thumb} active={selected} />
-                        <div className="min-w-0">
-                          <div className="font-display text-xs font-bold sm:text-sm">{sp.label}</div>
-                          <div className="mt-0.5 truncate text-[11px] opacity-85">{sp.hint}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <div className="grid grid-cols-1 gap-2.5 min-[440px]:grid-cols-2">
-                  {WATERMARK_TYPES.map((wt) => {
-                    const selected = layers[0]?.style === wt.style && layers[0].enabled;
-                    return (
-                      <button
-                        key={wt.style}
-                        type="button"
-                        onClick={() => {
-                          const next = buildLayerForStyle(wt.style, formatDefaultDate());
-                          updatePresent((cur) => ({
-                            ...cur,
-                            layers: [next],
-                            activeLayerId: next.id,
-                          }));
-                        }}
-                        className={presetTileClass(selected)}
-                      >
-                        <PresetThumb kind={wt.style} active={selected} />
-                        <div className="min-w-0">
-                          <div className="font-display text-xs font-bold sm:text-sm">{wt.label}</div>
-                          <div className="mt-0.5 truncate text-[11px] opacity-85">{wt.hint}</div>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              )}
+          <div className="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1fr)_390px] lg:items-stretch lg:gap-5">
+            <div className="flex flex-col justify-between gap-3 sm:gap-4">
+              {(() => {
+                const activeRedactPreset = INTAKE_REDACT_STYLES.find(
+                  (rs) =>
+                    activeRedactionMode === rs.mode &&
+                    (rs.mode === 'pixelate' ||
+                      rs.mode === 'auto-bg' ||
+                      activeRedactionColor.toLowerCase() === rs.color),
+                );
+                const activeSizePreset = INTAKE_SIZE_PRESETS.find((sp) => targetBytes === sp.bytes);
+                const activeWatermarkPreset =
+                  layers[0]?.enabled
+                    ? WATERMARK_TYPES.find((wt) => layers[0]?.style === wt.style)
+                    : undefined;
+                const toggleThumb: PresetThumbKind =
+                  activeTab === 'redact'
+                    ? activeRedactPreset?.id ?? 'solid-black'
+                    : activeTab === 'export'
+                      ? activeSizePreset?.thumb ?? 'size-1mb'
+                      : activeWatermarkPreset?.style ?? 'palang';
+                const toggleLabel =
+                  activeTab === 'redact'
+                    ? activeRedactPreset?.label ?? 'Redaction style'
+                    : activeTab === 'export'
+                      ? activeSizePreset?.label ?? 'Size target'
+                      : activeWatermarkPreset?.label ?? 'Watermark style';
+                const toggleHint =
+                  activeTab === 'redact'
+                    ? activeRedactPreset?.hint ?? 'Tap to change fill'
+                    : activeTab === 'export'
+                      ? activeSizePreset?.hint ?? 'Tap to change cap'
+                      : activeWatermarkPreset?.hint ?? 'Optional — tap to add';
+                return (
+                  <button
+                    type="button"
+                    aria-expanded={mobileIntakePresetsOpen}
+                    aria-controls="rd-intake-presets"
+                    onClick={() => setMobileIntakePresetsOpen((open) => !open)}
+                    className="flex min-h-[54px] w-full cursor-pointer items-center justify-between gap-2.5 rounded-xl border border-slate-900 bg-[#f5f9ff] px-3 py-2 text-left shadow-[0_2px_0_#0f172a] transition-colors hover:bg-[#eaf2ff] lg:hidden"
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <PresetThumb kind={toggleThumb} active={activeTab !== 'watermark' || Boolean(activeWatermarkPreset)} />
+                      <span className="min-w-0">
+                        <span className="font-display block truncate text-xs font-bold text-slate-950">
+                          {toggleLabel}
+                        </span>
+                        <span className="block truncate text-[11px] font-medium text-slate-600">
+                          {toggleHint}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="inline-flex shrink-0 items-center gap-1 rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-bold text-[#155ec2]">
+                      <span>{mobileIntakePresetsOpen ? 'Done' : 'Change'}</span>
+                      <ChevronDown
+                        className={`h-3.5 w-3.5 transition-transform duration-150 ${
+                          mobileIntakePresetsOpen ? 'rotate-180' : ''
+                        }`}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  </button>
+                );
+              })()}
 
               <div
-                className={`flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-dashed px-5 py-7 text-center transition-colors ${
+                id="rd-intake-presets"
+                className={
+                  mobileIntakePresetsOpen
+                    ? 'grid grid-cols-2 gap-2 sm:gap-2.5'
+                    : 'hidden lg:grid lg:grid-cols-2 lg:gap-2.5'
+                }
+              >
+                {activeTab === 'redact'
+                  ? INTAKE_REDACT_STYLES.map((rs) => {
+                      const selected =
+                        activeRedactionMode === rs.mode &&
+                        (rs.mode === 'pixelate' ||
+                          rs.mode === 'auto-bg' ||
+                          activeRedactionColor.toLowerCase() === rs.color);
+                      return (
+                        <button
+                          key={rs.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveRedactionMode(rs.mode);
+                            setActiveRedactionColor(rs.color);
+                            setToolMode('redact');
+                            setMobileIntakePresetsOpen(false);
+                          }}
+                          className={`min-h-[44px] ${presetTileClass(selected)}`}
+                        >
+                          <PresetThumb kind={rs.id} active={selected} />
+                          <div className="min-w-0">
+                            <div className="font-display text-xs font-bold sm:text-sm">{rs.label}</div>
+                            <div className="mt-0.5 truncate text-[11px] opacity-85">{rs.hint}</div>
+                          </div>
+                        </button>
+                      );
+                    })
+                  : activeTab === 'export'
+                    ? INTAKE_SIZE_PRESETS.map((sp) => {
+                        const selected = targetBytes === sp.bytes;
+                        return (
+                          <button
+                            key={sp.bytes}
+                            type="button"
+                            onClick={() => {
+                              setTargetBytes(sp.bytes);
+                              setMobileIntakePresetsOpen(false);
+                            }}
+                            className={`min-h-[44px] ${presetTileClass(selected)}`}
+                          >
+                            <PresetThumb kind={sp.thumb} active={selected} />
+                            <div className="min-w-0">
+                              <div className="font-display text-xs font-bold sm:text-sm">{sp.label}</div>
+                              <div className="mt-0.5 truncate text-[11px] opacity-85">{sp.hint}</div>
+                            </div>
+                          </button>
+                        );
+                      })
+                    : WATERMARK_TYPES.map((wt) => {
+                        const selected = layers[0]?.style === wt.style && layers[0].enabled;
+                        return (
+                          <button
+                            key={wt.style}
+                            type="button"
+                            onClick={() => {
+                              const next = buildLayerForStyle(wt.style, formatDefaultDate());
+                              updatePresent((cur) => ({
+                                ...cur,
+                                layers: [next],
+                                activeLayerId: next.id,
+                              }));
+                              setMobileIntakePresetsOpen(false);
+                            }}
+                            className={`min-h-[44px] ${presetTileClass(selected)}`}
+                          >
+                            <PresetThumb kind={wt.style} active={selected} />
+                            <div className="min-w-0">
+                              <div className="font-display text-xs font-bold sm:text-sm">{wt.label}</div>
+                              <div className="mt-0.5 truncate text-[11px] opacity-85">{wt.hint}</div>
+                            </div>
+                          </button>
+                        );
+                      })}
+              </div>
+
+              <div
+                className={`flex flex-1 flex-col items-center justify-center rounded-2xl border-2 border-dashed px-4 py-5 text-center transition-colors sm:px-5 sm:py-7 ${
                   dragOver
                     ? 'border-[#155ec2] bg-[#e2efff]'
                     : 'border-[#bdd8fc] bg-[#f5f9ff] hover:border-[#55abff]'
