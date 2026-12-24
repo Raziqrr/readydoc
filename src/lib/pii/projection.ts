@@ -9,6 +9,8 @@ export interface ProjectedPiiSuggestion {
   label: string;
   maskedPreview: string;
   confidence: PiiConfidence;
+  /** True when at least one underlying PDF run was drawn invisibly (render mode 3/7). */
+  fromInvisible?: boolean;
   /** Outline of all parts, in stage space. */
   stageRect: NormalizedRect;
   /** One entry per line of text, in stage space. */
@@ -76,6 +78,7 @@ export function projectMatchesToStage(
       label: match.label,
       maskedPreview: match.maskedPreview,
       confidence: match.confidence ?? 'high',
+      ...(match.fromInvisible ? { fromInvisible: true } : {}),
       stageRect: boundingRect(parts.map((part) => part.box)),
       parts,
       coverage: matchCoverage(parts, page.redactions),

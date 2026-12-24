@@ -1,8 +1,12 @@
+import './redteam/support/polyfills';
+import { createCanvas } from '@napi-rs/canvas';
 import { describe, expect, it } from 'vitest';
-import { PDFDocument, PDFName, PDFString, StandardFonts, type PDFFont, type PDFPage } from 'pdf-lib';
+import { PDFDocument, PDFName, PDFString, StandardFonts, setTextRenderingMode, type PDFFont, type PDFPage } from 'pdf-lib';
 import { isAbortError } from '../src/lib/async';
-import { evaluatePreExport } from '../src/lib/preExportCheck';
+import { evaluatePreExport, PRE_EXPORT_FINDING } from '../src/lib/preExportCheck';
+import { describePageWarning } from '../src/lib/preExportCopy';
 import { placeTextPieces, readDrawnPage, type DrawnGlyph } from '../src/lib/pii/drawnText';
+import { expandBoxToAdjacentInk } from '../src/lib/pii/inkSnap';
 import { normalizeForScan } from '../src/lib/pii/normalize';
 import {
   buildKeywordMatchesFromRuns,
@@ -10,9 +14,9 @@ import {
   scanDocumentPagesForPii,
   searchDocumentPagesForKeyword,
 } from '../src/lib/pii/pdfTextScanner';
-import type { TextWidthMeasurer } from '../src/lib/pii/textMeasure';
+import { createCanvasTextMeasurer, type TextWidthMeasurer } from '../src/lib/pii/textMeasure';
 import type { PdfTextRun } from '../src/lib/pii/types';
-import type { DocumentPage } from '../src/lib/types';
+import type { CanvasFactory, CanvasLike, DocumentPage } from '../src/lib/types';
 
 const PAGE_W = 612;
 const PAGE_H = 792;
@@ -636,4 +640,97 @@ describe('Annotations are read as drawn', () => {
     );
     expect(p1).toMatchObject({ hasTextLayer: false, annotationTextCount: 1, hasPicture: true });
   });
+});
+
+describe('Hidden OCR scans (Issue #43)', () => {
+  const testCanvasFactory: CanvasFactory = {
+    create: (width, height) =>
+      createCanvas(Math.max(1, Math.round(width)), Math.max(1, Math.round(height))) as unknown as CanvasLike,
+  };
+
+  it('expands a clipped edge across contiguous glyph ink without swallowing an adjacent label', () => {
+    const width = 120;
+    const height = 40;
+    const luma = new Uint8Array(width * height).fill(255);
+    const paintRect = (rx0: number, ry0: number, rx1: number, ry1: number) => {
+      for (let y = ry0; y < ry1; y += 1) {
+        for (let x = rx0; x < rx1; x += 1) luma[y * width + x] = 0;
+      }
+    };
+    // Adjacent label ("Card:") separated by a clean whitespace gap before the secret ("4111")
+    paintRect(10, 12, 32, 28);
+    paintRect(40, 12, 84, 28);
+
+    // Box starts at x=46, cutting through the left side of the secret blob
+    const { box, tightInk } = expandBoxToAdjacentInk(
+      { luma, width, height },
+      { x: 46 / width, y: 12 / height, width: 42 / width, height: 16 / height }
+    );
+    expect(tightInk.x * width).toBeLessThanOrEqual(40);
+    expect(box.x * width).toBeGreaterThan(32);
+    expect(box.x * width).toBeLessThanOrEqual(40);
+  });
+
+  async function buildShiftedOcrScan(shiftPt: number) {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    const pdfPage = pdf.addPage([PAGE_W, PAGE_H]);
+
+    const px = 40;
+    const pngCanvas = createCanvas(Math.round(px * 12), Math.round(px * 1.6));
+    const ctx = pngCanvas.getContext('2d');
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(0, 0, pngCanvas.width, pngCanvas.height);
+    ctx.fillStyle = '#000';
+    ctx.font = `${px}px Arial`;
+    ctx.fillText(`Card: ${CARD}`, 6, px * 1.2);
+    const png = await pdf.embedPng(pngCanvas.toBuffer('image/png'));
+
+    const scale = 2.5; // 40px / 2.5 = 16 pt rendered print
+    pdfPage.drawImage(png, { x: 50, y: 570, width: png.width / scale, height: png.height / scale });
+    pdfPage.pushOperators(setTextRenderingMode(3));
+    pdfPage.drawText(`Card: ${CARD}`, { x: 52.4 + shiftPt, y: 576.4, size: 16, font });
+    pdfPage.pushOperators(setTextRenderingMode(0));
+
+    return new Blob([new Uint8Array(await pdf.save())], { type: 'application/pdf' });
+  }
+
+  it.each([8, 16])(
+    'flags shifted invisible OCR text (%ipt off) and tells the user to check box coverage',
+    async (shiftPt) => {
+      const blob = await buildShiftedOcrScan(shiftPt);
+      const docPage = pageFor('scan-1', blob);
+      const measurer = createCanvasTextMeasurer(testCanvasFactory);
+      const { 'scan-1': scanResult } = await scanDocumentPagesForPii([docPage], loadPdfJs, undefined, {
+        measurer,
+        canvasFactory: testCanvasFactory,
+      });
+
+      expect(scanResult.hasPicture).toBe(true);
+      expect(scanResult.matches).toHaveLength(1);
+      expect(scanResult.matches[0].fromInvisible).toBe(true);
+
+      const box = scanResult.matches[0].parts![0].box;
+      if (shiftPt === 8) {
+        // Ink snapping extends the box leftward across the clipped first digit ('4')
+        // while staying right of the "Card:" label end (~92pt).
+        expect(box.x * PAGE_W).toBeLessThan(98);
+        expect(box.x * PAGE_W).toBeGreaterThan(88);
+      }
+
+      const coveredPage: DocumentPage = {
+        ...docPage,
+        redactions: [{ id: 'r1', ...box, mode: 'solid-black' }],
+      };
+      const report = evaluatePreExport({
+        pages: [coveredPage],
+        scansByPage: { 'scan-1': scanResult },
+        ignoredIds: new Set(),
+      });
+      expect(report.passed).toBe(true);
+      const scanWarnings = report.findings.filter((f) => f.kind === PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN);
+      expect(scanWarnings).toHaveLength(1);
+      expect(describePageWarning(scanWarnings)).toBe('Scan on page 1: check that the box covers the number.');
+    }
+  );
 });

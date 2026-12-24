@@ -25,6 +25,8 @@ export const PRE_EXPORT_FINDING = {
   PICTURE_ANNOTATION: 'picture-annotation',
   /** Form fields or annotations carry text; it was scanned along with the page text. */
   ANNOTATION_CONTENT: 'annotation-content',
+  /** Matches came from an invisible OCR layer over a scanned picture, which may be misaligned. */
+  HIDDEN_TEXT_ON_SCAN: 'hidden-text-on-scan',
   /** A secret the user dismissed on purpose. */
   ACKNOWLEDGED: 'acknowledged',
 } as const;
@@ -52,6 +54,7 @@ export const PRE_EXPORT_FINDING_SEVERITY: Record<PreExportFindingKind, PreExport
   [PRE_EXPORT_FINDING.SCAN_TRUNCATED]: PRE_EXPORT_SEVERITY.WARNING,
   [PRE_EXPORT_FINDING.PICTURE_ANNOTATION]: PRE_EXPORT_SEVERITY.WARNING,
   [PRE_EXPORT_FINDING.ANNOTATION_CONTENT]: PRE_EXPORT_SEVERITY.INFO,
+  [PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN]: PRE_EXPORT_SEVERITY.WARNING,
   [PRE_EXPORT_FINDING.ACKNOWLEDGED]: PRE_EXPORT_SEVERITY.INFO,
 };
 
@@ -143,8 +146,10 @@ export function evaluatePreExport({ pages, scansByPage, ignoredIds }: EvaluateIn
     }
 
     const strongBoxes = page.redactions.filter((box) => !WEAK_REDACTION_MODES.includes(box.mode));
+    let hasHiddenTextOnScan = false;
 
     for (const match of projectMatchesToStage(scan.matches, page)) {
+      if (scan.hasPicture && match.fromInvisible) hasHiddenTextOnScan = true;
       const secret = {
         matchId: match.id,
         category: match.category,
@@ -164,6 +169,10 @@ export function evaluatePreExport({ pages, scansByPage, ignoredIds }: EvaluateIn
       else if (match.coverage <= PII_COVERAGE_NONE_MAX) kind = PRE_EXPORT_FINDING.UNCOVERED;
       else kind = PRE_EXPORT_FINDING.PARTIAL;
       findings.push(finding(kind, page, pageNumber, secret));
+    }
+
+    if (hasHiddenTextOnScan) {
+      findings.push(finding(PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN, page, pageNumber));
     }
   });
 

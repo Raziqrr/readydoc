@@ -64,6 +64,7 @@ const FINDING_TEXT: Record<PreExportFindingKind, (finding: PreExportFinding) => 
   [PRE_EXPORT_FINDING.SCAN_TRUNCATED]: () => ({ name: 'Very long text', note: 'Only partly checked' }),
   [PRE_EXPORT_FINDING.PICTURE_ANNOTATION]: () => ({ name: 'Stamp or signature picture', note: 'Look through it yourself' }),
   [PRE_EXPORT_FINDING.ANNOTATION_CONTENT]: () => ({ name: 'Form fields and comments', note: 'Checked too' }),
+  [PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN]: () => ({ name: 'Scan', note: 'Check that the box covers the number' }),
 };
 
 export function describeFinding(finding: PreExportFinding): FindingText {

@@ -1,6 +1,7 @@
 import { afterAll, describe, expect, it } from 'vitest';
 import { join } from 'node:path';
-import { PDFDocument, StandardFonts } from 'pdf-lib';
+import { PDFDocument, setTextRenderingMode, StandardFonts } from 'pdf-lib';
+import { evaluatePreExport, PRE_EXPORT_FINDING } from '../../src/lib/preExportCheck';
 import { IMAGE_FORENSIC_ATTACKS } from './attacks/imageForensics';
 import { IMAGE_METADATA_ATTACKS } from './attacks/imageMetadata';
 import { PASSWORD_ATTACKS } from './attacks/password';
@@ -180,5 +181,51 @@ describe('pre-export check sees what the attacks see', () => {
     const page = pageFor(new Uint8Array(await pdf.save()));
     const scan = await scanPage(page);
     expect(scan.matches.some((m) => m.category === 'card')).toBe(true);
+  });
+
+  it('shifted hidden OCR layer (8 pt and 16 pt): leaves no digit uncovered silently', async () => {
+    const buildScan = async (shiftPt: number, withSecret: boolean) => {
+      const pdf = await PDFDocument.create({ updateMetadata: false });
+      const font = await pdf.embedFont(StandardFonts.Helvetica);
+      const pdfPage = pdf.addPage([612, 792]);
+      const pngCanvas = createCanvas(480, 64);
+      const ctx = pngCanvas.getContext('2d');
+      ctx.fillStyle = '#fff';
+      ctx.fillRect(0, 0, pngCanvas.width, pngCanvas.height);
+      ctx.fillStyle = '#000';
+      ctx.font = '40px Arial';
+      ctx.fillText(`Card: ${withSecret ? REDTEAM_SECRETS.card : ''}`, 6, 48);
+      const img = await pdf.embedPng(pngCanvas.toBuffer('image/png'));
+      pdfPage.drawImage(img, { x: 50, y: 570, width: img.width / 2.5, height: img.height / 2.5 });
+      pdfPage.pushOperators(setTextRenderingMode(3));
+      pdfPage.drawText(`Card: ${withSecret ? REDTEAM_SECRETS.card : ''}`, {
+        x: 52.4 + shiftPt,
+        y: 576.4,
+        size: 16,
+        font,
+      });
+      pdfPage.pushOperators(setTextRenderingMode(0));
+      return new Uint8Array(await pdf.save());
+    };
+
+    const [with8, without8] = await Promise.all([buildScan(8, true), buildScan(8, false)]);
+    const run8 = await redactAndExport(with8, 'ocr-shift-8pt');
+    const ink8 = await inkLeftUncovered(with8, without8, run8.boxes);
+    expect(ink8.verdict, ink8.detail).toBe('pass');
+    const rep8 = evaluatePreExport({
+      pages: [{ ...run8.page, redactions: run8.boxes }],
+      scansByPage: { [run8.page.id]: run8.scan },
+      ignoredIds: new Set(),
+    });
+    expect(rep8.findings.some((f) => f.kind === PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN)).toBe(true);
+
+    const with16 = await buildScan(16, true);
+    const run16 = await redactAndExport(with16, 'ocr-shift-16pt');
+    const rep16 = evaluatePreExport({
+      pages: [{ ...run16.page, redactions: run16.boxes }],
+      scansByPage: { [run16.page.id]: run16.scan },
+      ignoredIds: new Set(),
+    });
+    expect(rep16.findings.some((f) => f.kind === PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN)).toBe(true);
   });
 });

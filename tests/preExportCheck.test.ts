@@ -246,6 +246,36 @@ describe('evaluatePreExport judges the glyphs, not the padded box', () => {
   it('does not list a dismissed secret that is hidden after all', () => {
     expect(check(MATCH, [box(MATCH.rawRect)], new Set(['m1'])).findings).toEqual([]);
   });
+
+  it('warns on hidden OCR text over a picture without pausing export', () => {
+    const hiddenMatch: PiiMatch = { ...MATCH, fromInvisible: true };
+    const report = evaluatePreExport({
+      pages: [page('p1', { redactions: [box(MATCH.rawRect)] })],
+      scansByPage: { p1: scan([hiddenMatch], { hasPicture: true }) },
+      ignoredIds: NONE,
+    });
+    expect(report.passed).toBe(true);
+    expect(kinds(report)).toEqual([PRE_EXPORT_FINDING.HIDDEN_TEXT_ON_SCAN]);
+    expect(report.findings[0].severity).toBe(PRE_EXPORT_SEVERITY.WARNING);
+    expect(describePageWarning(report.findings)).toBe('Scan on page 1: check that the box covers the number.');
+  });
+
+  it('skips the hidden OCR warning on text-only pages or when the match is cropped out', () => {
+    const hiddenMatch: PiiMatch = { ...MATCH, fromInvisible: true };
+    const noPic = evaluatePreExport({
+      pages: [page('p1', { redactions: [box(MATCH.rawRect)] })],
+      scansByPage: { p1: scan([hiddenMatch], { hasPicture: false }) },
+      ignoredIds: NONE,
+    });
+    expect(noPic.findings).toEqual([]);
+
+    const croppedAway = evaluatePreExport({
+      pages: [page('p1', { prep: { rotation: 0, crop: { x: 0, y: 0.6, width: 1, height: 0.4 } } })],
+      scansByPage: { p1: scan([hiddenMatch], { hasPicture: true }) },
+      ignoredIds: NONE,
+    });
+    expect(croppedAway.findings).toEqual([]);
+  });
 });
 
 describe('failedPreExportReport', () => {
