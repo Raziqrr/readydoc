@@ -390,6 +390,7 @@ async function captureInteractions(browser, baseUrl) {
 
     // Export tab locked inspect mode + custom KB + filename preview + verified Download receipt
     await page.getByRole('tab', { name: 'Export' }).click();
+    await page.getByRole('button', { name: /^Cap size$/i }).click();
     await page.locator('#custom-kb').fill('250');
     await page.locator('#custom-kb').blur();
     records.push(await snap('15-studio-export-locked-preview.png', 'Studio · Locked Export Preview + Output Name'));
