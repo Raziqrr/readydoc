@@ -1,4 +1,5 @@
 import { sniffMagicBytes, type DetectedKind } from './ingest';
+import { LEAK_REPORT_COPY } from '../copy/leakReport';
 
 export type LeakVerdict = 'clean' | 'warning' | 'high-risk';
 
@@ -72,8 +73,8 @@ export class PdfPasswordRequiredError extends Error {
   constructor(reason: 'need-password' | 'incorrect-password' = 'need-password') {
     super(
       reason === 'incorrect-password'
-        ? 'Incorrect PDF password. Try again.'
-        : 'This PDF is password-protected. Enter the password to unlock and inspect it locally.'
+        ? LEAK_REPORT_COPY.errors.passwordWrong
+        : LEAK_REPORT_COPY.errors.passwordRequired
     );
     this.name = 'PdfPasswordRequiredError';
     this.reason = reason;
@@ -774,56 +775,56 @@ export function buildPdfReport(file: File, analysis: PdfLeakAnalysis): LeakCheck
   if (hasSelectableText && analysis.annotationCount > 0) {
     findings.push({
       severity: 'high',
-      title: `${analysis.annotationCount} annotation overlay(s) over ${analysis.totalSelectableChars.toLocaleString('en-US')} copyable characters`,
+      title: LEAK_REPORT_COPY.pdf.overlays(analysis.annotationCount, analysis.totalSelectableChars.toLocaleString('en-US')),
       detail:
-        'Viewers can move or delete PDF annotations/shapes or press Ctrl+F to extract text hidden underneath.',
+        LEAK_REPORT_COPY.pdf.overlaysDetail,
     });
   } else if (hasSelectableText) {
     const sample = analysis.previewSnippets[0];
     findings.push({
       severity: 'high',
-      title: `Selectable text layer found on ${analysis.selectablePageCount}/${analysis.pageCount} page(s)`,
+      title: LEAK_REPORT_COPY.pdf.selectable(analysis.selectablePageCount, analysis.pageCount),
       detail: sample
-        ? `Sample extracted text (p.${sample.pageNumber}): "${sample.excerpt}"`
-        : `${analysis.totalSelectableChars.toLocaleString('en-US')} characters remain copy-pasteable.`,
+        ? LEAK_REPORT_COPY.pdf.sampleText(sample.pageNumber, sample.excerpt)
+        : LEAK_REPORT_COPY.pdf.copyable(analysis.totalSelectableChars.toLocaleString('en-US')),
     });
   } else {
     findings.push({
       severity: 'ok',
-      title: 'Zero selectable text layer detected',
-      detail: 'Pages appear rasterized/flattened, so covered digits cannot be copied or searched with Ctrl+F.',
+      title: LEAK_REPORT_COPY.pdf.noText,
+      detail: LEAK_REPORT_COPY.pdf.noTextDetail,
     });
   }
 
   if (analysis.annotationCount > 0 && !hasSelectableText) {
     findings.push({
       severity: 'warn',
-      title: `${analysis.annotationCount} unflattened PDF annotation(s)`,
-      detail: 'Stamps, comments, or markups sit as separate objects. Flatten to lock visual appearance.',
+      title: LEAK_REPORT_COPY.pdf.annotations(analysis.annotationCount),
+      detail: LEAK_REPORT_COPY.pdf.annotationsDetail,
     });
   }
 
   if (analysis.metadataReadError) {
     findings.push({
       severity: 'warn',
-      title: 'Unable to read PDF document metadata stream',
-      detail: 'Metadata verification failed on this stream; re-export through ReadyDoc to strip hidden info.',
+      title: LEAK_REPORT_COPY.pdf.metadataUnreadable,
+      detail: LEAK_REPORT_COPY.pdf.metadataUnreadableDetail,
     });
   } else if (analysis.metadataKeys.length > 0 || analysis.hasXmpMetadata) {
     const labels = [
       ...analysis.metadataKeys,
-      ...(analysis.hasXmpMetadata ? ['XMP metadata stream'] : []),
+      ...(analysis.hasXmpMetadata ? [LEAK_REPORT_COPY.pdf.xmpStream] : []),
     ];
     findings.push({
       severity: 'warn',
-      title: 'Embedded PDF document metadata detected',
-      detail: `Found fields: ${labels.join(', ')}.`,
+      title: LEAK_REPORT_COPY.pdf.metadata,
+      detail: LEAK_REPORT_COPY.pdf.metadataFields(labels.join(', ')),
     });
   } else {
     findings.push({
       severity: 'ok',
-      title: 'No Author, Creator, or XMP metadata tags detected',
-      detail: 'Document info dictionary contains no identifying app or author fields.',
+      title: LEAK_REPORT_COPY.pdf.noMetadata,
+      detail: LEAK_REPORT_COPY.pdf.noMetadataDetail,
     });
   }
 
@@ -835,9 +836,9 @@ export function buildPdfReport(file: File, analysis: PdfLeakAnalysis): LeakCheck
   if (hasStrippedIncremental) {
     findings.push({
       severity: 'high',
-      title: 'Password bypassed: incremental update stripped PDF encryption',
+      title: LEAK_REPORT_COPY.lock.stripped,
       detail:
-        'An earlier PDF revision carried /Encrypt protection, but the active final trailer removed it, allowing unauthenticated reading.',
+        LEAK_REPORT_COPY.lock.strippedDetail,
       allowOpenWithoutPassword: true,
     });
   }
@@ -846,9 +847,9 @@ export function buildPdfReport(file: File, analysis: PdfLeakAnalysis): LeakCheck
     if (hasTrivialCrack) {
       findings.push({
         severity: 'high',
-        title: 'Trivial open password cracked offline',
+        title: LEAK_REPORT_COPY.lock.trivialPassword,
         detail:
-          'This PDF opened with a weak default password (1234, 123456, 0000, password, or admin) and can be unlocked instantaneously without the sender password.',
+          LEAK_REPORT_COPY.lock.trivialPasswordDetail,
         allowOpenWithoutPassword: true,
       });
     }
@@ -856,28 +857,28 @@ export function buildPdfReport(file: File, analysis: PdfLeakAnalysis): LeakCheck
       findings.push({
         severity: 'high',
         title: hasIdentityBypass
-          ? 'Password bypassed by unencrypted Identity stream/string filter'
-          : 'Password protection can be bypassed (blank user password)',
+          ? LEAK_REPORT_COPY.lock.identityFilter
+          : LEAK_REPORT_COPY.lock.blankPassword,
         detail: hasIdentityBypass
-          ? `Crypt filter specifies /Identity or /None (${analysis.security.algorithmLabel ?? 'unencrypted'}), leaving content streams readable without decryption.`
-          : `This ${analysis.security.algorithmLabel ?? 'encrypted'} PDF opens with an empty user password (permissions-only lock), so anyone can read contents or strip restrictions.`,
+          ? LEAK_REPORT_COPY.lock.identityFilterDetail(analysis.security.algorithmLabel)
+          : LEAK_REPORT_COPY.lock.blankPasswordDetail(analysis.security.algorithmLabel),
         allowOpenWithoutPassword: true,
       });
     } else if (!hasTrivialCrack && analysis.security.weakEncryption) {
       findings.push({
         severity: 'warn',
-        title: `Weak or partial PDF encryption (${analysis.security.algorithmLabel ?? 'legacy'})`,
+        title: LEAK_REPORT_COPY.lock.weak(analysis.security.algorithmLabel),
         detail: analysis.security.encryptionObjUnresolved
-          ? 'Encryption header lives in an unresolved or compressed object stream and could not be independently verified; re-export with ReadyDoc AES-256.'
+          ? LEAK_REPORT_COPY.lock.unresolvedDetail
           : analysis.security.encryptMetadataFalse
-            ? 'Leaves /EncryptMetadata false so XMP/Info tags stay readable without a password, or uses legacy cipher strength.'
-            : 'Uses legacy PDF encryption cipher; re-export with AES-256 open password.',
+            ? LEAK_REPORT_COPY.lock.partialDetail
+            : LEAK_REPORT_COPY.lock.legacyDetail,
       });
     } else if (!hasTrivialCrack) {
       findings.push({
         severity: 'ok',
-        title: `Open-password protection verified (${analysis.security.algorithmLabel ?? 'Encrypted'})`,
-        detail: 'Requires a non-empty password before readers can decrypt document streams.',
+        title: LEAK_REPORT_COPY.lock.verified(analysis.security.algorithmLabel),
+        detail: LEAK_REPORT_COPY.lock.verifiedDetail,
       });
     }
   }
@@ -885,9 +886,9 @@ export function buildPdfReport(file: File, analysis: PdfLeakAnalysis): LeakCheck
   if (hasPlaintextLeak) {
     findings.push({
       severity: 'high',
-      title: 'Unencrypted plaintext text stream or XMP packet inside encrypted PDF',
+      title: LEAK_REPORT_COPY.lock.plaintext,
       detail:
-        'Raw PDF bytes still contain readable XMP metadata (<x:xmpmeta) or plaintext BT/ET text operators outside encrypted streams.',
+        LEAK_REPORT_COPY.lock.plaintextDetail,
     });
   }
 
@@ -917,27 +918,27 @@ export function buildPdfReport(file: File, analysis: PdfLeakAnalysis): LeakCheck
   if (verdict === 'clean') {
     verifiedProtections.push(
       {
-        method: 'Hidden selectable text & Ctrl+F extraction',
-        detail: '0 copyable characters across all inspected pages (pixels flattened).',
+        method: LEAK_REPORT_COPY.methods.text,
+        detail: LEAK_REPORT_COPY.methods.textDetail,
       },
       {
-        method: 'Unflattened annotation & markup stripping',
-        detail: '0 movable stamps, comments, or black-box overlays.',
+        method: LEAK_REPORT_COPY.methods.markup,
+        detail: LEAK_REPORT_COPY.methods.markupDetail,
       },
       {
-        method: 'Document Info, Custom & XMP metadata harvest',
-        detail: '0 Author, Creator, Custom fields, AcroForm, or XMP packets found.',
+        method: LEAK_REPORT_COPY.methods.metadata,
+        detail: LEAK_REPORT_COPY.methods.metadataDetail,
       }
     );
     if (hasStrongPassword) {
       verifiedProtections.unshift(
         {
-          method: 'Blank / empty user-password bypass (+ trivial dictionary)',
-          detail: 'Probed empty ("") and common default passwords — all blocked.',
+          method: LEAK_REPORT_COPY.methods.blankPassword,
+          detail: LEAK_REPORT_COPY.methods.blankPasswordDetail,
         },
         {
-          method: 'Permissions-only, /CF /Identity & incremental-strip bypass',
-          detail: `${analysis.security?.algorithmLabel ?? 'AES-256'} encrypts /StmF, /StrF, and metadata (/EncryptMetadata true) with zero plaintext leaks.`,
+          method: LEAK_REPORT_COPY.methods.permissions,
+          detail: LEAK_REPORT_COPY.methods.permissionsDetail(analysis.security?.algorithmLabel),
         }
       );
     }
@@ -955,22 +956,22 @@ export function buildPdfReport(file: File, analysis: PdfLeakAnalysis): LeakCheck
   const headline =
     verdict === 'high-risk'
       ? hasSelectableText
-        ? 'Warning: Hidden or selectable text is still readable'
-        : 'Warning: PDF password can be bypassed without entering a password'
+        ? LEAK_REPORT_COPY.pdfHeadline.text
+        : LEAK_REPORT_COPY.pdfHeadline.bypass
       : verdict === 'warning'
-        ? 'Caution: PDF metadata, weak encryption, or annotations remain embedded'
-        : 'Pass: Flattened pixels only, no text or metadata leaks found';
+        ? LEAK_REPORT_COPY.pdfHeadline.caution
+        : LEAK_REPORT_COPY.pdfHeadline.pass;
 
   const summary =
     verdict === 'high-risk'
       ? hasSelectableText
-        ? 'If you blocked out account numbers or IDs in another app, anyone receiving this file can still select or search text underneath. Flatten it in ReadyDoc to convert every page to pixels.'
-        : 'This PDF can be opened or scraped without an open password (blank user password or Identity filter). Open and re-lock it with a strong AES-256 open password in ReadyDoc.'
+        ? LEAK_REPORT_COPY.pdfSummary.text
+        : LEAK_REPORT_COPY.pdfSummary.bypass
       : verdict === 'warning'
-        ? 'No copyable text was found, though identifying PDF metadata, weak encryption, or annotation layers are still present. Re-exporting via ReadyDoc strips all tags cleanly.'
+        ? LEAK_REPORT_COPY.pdfSummary.caution
         : hasStrongPassword
-          ? 'All tested bypass probes failed, encrypted streams use strong AES protection, and zero copyable text or metadata remains.'
-          : 'Every inspected page contains zero extractable text characters, zero overlay annotations, and no identifying PDF info fields.';
+          ? LEAK_REPORT_COPY.pdfSummary.encryptedPass
+          : LEAK_REPORT_COPY.pdfSummary.pass;
 
   return {
     file,
@@ -1001,32 +1002,32 @@ export function buildImageReport(
       verdict = 'high-risk';
       findings.push({
         severity: 'high',
-        title: 'Embedded GPS location pointer (EXIF 0x8825) found',
+        title: LEAK_REPORT_COPY.photo.gps,
         detail:
-          'This JPEG carries camera GPS tags that can expose where the photo was taken.',
+          LEAK_REPORT_COPY.photo.gpsDetail,
       });
     } else if (exif.hasExif || exif.hasXmp || exif.hasComment || exif.appSegmentCount > 0) {
       verdict = 'warning';
       const detailParts: string[] = [];
-      if (exif.hasExif) detailParts.push('EXIF/IPTC headers');
-      if (exif.hasXmp) detailParts.push('XMP packet');
-      if (exif.hasComment) detailParts.push('COM text comment (0xFE)');
+      if (exif.hasExif) detailParts.push(LEAK_REPORT_COPY.photo.exifHeaders);
+      if (exif.hasXmp) detailParts.push(LEAK_REPORT_COPY.photo.xmpPacket);
+      if (exif.hasComment) detailParts.push(LEAK_REPORT_COPY.photo.comment);
       if (exif.appSegmentCount > 0) {
-        detailParts.push(`${exif.appSegmentCount} JPEG application metadata segment(s)`);
+        detailParts.push(LEAK_REPORT_COPY.photo.segments(exif.appSegmentCount));
       }
       findings.push({
         severity: 'warn',
         title:
           exif.hasComment && !exif.hasExif && !exif.hasXmp && exif.appSegmentCount === 0
-            ? 'Embedded JPEG comment (COM) metadata detected'
-            : 'Camera EXIF, XMP, or metadata blocks detected',
-        detail: `Found ${detailParts.join(', ')} remaining inside this JPEG.`,
+            ? LEAK_REPORT_COPY.photo.commentFound
+            : LEAK_REPORT_COPY.photo.headersFound,
+        detail: LEAK_REPORT_COPY.photo.headersFoundDetail(detailParts.join(', ')),
       });
     } else {
       findings.push({
         severity: 'ok',
-        title: 'No EXIF GPS or XMP camera headers detected',
-        detail: 'No APP1 EXIF/XMP camera metadata blocks were found in this JPEG.',
+        title: LEAK_REPORT_COPY.photo.noHeaders,
+        detail: LEAK_REPORT_COPY.photo.noHeadersDetail,
       });
     }
   } else if (kind === 'png') {
@@ -1035,10 +1036,10 @@ export function buildImageReport(
       verdict = 'warning';
       findings.push({
         severity: 'warn',
-        title: 'Embedded PNG metadata chunks detected',
+        title: LEAK_REPORT_COPY.photo.pngChunks,
         detail: [
-          pngMeta.hasExifChunk ? 'eXIf chunk' : '',
-          pngMeta.textKeys.length > 0 ? `Text keys: ${pngMeta.textKeys.join(', ')}` : '',
+          pngMeta.hasExifChunk ? LEAK_REPORT_COPY.photo.pngExif : '',
+          pngMeta.textKeys.length > 0 ? LEAK_REPORT_COPY.photo.pngKeys(pngMeta.textKeys.join(', ')) : '',
         ]
           .filter(Boolean)
           .join(' · '),
@@ -1046,41 +1047,41 @@ export function buildImageReport(
     } else {
       findings.push({
         severity: 'ok',
-        title: 'No PNG text or eXIf metadata chunks detected',
-        detail: 'Clean bitmap image stream with no extra text metadata chunks.',
+        title: LEAK_REPORT_COPY.photo.noPngChunks,
+        detail: LEAK_REPORT_COPY.photo.noPngChunksDetail,
       });
     }
   } else {
     verdict = 'warning';
     findings.push({
       severity: 'warn',
-      title: `${kind.toUpperCase()} image may contain camera containers or orientation metadata`,
-      detail: 'Convert and redraw cleanly through ReadyDoc to guarantee clean pixels and no GPS headers.',
+      title: LEAK_REPORT_COPY.photo.mayContain(kind.toUpperCase()),
+      detail: LEAK_REPORT_COPY.photo.mayContainDetail,
     });
   }
 
   const headline =
     verdict === 'high-risk'
-      ? 'Warning: Camera GPS coordinates found inside photo'
+      ? LEAK_REPORT_COPY.photo.headlineGps
       : verdict === 'warning'
-        ? 'Caution: Camera EXIF or metadata headers present'
-        : 'Pass: No EXIF GPS or metadata tags detected';
+        ? LEAK_REPORT_COPY.photo.headlineHeaders
+        : LEAK_REPORT_COPY.photo.headlinePass;
 
   const summary =
     verdict === 'clean'
-      ? 'This image contains no detected EXIF GPS or metadata headers.'
-      : 'Open this photo in ReadyDoc and export once to redraw fresh pixels with zero camera or location metadata.';
+      ? LEAK_REPORT_COPY.photo.summaryPass
+      : LEAK_REPORT_COPY.photo.summaryFix;
 
   const verifiedProtections: VerifiedProtectionItem[] | undefined =
     verdict === 'clean'
       ? [
           {
-            method: 'EXIF GPS location extraction',
-            detail: '0 TIFF GPSInfo (0x8825) coordinates found.',
+            method: LEAK_REPORT_COPY.methods.gps,
+            detail: LEAK_REPORT_COPY.methods.gpsDetail,
           },
           {
-            method: 'Camera headers, XMP & comment metadata',
-            detail: '0 EXIF, XMP, 0xFE COM, or PNG text/eXIf metadata chunks detected.',
+            method: LEAK_REPORT_COPY.methods.camera,
+            detail: LEAK_REPORT_COPY.methods.cameraDetail,
           },
         ]
       : undefined;
@@ -1191,7 +1192,7 @@ export async function inspectPdfBytes(
       hasXmpMetadata = Boolean(meta?.metadata);
     } catch (err) {
       if (options?.strictMetadata) {
-        throw err instanceof Error ? err : new Error('Unable to read PDF metadata stream.');
+        throw err instanceof Error ? err : new Error(LEAK_REPORT_COPY.errors.metadataStream);
       }
       metadataReadError = true;
     }
@@ -1291,7 +1292,7 @@ export async function inspectDocumentFile(
   const bytes = new Uint8Array(await file.arrayBuffer());
   const kind = sniffMagicBytes(bytes);
   if (!kind) {
-    throw new Error(`"${file.name}" is not a supported PDF, JPG, PNG, WebP, or HEIC file.`);
+    throw new Error(LEAK_REPORT_COPY.errors.unsupported(file.name));
   }
 
   if (kind !== 'pdf') {

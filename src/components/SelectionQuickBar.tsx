@@ -5,12 +5,14 @@ import {
   isSolidColorMode,
   resolveColorSelectionPatch,
 } from '../lib/redact/fill';
+import { COMMON_COPY } from '../copy/common';
+import { STAGE_COPY } from '../copy/stage';
 
 const QUICK_COVER_COLORS = [
-  { label: 'Black', color: '#000000' },
-  { label: 'White', color: '#ffffff' },
-  { label: 'Slate', color: '#475569' },
-  { label: 'Navy', color: '#1e3a8a' },
+  { label: COMMON_COPY.colors.black, color: '#000000' },
+  { label: COMMON_COPY.colors.white, color: '#ffffff' },
+  { label: COMMON_COPY.colors.slate, color: '#475569' },
+  { label: COMMON_COPY.colors.navy, color: '#1e3a8a' },
 ] as const;
 
 interface SelectionQuickBarProps {
@@ -51,7 +53,7 @@ export function SelectionQuickBar({
   return (
     <div
       role="toolbar"
-      aria-label="Selected cover box actions"
+      aria-label={STAGE_COPY.quickBar.label}
       onPointerDown={(e) => e.stopPropagation()}
       style={isDocked ? undefined : floatingStyle}
       className={
@@ -78,7 +80,7 @@ export function SelectionQuickBar({
             <button
               key={c.color}
               type="button"
-              aria-label={`Box color ${c.label}`}
+              aria-label={COMMON_COPY.boxColor(c.label)}
               aria-pressed={selected}
               onClick={() => {
                 const allPattern = selectedBoxes.every((b) => b.mode === 'pattern');
@@ -119,7 +121,7 @@ export function SelectionQuickBar({
               : 'text-slate-100 hover:bg-white/15'
           }`}
         >
-          Erase
+          {COMMON_COPY.cover.erase}
         </button>
 
         <button
@@ -130,7 +132,7 @@ export function SelectionQuickBar({
               blurBlockSize: primaryBox?.blurBlockSize ?? activeBlurBlockSize,
               blurVariant: primaryBox?.blurVariant ?? activeBlurVariant,
             });
-            onHint('Blur obscures visuals cleanly; use Color, Erase, or Pattern for ID numbers.');
+            onHint(STAGE_COPY.quickBar.blurHint);
           }}
           className={`cursor-pointer rounded-full transition-colors ${
             isDocked ? 'min-h-[30px] px-2 py-1' : 'min-h-[24px] px-2 py-0.5'
@@ -140,12 +142,12 @@ export function SelectionQuickBar({
               : 'text-slate-100 hover:bg-white/15'
           }`}
         >
-          Blur
+          {COMMON_COPY.cover.blur}
         </button>
 
         <button
           type="button"
-          aria-label="Mask selected boxes with asterisks"
+          aria-label={STAGE_COPY.quickBar.mask}
           onClick={() =>
             onUpdateRedactions(
               selectedIds,
@@ -168,8 +170,8 @@ export function SelectionQuickBar({
           onClick={() => onDeleteRedactions(selectedIds)}
           aria-label={
             selectedBoxes.length > 1
-              ? `Delete ${selectedBoxes.length} selected boxes`
-              : 'Delete selected box'
+              ? STAGE_COPY.quickBar.deleteMany(selectedBoxes.length)
+              : STAGE_COPY.quickBar.deleteOne
           }
           className={`inline-flex cursor-pointer items-center justify-center rounded-full text-red-300 transition-colors hover:bg-red-500/30 hover:text-white ${
             isDocked ? 'h-8 w-8' : 'h-6 w-6'

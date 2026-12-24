@@ -1,5 +1,6 @@
 import { useRef } from 'react';
 import type { WatermarkAnchor } from '../lib/types';
+import { INSPECTOR_COPY } from '../copy/inspector';
 
 interface AnchorPoint {
   key: string;
@@ -10,15 +11,15 @@ interface AnchorPoint {
 }
 
 const GRID_ANCHORS: AnchorPoint[] = [
-  { key: 'tl', label: 'Top Left', anchor: 'tl', x: 0.32, y: 0.3 },
-  { key: 'tc', label: 'Top Center', x: 0.5, y: 0.22 },
-  { key: 'tr', label: 'Top Right', anchor: 'tr', x: 0.68, y: 0.3 },
-  { key: 'ml', label: 'Middle Left', x: 0.22, y: 0.5 },
-  { key: 'center', label: 'Center', anchor: 'center', x: 0.5, y: 0.5 },
-  { key: 'mr', label: 'Middle Right', x: 0.78, y: 0.5 },
-  { key: 'bl', label: 'Bottom Left', anchor: 'bl', x: 0.32, y: 0.7 },
-  { key: 'bc', label: 'Bottom Center', x: 0.5, y: 0.78 },
-  { key: 'br', label: 'Bottom Right', anchor: 'br', x: 0.68, y: 0.7 },
+  { key: 'tl', label: INSPECTOR_COPY.anchor.topLeft, anchor: 'tl', x: 0.32, y: 0.3 },
+  { key: 'tc', label: INSPECTOR_COPY.anchor.topCenter, x: 0.5, y: 0.22 },
+  { key: 'tr', label: INSPECTOR_COPY.anchor.topRight, anchor: 'tr', x: 0.68, y: 0.3 },
+  { key: 'ml', label: INSPECTOR_COPY.anchor.middleLeft, x: 0.22, y: 0.5 },
+  { key: 'center', label: INSPECTOR_COPY.anchor.center, anchor: 'center', x: 0.5, y: 0.5 },
+  { key: 'mr', label: INSPECTOR_COPY.anchor.middleRight, x: 0.78, y: 0.5 },
+  { key: 'bl', label: INSPECTOR_COPY.anchor.bottomLeft, anchor: 'bl', x: 0.32, y: 0.7 },
+  { key: 'bc', label: INSPECTOR_COPY.anchor.bottomCenter, x: 0.5, y: 0.78 },
+  { key: 'br', label: INSPECTOR_COPY.anchor.bottomRight, anchor: 'br', x: 0.68, y: 0.7 },
 ];
 
 interface AnchorMatrixPickerProps {
@@ -67,7 +68,7 @@ export function AnchorMatrixPicker({
     <div
       ref={frameRef}
       role="group"
-      aria-label="Visual 3 by 3 placement grid and free drag pad"
+      aria-label={INSPECTOR_COPY.anchor.grid}
       onPointerDown={(e) => {
         if ((e.target as HTMLElement).closest('button')) return;
         activePointerIdRef.current = e.pointerId;
@@ -106,7 +107,7 @@ export function AnchorMatrixPicker({
               key={pt.key}
               type="button"
               title={pt.label}
-              aria-label={`Snap to ${pt.label}`}
+              aria-label={INSPECTOR_COPY.anchor.snapTo(pt.label)}
               aria-pressed={active}
               onClick={() => {
                 if (pt.anchor) {

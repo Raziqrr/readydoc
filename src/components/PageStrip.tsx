@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { doesLayerPrintOnPage } from '../lib/compositor';
 import type { DocumentPage, WatermarkLayer } from '../lib/types';
+import { WORKSPACE_COPY } from '../copy/workspace';
 
 interface PageStripProps {
   pages: DocumentPage[];
@@ -28,12 +29,12 @@ interface PageStripProps {
 const WINDOW_SIZE = 20;
 
 function formatBoxCount(count: number): string {
-  return count === 1 ? '1 box' : `${count} boxes`;
+  return count === 1 ? WORKSPACE_COPY.pages.oneBox : WORKSPACE_COPY.pages.boxes(count);
 }
 
 function smartMiddleTruncate(name: string, maxLen = 18): string {
   const clean = name.trim();
-  if (!clean) return 'Untitled';
+  if (!clean) return WORKSPACE_COPY.pages.untitled;
   if (clean.length <= maxLen) return clean;
   const keepEnd = Math.min(7, Math.floor(maxLen * 0.36));
   const keepStart = maxLen - keepEnd - 1;
@@ -111,13 +112,13 @@ export function PageStrip({
 
   return (
     <section
-      aria-label="Pages"
+      aria-label={WORKSPACE_COPY.pages.title}
       className="pop-card flex flex-col rounded-2xl p-2 lg:p-2.5 lg:max-h-[calc(100vh-140px)]"
     >
       <div className="mb-2 flex flex-wrap items-center justify-between gap-1.5 px-1">
         <div className="flex items-center gap-1.5">
           <h2 className="text-[13px] font-semibold text-slate-900">
-            Pages
+            {WORKSPACE_COPY.pages.title}
           </h2>
           <span className="tabular-nums rounded-lg bg-[#e4efff] px-2 py-0.5 text-[11px] font-bold text-[#155ec2]">
             {pages.length}
@@ -133,8 +134,8 @@ export function PageStrip({
               onClick={() => onToggleFirstPageOnlyWatermark(!isFirstOnly)}
               title={
                 isFirstOnly
-                  ? 'Currently marking page 1 only — click to mark every page'
-                  : 'Click to mark only page 1 and mute watermarks on pages 2+'
+                  ? WORKSPACE_COPY.pages.markingFirstTitle
+                  : WORKSPACE_COPY.pages.markAllTitle
               }
               className={`cursor-pointer rounded-lg border px-2 py-0.5 text-[10px] font-bold transition-colors ${
                 isFirstOnly
@@ -142,7 +143,7 @@ export function PageStrip({
                   : 'border-[#cfe2fb] bg-[#f5f9ff] text-slate-600 hover:border-[#55abff] hover:text-slate-900'
               }`}
             >
-              {isFirstOnly ? 'Marking p.1 only' : 'Mark: All pages'}
+              {isFirstOnly ? WORKSPACE_COPY.pages.markingFirst : WORKSPACE_COPY.pages.markAll}
             </button>
           );
         })()}
@@ -153,7 +154,7 @@ export function PageStrip({
               type="button"
               disabled={!hasPrevWindow}
               onClick={() => setWindowStart((s) => Math.max(0, s - WINDOW_SIZE))}
-              aria-label="Previous pages"
+              aria-label={WORKSPACE_COPY.pages.previous}
               className="inline-flex cursor-pointer items-center rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] p-1 text-slate-700 hover:bg-[#e4efff] disabled:opacity-35"
             >
               <ChevronLeft className="h-3.5 w-3.5" aria-hidden="true" />
@@ -165,7 +166,7 @@ export function PageStrip({
               type="button"
               disabled={!hasNextWindow}
               onClick={() => setWindowStart((s) => Math.min(pages.length - 1, s + WINDOW_SIZE))}
-              aria-label="Next pages"
+              aria-label={WORKSPACE_COPY.pages.next}
               className="inline-flex cursor-pointer items-center rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] p-1 text-slate-700 hover:bg-[#e4efff] disabled:opacity-35"
             >
               <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
@@ -178,7 +179,7 @@ export function PageStrip({
                 value={jumpInput}
                 onChange={(e) => setJumpInput(e.target.value)}
                 placeholder="#"
-                aria-label="Jump to page number"
+                aria-label={WORKSPACE_COPY.pages.jump}
                 className="tabular-nums w-12 rounded-lg border border-[#cfe2fb] bg-white px-1.5 py-0.5 text-xs text-slate-800"
               />
             </form>
@@ -193,8 +194,8 @@ export function PageStrip({
               type="button"
               onClick={() => scrollByStrip(-260)}
               disabled={!canScrollLeft}
-              aria-label="Scroll pages left"
-              title="Scroll left"
+              aria-label={WORKSPACE_COPY.pages.scrollLeftLabel}
+              title={WORKSPACE_COPY.pages.scrollLeft}
               className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
             >
               <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -225,14 +226,14 @@ export function PageStrip({
                   <button
                     type="button"
                     aria-pressed={isActive}
-                    aria-label={`Select page ${index + 1}: ${page.sourceName.trim() || 'Untitled'}`}
+                    aria-label={WORKSPACE_COPY.pages.select(index + 1, page.sourceName.trim())}
                     onClick={() => onSelect(page.id)}
                     className="w-full cursor-pointer text-left"
                   >
                     <div className="relative mb-1 block h-11 w-full overflow-hidden rounded-lg bg-white lg:h-20">
                       <img
                         src={page.thumbnailUrl}
-                        alt={page.sourceName.trim() || `Page ${index + 1}`}
+                        alt={page.sourceName.trim() || WORKSPACE_COPY.pages.number(index + 1)}
                         width={128}
                         height={80}
                         className="pointer-events-none h-full w-full object-contain"
@@ -242,7 +243,7 @@ export function PageStrip({
                       </span>
                       {activeLayerCount > 0 && (
                         <span
-                          title={`${activeLayerCount} watermark active`}
+                          title={WORKSPACE_COPY.pages.activeWatermarks(activeLayerCount)}
                           className="tabular-nums absolute top-1 right-1 rounded-lg bg-[#55abff] px-1.5 py-0.5 text-[10px] font-bold text-slate-950"
                         >
                           {activeLayerCount}
@@ -257,7 +258,7 @@ export function PageStrip({
 
                     <p
                       dir="auto"
-                      title={page.sourceName.trim() || 'Untitled'}
+                      title={page.sourceName.trim() || WORKSPACE_COPY.pages.untitled}
                       className="mb-1 min-w-0 truncate text-[11px] font-semibold text-slate-800"
                     >
                       {smartMiddleTruncate(
@@ -274,7 +275,7 @@ export function PageStrip({
                         type="button"
                         onClick={() => onMove(page.id, -1)}
                         disabled={index === 0}
-                        aria-label={`Move page ${index + 1} earlier`}
+                        aria-label={WORKSPACE_COPY.pages.moveEarlier(index + 1)}
                         className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30 lg:min-h-[28px] lg:min-w-[24px]"
                       >
                         <ArrowLeft className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
@@ -283,7 +284,7 @@ export function PageStrip({
                         type="button"
                         onClick={() => onMove(page.id, 1)}
                         disabled={index === pages.length - 1}
-                        aria-label={`Move page ${index + 1} later`}
+                        aria-label={WORKSPACE_COPY.pages.moveLater(index + 1)}
                         className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors hover:bg-white hover:text-slate-900 disabled:cursor-default disabled:opacity-30 lg:min-h-[28px] lg:min-w-[24px]"
                       >
                         <ArrowRight className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
@@ -296,10 +297,10 @@ export function PageStrip({
                         onClick={() => onToggleWatermark(page.id)}
                         aria-label={
                           page.applyWatermark
-                            ? `Mute watermarks on page ${index + 1}`
-                            : `Unmute watermarks on page ${index + 1}`
+                            ? WORKSPACE_COPY.pages.mute(index + 1)
+                            : WORKSPACE_COPY.pages.unmute(index + 1)
                         }
-                        title={page.applyWatermark ? 'Watermarks active' : 'Watermarks muted'}
+                        title={page.applyWatermark ? WORKSPACE_COPY.pages.active : WORKSPACE_COPY.pages.muted}
                         className={`inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 transition-colors lg:min-h-[28px] lg:min-w-[24px] ${
                           page.applyWatermark
                             ? 'text-[#155ec2] hover:bg-white'
@@ -315,7 +316,7 @@ export function PageStrip({
                       <button
                         type="button"
                         onClick={() => onDelete(page.id)}
-                        aria-label={`Remove page ${index + 1}`}
+                        aria-label={WORKSPACE_COPY.pages.remove(index + 1)}
                         className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg p-1 text-slate-500 transition-colors hover:bg-red-50 hover:text-red-600 lg:min-h-[28px] lg:min-w-[24px]"
                       >
                         <Trash2 className="h-3.5 w-3.5 lg:h-3 lg:w-3" aria-hidden="true" />
@@ -332,8 +333,8 @@ export function PageStrip({
               type="button"
               onClick={() => scrollByStrip(260)}
               disabled={!canScrollRight}
-              aria-label="Scroll pages right"
-              title="Scroll right"
+              aria-label={WORKSPACE_COPY.pages.scrollRightLabel}
+              title={WORKSPACE_COPY.pages.scrollRight}
               className="flex h-full shrink-0 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-1 text-slate-700 transition-colors hover:border-[#55abff] hover:bg-[#e4efff] hover:text-[#155ec2] disabled:cursor-default disabled:opacity-30 lg:hidden"
             >
               <ChevronRight className="h-4 w-4" aria-hidden="true" />
@@ -364,7 +365,7 @@ export function PageStrip({
           }`}
         >
           <FilePlus2 className="h-4 w-4 shrink-0" aria-hidden="true" />
-          <span className="text-[11px] font-bold leading-tight">Add files</span>
+          <span className="text-[11px] font-bold leading-tight">{WORKSPACE_COPY.pages.add}</span>
         </button>
       </div>
     </section>

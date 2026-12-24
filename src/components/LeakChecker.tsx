@@ -18,6 +18,8 @@ import { SessionRamVault } from '../lib/ramVault';
 import { trackToolEvent } from '../lib/analytics';
 import { RedactionXrayDemo } from './RedactionXrayDemo';
 import type { DocumentPage } from '../lib/types';
+import { COMMON_COPY } from '../copy/common';
+import { LEAK_CHECKER_COPY } from '../copy/leakChecker';
 
 const Workspace = lazy(() => import('./Workspace').then((m) => ({ default: m.Workspace })));
 
@@ -30,7 +32,7 @@ function SafeSecurityGraphic({ strongPassword }: { strongPassword: boolean }) {
         viewBox="0 0 48 48"
         fill="none"
         role="img"
-        aria-label={strongPassword ? 'AES-256 Encrypted & Verified Safe Shield' : 'Verified Flattened Safe Shield'}
+        aria-label={strongPassword ? LEAK_CHECKER_COPY.shield.encryptedLabel : LEAK_CHECKER_COPY.shield.label}
       >
         <path
           d="M24 4L8 10.5V22.5C8 33.2 14.9 42.1 24 45C33.1 42.1 40 33.2 40 22.5V10.5L24 4Z"
@@ -61,10 +63,10 @@ function SafeSecurityGraphic({ strongPassword }: { strongPassword: boolean }) {
       </svg>
       <div className="text-left">
         <div className="text-[11px] font-extrabold tracking-tight text-emerald-900">
-          {strongPassword ? 'AES-256 VAULT VERIFIED' : 'PIXEL SAFE SHIELD'}
+          {strongPassword ? LEAK_CHECKER_COPY.shield.encrypted : LEAK_CHECKER_COPY.shield.safe}
         </div>
         <div className="text-[10px] font-semibold text-emerald-700">
-          {strongPassword ? 'Bypass probes blocked' : 'Zero hidden leaks'}
+          {strongPassword ? LEAK_CHECKER_COPY.shield.bypassBlocked : LEAK_CHECKER_COPY.shield.noLeaks}
         </div>
       </div>
     </div>
@@ -217,7 +219,7 @@ export function LeakChecker() {
         });
       } else {
         setLockedFilePrompt(null);
-        setError(err instanceof Error ? err.message : 'Could not inspect this file.');
+        setError(err instanceof Error ? err.message : LEAK_CHECKER_COPY.errors.file);
       }
     } finally {
       setChecking(false);
@@ -252,7 +254,7 @@ export function LeakChecker() {
       trackToolEvent('leak_check_run', { verdict: nextReport.verdict, is_sample: true });
     } catch (err) {
       setReport(null);
-      setError(err instanceof Error ? err.message : 'Could not inspect sample PDF.');
+      setError(err instanceof Error ? err.message : LEAK_CHECKER_COPY.errors.sample);
     } finally {
       setChecking(false);
     }
@@ -267,7 +269,7 @@ export function LeakChecker() {
       <div className="space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-[#cfe2fb] bg-white px-4 py-2.5">
           <p className="text-xs font-semibold text-slate-700">
-            Fixing <span className="font-bold text-slate-950">{report.file.name}</span> inside volatile browser RAM
+            {LEAK_CHECKER_COPY.fix.fixing} <span className="font-bold text-slate-950">{report.file.name}</span> {LEAK_CHECKER_COPY.fix.inRam}
           </p>
           <button
             type="button"
@@ -275,14 +277,14 @@ export function LeakChecker() {
             className="inline-flex cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1.5 text-xs font-bold text-[#155ec2] hover:bg-[#e4efff]"
           >
             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-            Back to audit results
+            {LEAK_CHECKER_COPY.fix.back}
           </button>
         </div>
 
         <Suspense
           fallback={
             <div className="pop-card rounded-2xl p-6 text-xs font-semibold text-slate-600">
-              Opening ReadyDoc Studio…
+              {LEAK_CHECKER_COPY.fix.opening}
             </div>
           }
         >
@@ -293,8 +295,8 @@ export function LeakChecker() {
             initialToolMode={report.recommendedTab === 'redact' ? 'redact' : 'preview'}
             initialPdfPasswordEnabled={Boolean(report.canOpenWithoutPassword)}
             initialWatermarkEnabled={false}
-            studioBadge="FIX LEAKS"
-            studioHeadline="Flatten hidden text and strip metadata."
+            studioBadge={LEAK_CHECKER_COPY.fix.badge}
+            studioHeadline={LEAK_CHECKER_COPY.fix.headline}
             leakNotice={
               report.verdict === 'clean'
                 ? null
@@ -336,7 +338,7 @@ export function LeakChecker() {
           type="file"
           accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*"
           className="hidden"
-          aria-label="Choose a PDF or photo to check for leaked text and metadata"
+          aria-label={LEAK_CHECKER_COPY.intake.choose}
           onChange={(e) => {
             if (e.target.files) void handleFileSelect(e.target.files);
             e.target.value = '';
@@ -344,12 +346,12 @@ export function LeakChecker() {
         />
 
         <div className="mb-5">
-          <p className="text-xs font-semibold text-[#155ec2]">Leak Checker</p>
+          <p className="text-xs font-semibold text-[#155ec2]">{LEAK_CHECKER_COPY.intake.name}</p>
           <h1 className="font-display mt-1 text-2xl font-bold tracking-tight text-slate-950 sm:text-4xl">
-            Check if a redacted PDF still leaks text or GPS tags.
+            {LEAK_CHECKER_COPY.intake.headline}
           </h1>
           <p className="mt-2 max-w-[65ch] text-sm text-slate-600 sm:text-base">
-            Inspects hidden selectable text layers, PDF overlay annotations, Author/Creator fields, password-bypass weaknesses, and JPEG EXIF GPS headers locally in your browser. Zero files upload anywhere.
+            {LEAK_CHECKER_COPY.intake.intro}
           </p>
         </div>
 
@@ -368,10 +370,10 @@ export function LeakChecker() {
             )}
           </div>
           <h2 className="font-display text-lg font-bold text-slate-950">
-            {checking ? 'Inspecting file in browser memory…' : 'Drop a PDF or photo to verify'}
+            {checking ? LEAK_CHECKER_COPY.intake.inspecting : LEAK_CHECKER_COPY.intake.drop}
           </h2>
           <p className="mt-1 text-xs font-medium text-slate-600">
-            Supports PDF, JPG, PNG, WebP, and HEIC. Never leaves this device.
+            {LEAK_CHECKER_COPY.intake.supports}
           </p>
           <div className="mt-4 flex flex-wrap items-center justify-center gap-3">
             <button
@@ -380,7 +382,7 @@ export function LeakChecker() {
               onClick={() => fileInputRef.current?.click()}
               className="pop-pill-btn inline-flex min-h-[44px] cursor-pointer items-center gap-2 rounded-xl bg-[#55abff] px-5 py-2.5 text-sm font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
             >
-              {checking ? 'Checking…' : 'Choose file'}
+              {checking ? LEAK_CHECKER_COPY.intake.checking : LEAK_CHECKER_COPY.intake.chooseFile}
             </button>
             <button
               type="button"
@@ -389,14 +391,14 @@ export function LeakChecker() {
               onClick={() => void handleRunLeakySample()}
               className="inline-flex min-h-[44px] cursor-pointer items-center rounded-xl border border-[#cfe2fb] bg-white px-4 py-2.5 text-xs font-bold text-[#155ec2] hover:bg-[#eef5ff] disabled:opacity-60"
             >
-              {checking ? 'Checking sample…' : 'Test with leaky sample PDF'}
+              {checking ? LEAK_CHECKER_COPY.intake.checkingSample : LEAK_CHECKER_COPY.intake.trySample}
             </button>
           </div>
         </div>
 
         {lockedFilePrompt && (
           <form
-            aria-label="Unlock password-protected PDF"
+            aria-label={LEAK_CHECKER_COPY.password.dialog}
             onSubmit={(e) => {
               e.preventDefault();
               void runInspection(lockedFilePrompt.file, unlockPasswordInput);
@@ -407,12 +409,12 @@ export function LeakChecker() {
               <Lock className="mt-0.5 h-4 w-4 shrink-0 text-[#155ec2]" aria-hidden="true" />
               <div className="min-w-0 flex-1">
                 <div className="text-xs font-bold text-slate-950">
-                  Password required for {lockedFilePrompt.file.name}
+                  {LEAK_CHECKER_COPY.password.requiredFor(lockedFilePrompt.file.name)}
                 </div>
                 <p className="mt-0.5 text-xs text-slate-600">
                   {lockedFilePrompt.incorrect
-                    ? 'That password was rejected. Try again — passwords are sealed in browser RAM only.'
-                    : 'Enter the PDF open password to audit hidden text, metadata, and bypass strength locally.'}
+                    ? LEAK_CHECKER_COPY.password.rejected
+                    : LEAK_CHECKER_COPY.password.help}
                 </p>
               </div>
             </div>
@@ -420,17 +422,17 @@ export function LeakChecker() {
               <div className="flex min-w-[200px] flex-1 items-center gap-1.5">
                 <input
                   type={showUnlockPassword ? 'text' : 'password'}
-                  aria-label="Password to unlock PDF for leak check"
+                  aria-label={LEAK_CHECKER_COPY.password.label}
                   autoComplete="new-password"
                   value={unlockPasswordInput}
                   onChange={(e) => setUnlockPasswordInput(e.target.value)}
-                  placeholder="Enter PDF password"
+                  placeholder={LEAK_CHECKER_COPY.password.placeholder}
                   className="min-w-0 flex-1 rounded-xl border border-[#cfe2fb] bg-white px-3 py-2 text-xs font-medium text-slate-900"
                 />
                 <button
                   type="button"
                   onClick={() => setShowUnlockPassword((s) => !s)}
-                  aria-label={showUnlockPassword ? 'Hide password' : 'Show password'}
+                  aria-label={showUnlockPassword ? COMMON_COPY.password.hide : COMMON_COPY.password.show}
                   className="inline-flex min-h-[36px] min-w-[36px] cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-white text-slate-600 hover:bg-[#eef5ff]"
                 >
                   {showUnlockPassword ? (
@@ -445,7 +447,7 @@ export function LeakChecker() {
                 disabled={checking || unlockPasswordInput.length === 0}
                 className="pop-pill-btn cursor-pointer rounded-xl bg-[#55abff] px-4 py-2 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:opacity-60"
               >
-                {checking ? 'Unlocking…' : 'Unlock & inspect'}
+                {checking ? LEAK_CHECKER_COPY.password.unlocking : LEAK_CHECKER_COPY.password.unlock}
               </button>
             </div>
           </form>
@@ -467,7 +469,7 @@ export function LeakChecker() {
       </section>
 
       {report && (
-        <section aria-label="Leak check results" className="pop-card space-y-4 rounded-2xl p-5 sm:p-7">
+        <section aria-label={LEAK_CHECKER_COPY.result.label} className="pop-card space-y-4 rounded-2xl p-5 sm:p-7">
           <div className="flex flex-wrap items-start justify-between gap-3 border-b border-[#dcebfa] pb-4">
             <div className="space-y-1.5">
               <div className={`inline-flex items-center gap-1.5 rounded-lg border px-2.5 py-1 text-xs font-bold ${verdictBadgeClass}`}>
@@ -479,10 +481,10 @@ export function LeakChecker() {
                   <CheckCircle2 className="h-3.5 w-3.5" aria-hidden="true" />
                 )}
                 {report.verdict === 'high-risk'
-                  ? 'Leaks Detected'
+                  ? LEAK_CHECKER_COPY.result.leaks
                   : report.verdict === 'warning'
-                    ? 'Metadata Present'
-                    : 'Verified Clean'}
+                    ? LEAK_CHECKER_COPY.result.metadata
+                    : LEAK_CHECKER_COPY.result.clean}
               </div>
               <h2 className="font-display text-lg font-bold text-slate-950 sm:text-xl">
                 {report.headline}
@@ -499,7 +501,7 @@ export function LeakChecker() {
               <div className="rounded-xl bg-[#f5f9ff] px-3 py-2 text-right text-xs">
                 <div className="font-bold text-slate-900">{report.file.name}</div>
                 <div className="tabular-nums text-slate-500">
-                  {(report.fileSizeBytes / 1024).toFixed(1)} KB · {report.kind.toUpperCase()}
+                  {LEAK_CHECKER_COPY.result.fileInfo((report.fileSizeBytes / 1024).toFixed(1), report.kind.toUpperCase())}
                 </div>
               </div>
             </div>
@@ -510,28 +512,28 @@ export function LeakChecker() {
               {previewUrl ? (
                 <img
                   src={previewUrl}
-                  alt={`Preview of page 1 of ${report.file.name}`}
+                  alt={LEAK_CHECKER_COPY.result.previewAlt(report.file.name)}
                   className="h-full w-full object-contain"
                 />
               ) : previewLoading ? (
-                <span className="text-[11px] font-semibold text-[#155ec2]">Rendering preview…</span>
+                <span className="text-[11px] font-semibold text-[#155ec2]">{LEAK_CHECKER_COPY.result.rendering}</span>
               ) : (
                 <div className="flex flex-col items-center gap-1 text-slate-400">
                   <FileText className="h-6 w-6" aria-hidden="true" />
-                  <span className="text-[10px] font-semibold">No preview</span>
+                  <span className="text-[10px] font-semibold">{LEAK_CHECKER_COPY.result.noPreview}</span>
                 </div>
               )}
             </div>
             <div className="min-w-0 flex-1 space-y-1 text-xs">
               <div className="font-bold text-slate-950">
-                {report.kind === 'pdf' ? 'Page 1 visual preview' : 'Image preview'}
+                {report.kind === 'pdf' ? LEAK_CHECKER_COPY.result.pagePreview : LEAK_CHECKER_COPY.result.imagePreview}
               </div>
               <p className="leading-relaxed text-slate-600">
                 {isSampleReport
-                  ? 'This synthetic bank statement looks covered by a black box visually, yet the account number and metadata remain extractable underneath.'
+                  ? LEAK_CHECKER_COPY.result.sampleNote
                   : report.kind === 'pdf'
-                    ? 'Rendered locally in browser RAM from page 1 of your PDF without uploading the file.'
-                    : 'Rendered locally in browser RAM from your selected image without uploading the file.'}
+                    ? LEAK_CHECKER_COPY.result.pdfNote
+                    : LEAK_CHECKER_COPY.result.imageNote}
               </p>
             </div>
           </div>
@@ -564,7 +566,7 @@ export function LeakChecker() {
                           className="inline-flex cursor-pointer items-center gap-1.5 rounded-lg border border-red-300 bg-white px-3 py-1.5 text-xs font-bold text-red-900 hover:bg-red-50"
                         >
                           <Lock className="h-3.5 w-3.5" aria-hidden="true" />
-                          Open without password
+                          {LEAK_CHECKER_COPY.result.openWithoutPassword}
                         </button>
                       </div>
                     )}
@@ -577,12 +579,12 @@ export function LeakChecker() {
             report.verifiedProtections &&
             report.verifiedProtections.length > 0 && (
               <div
-                aria-label="Verified attack and bypass protections"
+                aria-label={LEAK_CHECKER_COPY.result.protections}
                 className="space-y-2 rounded-xl border border-emerald-200 bg-emerald-50/70 p-4"
               >
                 <div className="flex items-center gap-1.5 text-xs font-bold text-emerald-950">
                   <ShieldCheck className="h-4 w-4 text-emerald-700" aria-hidden="true" />
-                  <span>Verified safe against these leak &amp; bypass methods:</span>
+                  <span>{LEAK_CHECKER_COPY.result.safeAgainst}</span>
                 </div>
                 <ul className="space-y-1.5">
                   {report.verifiedProtections.map((prot, idx) => (
@@ -598,8 +600,8 @@ export function LeakChecker() {
           <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl bg-[#eef5ff] p-4">
             <div className="text-xs font-medium text-slate-700">
               {report.verdict === 'clean'
-                ? 'Want to watermark or shrink this file under a portal limit anyway?'
-                : 'Load directly into ReadyDoc Studio in RAM to flatten pixels and wipe all metadata.'}
+                ? LEAK_CHECKER_COPY.result.studioTitle
+                : LEAK_CHECKER_COPY.result.studioHelp}
             </div>
             <button
               type="button"
@@ -607,7 +609,7 @@ export function LeakChecker() {
               className="pop-pill-btn inline-flex cursor-pointer items-center gap-1.5 rounded-xl bg-[#55abff] px-4 py-2 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] sm:text-sm"
             >
               <Sparkles className="h-4 w-4" aria-hidden="true" />
-              {report.verdict === 'clean' ? 'Open in ReadyDoc Studio →' : 'Fix & Flatten Now in ReadyDoc →'}
+              {report.verdict === 'clean' ? LEAK_CHECKER_COPY.result.openStudio : LEAK_CHECKER_COPY.result.fixNow}
             </button>
           </div>
         </section>

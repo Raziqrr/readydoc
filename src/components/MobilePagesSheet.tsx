@@ -1,5 +1,6 @@
 import { useEffect, useRef, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import { WORKSPACE_COPY } from '../copy/workspace';
 
 interface MobilePagesSheetProps {
   open: boolean;
@@ -44,7 +45,7 @@ export function MobilePagesSheet({
   return (
     <dialog
       ref={dialogRef}
-      aria-label={`Pages (${pageCount})`}
+      aria-label={WORKSPACE_COPY.pages.count(pageCount)}
       onCancel={(e) => {
         e.preventDefault();
         onClose();
@@ -57,12 +58,12 @@ export function MobilePagesSheet({
       <div className="flex max-h-[82dvh] flex-col rounded-t-2xl border-t-[1.5px] border-x-[1.5px] border-slate-900 bg-white pb-[max(0.75rem,env(safe-area-inset-bottom))] shadow-[0_-8px_28px_rgba(15,23,42,0.18)] overscroll-contain">
         <div className="flex shrink-0 items-center justify-between border-b border-[#dcebfa] px-4 py-2.5">
           <h2 className="font-display text-sm font-bold text-slate-950">
-            Pages ({pageCount})
+            {WORKSPACE_COPY.pages.count(pageCount)}
           </h2>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close pages"
+            aria-label={WORKSPACE_COPY.pages.close}
             className="inline-flex h-10 w-10 cursor-pointer items-center justify-center rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] text-slate-700 hover:bg-[#e4efff] hover:text-slate-950"
           >
             <X className="h-4 w-4" aria-hidden="true" />

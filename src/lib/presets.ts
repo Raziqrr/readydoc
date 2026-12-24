@@ -1,4 +1,5 @@
 import type { CompressionTarget, WatermarkAnchor, WatermarkLayer, WatermarkStyle } from './types';
+import { COMMON_COPY } from '../copy/common';
 
 export const WATERMARK_ANCHOR_POSITIONS: Record<WatermarkAnchor, { x: number; y: number }> = {
   tl: { x: 0.32, y: 0.3 },
@@ -30,10 +31,10 @@ export interface WatermarkTypeOption {
 }
 
 export const WATERMARK_TYPES: WatermarkTypeOption[] = [
-  { style: 'palang', label: 'Cross-line', hint: 'Parallel rails' },
-  { style: 'tiled', label: 'Tiled grid', hint: 'Repeat across page' },
-  { style: 'diagonal', label: 'Diagonal banner', hint: 'Single center slash' },
-  { style: 'stamp', label: 'Corner seal', hint: 'Boxed stamp' },
+  { style: 'palang', label: COMMON_COPY.styles.palang, hint: 'Parallel rails' },
+  { style: 'tiled', label: COMMON_COPY.styles.tiled, hint: 'Repeat across page' },
+  { style: 'diagonal', label: COMMON_COPY.styles.diagonal, hint: 'Single center slash' },
+  { style: 'stamp', label: COMMON_COPY.styles.stamp, hint: 'Boxed stamp' },
 ];
 
 /** Watermark layers a new document starts with: none, unless the page is a watermark tool. */
@@ -53,7 +54,7 @@ export function buildLayerForStyle(style: WatermarkStyle, dateText: string): Wat
   if (style === 'tiled') {
     return {
       id: createLayerId('tiled'),
-      name: 'Tiled grid',
+      name: COMMON_COPY.styles.tiled,
       enabled: true,
       style: 'tiled',
       text: 'FOR VERIFICATION ONLY',
@@ -76,7 +77,7 @@ export function buildLayerForStyle(style: WatermarkStyle, dateText: string): Wat
   if (style === 'diagonal') {
     return {
       id: createLayerId('diag'),
-      name: 'Diagonal banner',
+      name: COMMON_COPY.styles.diagonal,
       enabled: true,
       style: 'diagonal',
       text: 'CONFIDENTIAL COPY',
@@ -99,7 +100,7 @@ export function buildLayerForStyle(style: WatermarkStyle, dateText: string): Wat
   if (style === 'stamp') {
     return {
       id: createLayerId('stamp'),
-      name: 'Corner seal',
+      name: COMMON_COPY.styles.stamp,
       enabled: true,
       style: 'stamp',
       text: 'DO NOT REDISTRIBUTE',
@@ -122,7 +123,7 @@ export function buildLayerForStyle(style: WatermarkStyle, dateText: string): Wat
   }
   return {
     id: createLayerId('cross'),
-    name: 'Cross-line',
+    name: COMMON_COPY.styles.palang,
     enabled: true,
     style: 'palang',
     text: 'FOR VERIFICATION ONLY',
@@ -167,7 +168,7 @@ export const WATERMARK_COLORS = [
 ] as const;
 
 export const SIZE_TARGETS: CompressionTarget[] = [
-  { label: 'Original', maxBytes: null },
+  { label: COMMON_COPY.sizes.original, maxBytes: null },
   { label: '< 5 MB', maxBytes: 5_000_000 },
   { label: '< 2 MB', maxBytes: 2_000_000 },
   { label: '< 1 MB', maxBytes: 1_000_000 },

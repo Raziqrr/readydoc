@@ -1,5 +1,6 @@
 import { useId, useRef, useState } from 'react';
 import { ArrowRight, MoveHorizontal, ScanSearch } from 'lucide-react';
+import { LEAK_CHECKER_COPY } from '../copy/leakChecker';
 
 interface RedactionXrayDemoProps {
   onTrySample?: () => void;
@@ -101,10 +102,10 @@ export function RedactionXrayDemo({ onTrySample }: RedactionXrayDemoProps = {}) 
       <div className="mb-2.5 flex flex-wrap items-center justify-between gap-2">
         <span className="inline-flex items-center gap-1.5 rounded-lg border border-[#bdd8fc] bg-white px-2.5 py-0.5 text-[11px] font-bold text-[#155ec2]">
           <ScanSearch className="h-3.5 w-3.5" aria-hidden="true" />
-          Interactive X-Ray Demo
+          {LEAK_CHECKER_COPY.demo.title}
         </span>
         <span className="text-[11px] font-semibold text-slate-700">
-          Drag line to see behind a fake black box
+          {LEAK_CHECKER_COPY.demo.help}
         </span>
       </div>
 
@@ -115,14 +116,14 @@ export function RedactionXrayDemo({ onTrySample }: RedactionXrayDemoProps = {}) 
             splitPct <= 5 ? 'opacity-40' : 'opacity-100'
           }`}
         >
-          Black box
+          {LEAK_CHECKER_COPY.demo.cover}
         </span>
         <span
           className={`rounded-lg border border-[#155ec2] bg-white px-2 py-0.5 text-[#155ec2] transition-opacity ${
             splitPct >= 95 ? 'opacity-40' : 'opacity-100'
           }`}
         >
-          What Ctrl+F sees
+          {LEAK_CHECKER_COPY.demo.search}
         </span>
       </div>
 
@@ -167,7 +168,7 @@ export function RedactionXrayDemo({ onTrySample }: RedactionXrayDemoProps = {}) 
           </div>
 
           <label htmlFor={sliderId} className="sr-only">
-            Compare fake black box overlay (left) with underlying selectable PDF text (right)
+            {LEAK_CHECKER_COPY.demo.slider}
           </label>
           <input
             id={sliderId}
@@ -227,7 +228,7 @@ export function RedactionXrayDemo({ onTrySample }: RedactionXrayDemoProps = {}) 
 
       <div className="mt-3 flex flex-wrap items-center justify-between gap-2">
         <p className="text-[11px] font-medium text-slate-700">
-          Synthetic example · ReadyDoc flattens pixels so no text remains to copy.
+          {LEAK_CHECKER_COPY.demo.note}
         </p>
         {onTrySample && (
           <button
@@ -235,7 +236,7 @@ export function RedactionXrayDemo({ onTrySample }: RedactionXrayDemoProps = {}) 
             onClick={onTrySample}
             className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-slate-900 bg-white px-3 py-1.5 text-xs font-bold text-slate-950 shadow-[0_2px_0_#0f172a] transition-colors hover:bg-[#ffde59]"
           >
-            Test real leaky PDF
+            {LEAK_CHECKER_COPY.demo.trySample}
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
           </button>
         )}
