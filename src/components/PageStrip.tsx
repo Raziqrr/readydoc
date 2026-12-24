@@ -9,7 +9,7 @@ import {
   FilePlus2,
   Trash2,
 } from 'lucide-react';
-import { doesLayerApplyToPage } from '../lib/compositor';
+import { doesLayerPrintOnPage } from '../lib/compositor';
 import type { DocumentPage, WatermarkLayer } from '../lib/types';
 
 interface PageStripProps {
@@ -210,7 +210,7 @@ export function PageStrip({
               const index = windowStart + offsetIdx;
               const isActive = page.id === activeId;
               const activeLayerCount = layers.filter((l) =>
-                doesLayerApplyToPage(l, page, index, pages.length)
+                doesLayerPrintOnPage(l, page, index, pages.length)
               ).length;
 
               return (

@@ -1,4 +1,5 @@
 ---
+import { currentYear } from '../lib/currentYear';
 import { getOfflineProofContent, type OfflineProofVariant } from '../lib/offlineProof';
 
 interface Props {
@@ -7,7 +8,8 @@ interface Props {
 }
 
 const { variant = 'about', compact = false } = Astro.props;
-const content = getOfflineProofContent(variant);
+const builtYear = currentYear();
+const content = getOfflineProofContent(variant, builtYear);
 ---
 
 <section
@@ -23,7 +25,7 @@ const content = getOfflineProofContent(variant);
         >
           {content.heading}
         </h2>
-        <p class="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
+        <p data-built-year={builtYear} class="mt-1 text-xs leading-relaxed text-slate-600 sm:text-sm">
           {content.subtitle}
         </p>
       </div>
@@ -77,6 +79,8 @@ const content = getOfflineProofContent(variant);
 </section>
 
 <script>
+  import { currentYear } from '../lib/currentYear';
+
   function syncOfflineProofStatus() {
     const pills = document.querySelectorAll<HTMLElement>('[data-offline-pill]');
     if (pills.length === 0) return;
@@ -111,7 +115,19 @@ const content = getOfflineProofContent(variant);
     }
   }
 
+  /** Pages are built ahead of time, so after New Year the built year is behind until the next deploy. */
+  function syncYear(): void {
+    const year = currentYear();
+    for (const el of document.querySelectorAll<HTMLElement>('[data-built-year]')) {
+      const { builtYear } = el.dataset;
+      if (!builtYear || year <= Number(builtYear)) continue; // a wrong clock must not turn the year back
+      el.textContent = (el.textContent ?? '').replace(builtYear, String(year));
+      el.dataset.builtYear = String(year);
+    }
+  }
+
   if (typeof window !== 'undefined') {
+    syncYear();
     syncOfflineProofStatus();
     window.addEventListener('online', syncOfflineProofStatus);
     window.addEventListener('offline', syncOfflineProofStatus);

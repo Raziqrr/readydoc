@@ -6,7 +6,7 @@ import {
   PRE_EXPORT_FINDING,
   PRE_EXPORT_SEVERITY,
 } from '../src/lib/preExportCheck';
-import { describePageWarning } from '../src/lib/preExportCopy';
+import { describePageWarning, PRE_EXPORT_COPY } from '../src/lib/preExportCopy';
 import type { PiiMatch, PiiPageScanResult } from '../src/lib/pii/types';
 import type { DocumentPage, RedactionBox } from '../src/lib/types';
 
@@ -286,5 +286,14 @@ describe('ensureScans', () => {
         throw new Error('worker died');
       })
     ).rejects.toThrow('worker died');
+  });
+});
+
+describe('receipt wording', () => {
+  it('says where the secrets are, so it cannot contradict the check of the file itself', () => {
+    expect(PRE_EXPORT_COPY.exportedAnyway(1)).toBe('Exported with 1 secret still readable on the page');
+    expect(PRE_EXPORT_COPY.exportedAnyway(2)).toBe('Exported with 2 secrets still readable on the page');
+    expect(PRE_EXPORT_COPY.exportedAnyway(0)).toBe('Exported without a finished leak check');
+    expect(PRE_EXPORT_COPY.fileCheckPassed).toBe('No copyable text or metadata');
   });
 });

@@ -922,7 +922,7 @@ export const GUIDES: GuideEntry[] = [
     description:
       'ReadyDoc edits PDFs in your browser; Smallpdf, iLovePDF and Adobe upload them. Compare data exposure, redaction, EXIF removal, sign-up and offline use.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
+    updatedAt: '2026-12-23',
     readMinutes: 4,
     ctaLabel: 'Open Zero-Upload Studio',
     sections: [
@@ -935,11 +935,11 @@ export const GUIDES: GuideEntry[] = [
           headers: ['Capability / Safeguard', 'ReadyDoc (Client-Side Browser RAM)', 'Typical Cloud PDF Tools (Server-Side)'],
           rows: [
             ['Where files are processed', '100% locally in your browser via HTML Canvas, PDF.js & pdf-lib', 'Uploaded over HTTPS to vendor cloud servers for processing'],
-            ['Network bytes uploaded', '0 bytes uploaded during editing or export', 'Full PDF or photo transferred to external server storage'],
+            ['File bytes uploaded', '0 bytes uploaded during editing or export', 'Full PDF or photo transferred to external server storage'],
             ['Redaction safety', 'Pixel-flattened cover boxes overwrite raster pixels; 0 text layer left', 'Drawing shapes or highlights often keeps hidden text selectable unless paid redaction flattens it'],
             ['Camera EXIF / GPS stripping', 'Automatic on every export via Canvas bitmap re-encoding', 'Varies by tool; compressed downloads can retain metadata unless explicitly stripped'],
             ['Task caps & account walls', 'Unlimited free tasks, no account or email required', 'Commonly enforces daily free task caps, queues, or sign-up gates'],
-            ['Offline capability', 'Works with Wi-Fi / airplane mode on after initial load (PWA cache)', 'Requires active internet connection for upload and download'],
+            ['Offline capability', 'Works with Wi-Fi off or in airplane mode after the first load (PWA cache)', 'Requires active internet connection for upload and download'],
           ],
         },
         links: [
@@ -982,7 +982,7 @@ export const GUIDES: GuideEntry[] = [
     description:
       'Why black boxes and blur in a PDF can still leak ID or account numbers, and how flattening each page to pixels removes the hidden text for good.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
+    updatedAt: '2026-12-23',
     readMinutes: 4,
     ctaLabel: 'Open Permanent Redaction Tool',
     sections: [
@@ -1007,7 +1007,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: 'How does ReadyDoc verify that a redacted PDF has no leaks?',
         summary:
-          'ReadyDoc overwrites covered coordinates onto a fresh HTML Canvas before encoding exported PDFs without Author or Creator metadata. Before saving, ReadyDoc also runs a post-export check inspecting text streams, annotations, and EXIF tags and blocks download if any leak appears.',
+          'ReadyDoc overwrites covered coordinates onto a fresh HTML Canvas before encoding exported PDFs without Author or Creator metadata. After building the file, ReadyDoc checks it for copyable text, annotations, and EXIF tags. If anything is left, it warns you and lets you decide before you download.',
         bullets: [
           '1. Automatic PII scan highlights emails, phone numbers, Luhn card digits, IBANs, and ID numbers locally for one-click covering.',
           '2. Export flattens every page to raster pixels—removing selectable text and camera GPS coordinates.',

@@ -325,7 +325,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     const pdfPath = await pdfDownload.path();
     const outPdf = readFileSync(pdfPath!);
     expect(outPdf.subarray(0, 5).toString()).toBe('%PDF-');
-    await expect(page.getByText(/No hidden text or metadata/i)).toBeVisible();
+    await expect(page.getByText(/No copyable text or metadata/i)).toBeVisible();
   });
 
   test('flags a secret on page 2 before export without any manual scan, then fixes it and exports a clean file', async ({
@@ -394,7 +394,8 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
       check.getByRole('button', { name: /^Export anyway$/i }).click(),
     ]);
     expect(overridden.suggestedFilename()).toMatch(/\.pdf$/);
-    await expect(page.getByText(/Exported with 1 secret still readable/i)).toBeVisible();
+    await expect(page.getByText(/Exported with 1 secret still readable on the page/i)).toBeVisible();
+    await expect(page.getByText(/No copyable text or metadata/i)).toBeVisible();
 
     // Turning the check off removes the pause entirely.
     await check.getByRole('checkbox', { name: /Check for leaks before export/i }).uncheck();
@@ -473,10 +474,10 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     const alert = page.getByTestId('pre-export-check').getByRole('alert');
     await alert.getByRole('button', { name: /^Hide it$/i }).click();
     await Promise.all([page.waitForEvent('download'), download.click()]);
-    await expect(page.getByText(/No hidden text or metadata/i)).toBeVisible();
+    await expect(page.getByText(/No copyable text or metadata/i)).toBeVisible();
 
     await page.getByRole('button', { name: /^Undo$/i }).first().click();
-    await expect(page.getByText(/No hidden text or metadata/i)).toHaveCount(0);
+    await expect(page.getByText(/No copyable text or metadata/i)).toHaveCount(0);
     await expect(page.getByText(/Earlier version/i)).toBeVisible();
 
     await download.click();
@@ -568,6 +569,51 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await goToPage(2);
     await expect(ignore).toHaveCount(0);
     await expect(ignoredNote).toBeVisible();
+  });
+
+  test('says so when the selected watermark has no words left to print', async ({ page }) => {
+    await openPdfInStudio(page, ['My own file']);
+    const hint = page.getByText('This watermark is empty. Add text to show it.');
+    const style = page.getByLabel('Type', { exact: true });
+    const properties = page.locator('aside[aria-label="Properties"]');
+    await properties.getByRole('button', { name: /^Tiled grid$/i }).click();
+    await page.getByLabel('Date stamp').fill('');
+    await expect(hint).toHaveCount(0);
+    const pageBadge = page.getByTitle('1 watermark active');
+    await expect(pageBadge).toBeVisible();
+
+    await page.getByLabel('Watermark text').fill('');
+    await expect(hint).toBeVisible();
+    await expect(pageBadge).toHaveCount(0); // the page list must not promise a mark that is not printed
+    await style.selectOption('palang'); // its two lines are still on the page
+    await expect(hint).toHaveCount(0);
+    await expect(pageBadge).toBeVisible();
+    const moveMark = page.getByRole('button', { name: /^Move mark$/i });
+    await expect(moveMark).toBeVisible();
+    await style.selectOption('stamp');
+    await expect(hint).toBeVisible();
+    await expect(moveMark).toHaveCount(0); // there is no mark to drag
+    await page.getByLabel('Watermark text').fill('FOR ACME ONLY');
+    await expect(hint).toHaveCount(0);
+    await expect(moveMark).toBeVisible();
+
+    await page.getByLabel('Watermark text').fill('');
+    await expect(hint).toHaveCount(1);
+    await page.getByLabel('Watermark text').blur();
+    await page.keyboard.press('ArrowRight');
+    await expect(hint.filter({ visible: true })).toHaveCount(2); // the arrow keys say why nothing moves
+  });
+
+  test('shows the current year in the offline test without a new deploy', async ({ page }) => {
+    const nextYear = new Date().getFullYear() + 1;
+    await page.clock.setFixedTime(new Date(nextYear, 0, 1, 9));
+    await page.goto('/about/');
+    await expect(page.getByText(`Verify in ${nextYear} that your files are never uploaded`)).toBeVisible();
+
+    await page.clock.setFixedTime(new Date(2001, 0, 1)); // a wrong clock
+    await page.reload();
+    await expect(page.getByText(/Verify in 2001/)).toHaveCount(0);
+    await expect(page.getByText(/Verify in 20\d\d that your files are never uploaded/)).toBeVisible();
   });
 
   test('keeps the keyboard user in place when export pauses and when the warning is settled', async ({ page }) => {

@@ -6,6 +6,7 @@ export const stampRenderer: WatermarkLayerRenderer = {
   draw(ctx: Canvas2DLike, bounds: RenderBounds, layer: WatermarkLayer): void {
     const scale = getReferenceScale(bounds);
     const lines = buildLayerLines(layer);
+    if (lines.length === 0) return;
     const fontPx = Math.max(9, Math.round(layer.fontSize * 0.85 * scale));
     const padX = fontPx * 0.85;
     const padY = fontPx * 0.6;

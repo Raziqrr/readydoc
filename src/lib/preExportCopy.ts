@@ -32,8 +32,8 @@ export const PRE_EXPORT_COPY = {
   hideAll: (n: number) => (n === 1 ? 'Hide it' : `Hide all ${n}`),
   exportAnyway: 'Export anyway',
   exportedAnyway: (secrets: number) =>
-    secrets > 0 ? `Exported with ${count(secrets, 'secret', 'secrets')} still readable` : 'Exported without a finished leak check',
-  fileCheckPassed: 'No hidden text or metadata',
+    secrets > 0 ? `Exported with ${count(secrets, 'secret', 'secrets')} still readable on the page` : 'Exported without a finished leak check',
+  fileCheckPassed: 'No copyable text or metadata',
   retry: 'Try again',
   dismiss: 'Close',
 } as const;

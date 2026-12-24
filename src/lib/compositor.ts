@@ -3,6 +3,7 @@ import { purgeCanvas } from './canvasLifecycle';
 import { getOrientedDimensions, normalizeRect, scaleDimensionsToMaxEdge } from './geometry';
 import { REDACTION_RENDERERS, sampleBoxPerimeterBackground } from './redact/registry';
 import { WATERMARK_RENDERERS } from './watermark/registry';
+import { isLayerBlank } from './watermark/textFormat';
 
 /**
  * Parses human page range expressions (e.g., "1-3, 5, 10-12", "odd", "even") into 1-based page numbers.
@@ -77,6 +78,16 @@ export function doesLayerApplyToPage(
     return false;
   }
   return true;
+}
+
+/** True when the layer leaves a mark on the page: it applies there and has something to draw. */
+export function doesLayerPrintOnPage(
+  layer: WatermarkLayer,
+  page: DocumentPage,
+  pageIndex?: number,
+  totalPages?: number
+): boolean {
+  return doesLayerApplyToPage(layer, page, pageIndex, totalPages) && !isLayerBlank(layer);
 }
 
 export interface RenderPageOptions {
@@ -164,7 +175,7 @@ export function renderPageToCanvas(
 
   // 3. Draw modular watermark layers in order for matching page scope.
   for (const layer of layers) {
-    if (!doesLayerApplyToPage(layer, page, pageIndex, totalPages)) continue;
+    if (!doesLayerPrintOnPage(layer, page, pageIndex, totalPages)) continue;
     const renderer = WATERMARK_RENDERERS[layer.style];
     if (!renderer) continue;
     renderer.draw(ctx, bounds, layer);

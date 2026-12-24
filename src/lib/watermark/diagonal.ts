@@ -6,6 +6,7 @@ export const diagonalRenderer: WatermarkLayerRenderer = {
   draw(ctx: Canvas2DLike, bounds: RenderBounds, layer: WatermarkLayer): void {
     const scale = getReferenceScale(bounds);
     const lines = buildLayerLines(layer);
+    if (lines.length === 0) return;
     const fontPx = Math.max(12, Math.round(layer.fontSize * 1.25 * scale));
 
     ctx.save();
