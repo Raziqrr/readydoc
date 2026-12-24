@@ -6,6 +6,7 @@ export const tiledRenderer: WatermarkLayerRenderer = {
   draw(ctx: Canvas2DLike, bounds: RenderBounds, layer: WatermarkLayer): void {
     const scale = getReferenceScale(bounds);
     const lines = buildLayerLines(layer);
+    if (lines.length === 0) return;
     const fontPx = Math.max(9, Math.round(layer.fontSize * scale));
     const diagonal = Math.hypot(bounds.width, bounds.height);
 

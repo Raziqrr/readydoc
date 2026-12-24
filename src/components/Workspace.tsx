@@ -43,6 +43,8 @@ import {
 import { SessionRamVault, type SealedPayload } from '../lib/ramVault';
 import type { LockedPdfPromptFile } from '../lib/ingest';
 import { doesLayerApplyToPage } from '../lib/compositor';
+import { isLayerBlank } from '../lib/watermark/textFormat';
+import { STAGE_COPY } from '../copy/stage';
 import {
   clamp01,
   fitCropRectToAspectRatio,
@@ -1157,6 +1159,10 @@ export function Workspace({
     }
     if (!doesLayerApplyToPage(activeLayer, activePage, activeIndex, pages.length)) {
       showStatusToast(`Active layer does not apply to page ${activeIndex + 1}.`);
+      return;
+    }
+    if (isLayerBlank(activeLayer)) {
+      showStatusToast(STAGE_COPY.emptyWatermark);
       return;
     }
     if (activeLayer.style === 'tiled') {

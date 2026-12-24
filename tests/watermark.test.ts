@@ -3,6 +3,7 @@ import { purgeCanvas, runWithMemoryStepDown } from '../src/lib/canvasLifecycle';
 import { doesLayerApplyToPage, parsePageRange, renderPageToCanvas } from '../src/lib/compositor';
 import { buildLayerForStyle, WATERMARK_PRESETS } from '../src/lib/presets';
 import type { Canvas2DLike, CanvasFactory, CanvasLike, DocumentPage, WatermarkLayer, WatermarkStyle } from '../src/lib/types';
+import { WATERMARK_RENDERERS } from '../src/lib/watermark/registry';
 import { isLayerBlank } from '../src/lib/watermark/textFormat';
 
 function createMockCanvasFactory() {
@@ -360,6 +361,14 @@ describe('watermarks without any words', () => {
     const blank = { ...buildLayerForStyle(style, ''), ...NO_WORDS };
     expect(drawnWith({ ...blank, recipient: 'Acme Bank' }).words).toContain('TO: Acme Bank');
     expect(drawnWith({ ...blank, dateText: '23 Dec 2026' }).words).toContain('23 Dec 2026');
+  });
+
+  it.each(['tiled', 'diagonal', 'stamp'] as const)('draws nothing even when its renderer is called directly (%s)', (style) => {
+    const { factory, drawCalls } = createMockCanvasFactory();
+    const ctx = factory.create(800, 600).getContext('2d')!;
+    drawCalls.length = 0;
+    WATERMARK_RENDERERS[style].draw(ctx, { width: 800, height: 600 }, { ...buildLayerForStyle(style, ''), ...NO_WORDS });
+    expect(drawCalls).toEqual([]);
   });
 
   it('treats a switched-off date as no words', () => {

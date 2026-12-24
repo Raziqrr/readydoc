@@ -588,10 +588,20 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await style.selectOption('palang'); // its two lines are still on the page
     await expect(hint).toHaveCount(0);
     await expect(pageBadge).toBeVisible();
+    const moveMark = page.getByRole('button', { name: /^Move mark$/i });
+    await expect(moveMark).toBeVisible();
     await style.selectOption('stamp');
     await expect(hint).toBeVisible();
+    await expect(moveMark).toHaveCount(0); // there is no mark to drag
     await page.getByLabel('Watermark text').fill('FOR ACME ONLY');
     await expect(hint).toHaveCount(0);
+    await expect(moveMark).toBeVisible();
+
+    await page.getByLabel('Watermark text').fill('');
+    await expect(hint).toHaveCount(1);
+    await page.getByLabel('Watermark text').blur();
+    await page.keyboard.press('ArrowRight');
+    await expect(hint.filter({ visible: true })).toHaveCount(2); // the arrow keys say why nothing moves
   });
 
   test('shows the current year in the offline test without a new deploy', async ({ page }) => {

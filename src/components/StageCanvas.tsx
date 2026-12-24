@@ -31,7 +31,7 @@ import {
   type ProjectedPiiSuggestion,
 } from '../lib/pii/projection';
 import { browserCanvasFactory, canvasToBlob, purgeCanvas } from '../lib/canvasLifecycle';
-import { doesLayerApplyToPage, renderPageToCanvas } from '../lib/compositor';
+import { doesLayerApplyToPage, doesLayerPrintOnPage, renderPageToCanvas } from '../lib/compositor';
 import { isLayerBlank } from '../lib/watermark/textFormat';
 import { STAGE_COPY } from '../copy/stage';
 import {
@@ -330,7 +330,9 @@ export function StageCanvas({
     activeLayer && doesLayerApplyToPage(activeLayer, page, pageIndex, totalPages)
   );
   const canDragWatermarkHere =
-    toolMode === 'preview' && Boolean(activeLayer) && activeLayer?.style !== 'tiled' && activeLayerVisibleHere;
+    toolMode === 'preview' &&
+    activeLayerVisibleHere &&
+    Boolean(activeLayer && activeLayer.style !== 'tiled' && !isLayerBlank(activeLayer));
 
   const watermarkSuppressionReason: { text: string; action?: 'unmute' | 'showLayer' } | null =
     toolMode === 'preview' && activeLayer
@@ -700,7 +702,7 @@ export function StageCanvas({
       const srcEntry = sourceCacheRef.current;
       const effectivePage: DocumentPage = { ...page };
       const hasWatermarks = layers.some((l) =>
-        doesLayerApplyToPage(l, effectivePage, pageIndex, totalPages)
+        doesLayerPrintOnPage(l, effectivePage, pageIndex, totalPages)
       );
       if (
         hasWatermarks &&
