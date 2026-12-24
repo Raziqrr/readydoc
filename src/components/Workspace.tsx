@@ -174,6 +174,7 @@ export interface WorkspaceProps {
 const MAX_HISTORY = 40;
 const DEFAULT_CROP_RECT: NormalizedRect = { x: 0.08, y: 0.08, width: 0.84, height: 0.84 };
 const FULL_CROP_RECT: NormalizedRect = { x: 0, y: 0, width: 1, height: 1 };
+const NOTHING_IGNORED: ReadonlySet<string> = new Set();
 const INTAKE_REDACT_STYLES: Array<{
   id: Extract<PresetThumbKind, 'solid-black' | 'solid-white' | 'auto-bg' | 'pixelate'>;
   label: string;
@@ -455,6 +456,13 @@ export function Workspace({
   const activePiiScan = activePage ? piiScansByPage[activePage.id] ?? null : null;
   const activePiiSuggestions = useMemo(
     () => projectPiiSuggestions(activePiiScan?.matches, activePage, ignoredPiiSet),
+    [activePiiScan, activePage, ignoredPiiSet]
+  );
+  const activeIgnoredPiiIds = useMemo(
+    () =>
+      projectPiiSuggestions(activePiiScan?.matches, activePage, NOTHING_IGNORED)
+        .map(({ id }) => id)
+        .filter((id) => ignoredPiiSet.has(id)),
     [activePiiScan, activePage, ignoredPiiSet]
   );
 
@@ -3177,7 +3185,7 @@ export function Workspace({
               piiScanResult={activePiiScan}
               piiSuggestions={activePiiSuggestions}
               piiScanning={piiScanning}
-              hasIgnoredPii={ignoredPiiIds.length > 0}
+              ignoredPiiCount={activeIgnoredPiiIds.length}
               onScanPii={() => void handleScanActivePagePii()}
               onApplyPiiSuggestion={handleApplyPiiSuggestion}
               onApplyAllPii={handleApplyAllPii}
@@ -3186,8 +3194,8 @@ export function Workspace({
                 setIgnoredPiiIds((prev) => (prev.includes(id) ? prev : [...prev, id]));
                 noteContentChange();
               }}
-              onResetIgnoredPii={() => {
-                setIgnoredPiiIds([]);
+              onShowIgnoredPii={() => {
+                setIgnoredPiiIds((prev) => prev.filter((id) => !activeIgnoredPiiIds.includes(id)));
                 noteContentChange();
               }}
               leakNotice={leakNotice}

@@ -95,6 +95,58 @@ describe('Client-side PII detector (#17)', () => {
     expect(scan.matches.some((m) => m.maskedPreview.includes('12-16'))).toBe(false);
   });
 
+  it('gives a find the same ID on every scan, and never the same ID as another find', async () => {
+    const pdf = await PDFDocument.create();
+    const font = await pdf.embedFont(StandardFonts.Helvetica);
+    // The same header on both pages: same kind, same place, but two separate finds.
+    for (let i = 0; i < 2; i += 1) {
+      pdf.addPage([612, 792]).drawText('Contact: desk@example.com', { x: 72, y: 700, size: 12, font });
+    }
+    const sourceBlob = new Blob([new Uint8Array(await pdf.save())], { type: 'application/pdf' });
+    const pages = [1, 2].map(
+      (pdfPageNumber): DocumentPage => ({
+        id: `pg-${pdfPageNumber}`,
+        sourceName: 'letter.pdf',
+        sourceType: 'pdf',
+        sourceBlob,
+        pdfPageNumber,
+        width: 612,
+        height: 792,
+        thumbnailUrl: '',
+        prep: { rotation: 0, crop: null },
+        redactions: [],
+        applyWatermark: true,
+      })
+    );
+    const legacyPdfJs = () =>
+      import('pdfjs-dist/legacy/build/pdf.mjs') as unknown as Promise<typeof import('pdfjs-dist')>;
+    const scanIds = async () => {
+      const scans = await scanDocumentPagesForPii(pages, legacyPdfJs);
+      return pages.map((page) => scans[page.id].matches.map((match) => match.id));
+    };
+
+    const [first, second] = [await scanIds(), await scanIds()];
+    expect(first.map((ids) => ids.length)).toEqual([1, 1]);
+    expect(second).toEqual(first);
+    expect(first[0][0]).not.toBe(first[1][0]);
+    expect(first.flat().join()).not.toMatch(/desk|example/);
+  });
+
+  it('keeps two secrets at the same place apart, and word searches apart from detected finds', () => {
+    const rawRect = { x: 0.2, y: 0.3, width: 0.3, height: 0.02 };
+    const runs = [
+      { text: 'desk@example.com', rawRect },
+      { text: 'other@example.org', rawRect, atomic: true }, // a form field over the page text
+    ];
+    const ids = buildPiiMatchesFromRuns(runs).map((match) => match.id);
+    expect(ids).toHaveLength(2);
+    expect(new Set(ids).size).toBe(2);
+    expect(buildPiiMatchesFromRuns(runs).map((match) => match.id)).toEqual(ids);
+
+    const [keyword] = buildKeywordMatchesFromRuns(runs, 'desk@example.com');
+    expect(ids).not.toContain(keyword.id);
+  });
+
   it('reports hasTextLayer=false cleanly for flat image pages', async () => {
     const imagePage: DocumentPage = {
       id: 'pg-img-1',

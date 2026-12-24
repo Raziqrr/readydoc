@@ -142,6 +142,14 @@ function countDarkPreviewPixels(page: import('@playwright/test').Page): Promise<
   );
 }
 
+/** Opens a page and waits until its tool responds: a file chosen before hydration is lost. */
+async function openReady(page: import('@playwright/test').Page, route: string) {
+  await page.goto(route);
+  await page.waitForLoadState('networkidle');
+  // A quiet network is not enough on a busy machine; Astro drops this attribute once the tool runs.
+  await expect(page.locator('astro-island[ssr]')).toHaveCount(0, { timeout: 15_000 });
+}
+
 /** Opens the studio on a PDF with the given page texts, in a desktop window. */
 async function openPdfInStudio(
   page: import('@playwright/test').Page,
@@ -149,8 +157,7 @@ async function openPdfInStudio(
   { height = 840, route = '/', beforeUpload = async () => {} } = {}
 ) {
   await page.setViewportSize({ width: 1280, height });
-  await page.goto(route);
-  await page.waitForLoadState('networkidle'); // the studio must be hydrated before a file is chosen
+  await openReady(page, route);
   await beforeUpload();
   await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
     name: 'fixture.pdf',
@@ -188,7 +195,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
       }
     });
 
-    await page.goto('/');
+    await openReady(page, '/');
     await expect(page.getByRole('button', { name: /Choose files/i })).toBeVisible();
 
     trackingUserWork = true;
@@ -245,7 +252,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await openReady(page, '/');
 
     const overflow = await page.evaluate(
       () => document.documentElement.scrollWidth > window.innerWidth + 1
@@ -281,16 +288,26 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await page.keyboard.press('Escape');
     await page.locator('nav[aria-label="Studio tools"]').getByRole('button', { name: /^Hide$/i }).click();
     await page.getByRole('button', { name: /Find private text|Re-scan page/i }).first().click();
+    const rescanBtn = page.getByRole('button', { name: 'Re-scan page' });
+    await expect(rescanBtn).toBeEnabled(); // the button reads "Scanning…" until the scan is done
     await expect(page.getByRole('button', { name: /Hide all/i }).first()).toBeVisible();
-    const skipBtn = page.getByRole('button', { name: /^Ignore /i }).first();
-    await expect(skipBtn).toBeVisible();
+    const ignoreButtons = page.getByRole('button', { name: /^Ignore /i });
+    await expect(ignoreButtons).toHaveCount(2); // the email and the phone number
+    const skipBtn = page.getByRole('button', { name: /^Ignore Email/i });
     const skipBox = await skipBtn.boundingBox();
     expect(skipBox?.height ?? 0).toBeGreaterThanOrEqual(32);
     await skipBtn.click();
+    await expect(skipBtn).toHaveCount(0);
+
+    // Scanning again must not bring back a find the user ignored.
+    await rescanBtn.click();
+    await expect(rescanBtn).toBeEnabled();
+    await expect(ignoreButtons).toHaveCount(1);
+    await expect(skipBtn).toHaveCount(0);
 
     await page.locator('nav[aria-label="Studio tools"]').getByRole('button', { name: /^Export$/i }).click();
 
-    // Page 1 still holds an email and a phone number nobody covered, so the leak check pauses the download.
+    // A phone number and another page's email are still uncovered, so the leak check pauses the download.
     const check = page.getByTestId('pre-export-check');
     await page.getByRole('button', { name: /Download PDF/i }).first().click();
     await expect(check.getByRole('alert')).toContainText(/still readable/i);
@@ -299,7 +316,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await expect(check.getByText(/still readable/i)).toBeInViewport({ ratio: 1 });
     await check.getByText(/still readable/i).click({ trial: true });
     await check.getByRole('button', { name: /^Hide all/i }).click();
-    await expect(check.getByText(/no readable secrets found/i)).toBeVisible();
+    await expect(check.getByText(/1 secret kept readable/i)).toBeVisible(); // the ignored email
 
     const [pdfDownload] = await Promise.all([
       page.waitForEvent('download'),
@@ -315,9 +332,8 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/');
+    await openReady(page, '/');
 
-    await page.waitForLoadState('networkidle'); // the studio must be hydrated before a file is chosen
     const pdfBytes = await buildSyntheticPdf({
       pageTexts: ['Quarterly summary. Nothing private on this page.', 'Card: 4111 1111 1111 1111'],
     });
@@ -359,9 +375,8 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/');
+    await openReady(page, '/');
 
-    await page.waitForLoadState('networkidle'); // the studio must be hydrated before a file is chosen
     const pdfBytes = await buildSyntheticPdf({ pageTexts: ['Contact: jane.tan@example.com'] });
     await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
       name: 'contact.pdf',
@@ -509,8 +524,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     };
     const layerRow = page.locator('aside[aria-label="Properties"]').getByText(/^Pg 1/);
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/');
-    await page.waitForLoadState('networkidle');
+    await openReady(page, '/');
     await page.getByRole('button', { name: /^Try sample ID$/i }).first().click();
     await expect(layerRow).toBeVisible();
 
@@ -521,6 +535,39 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     await page.getByRole('button', { name: /(delete|remove).*(page|sample)/i }).first().click();
     await expect(layerRow).toHaveCount(0);
     await expect(page.getByText(/FOR VERIFICATION ONLY/i).filter({ visible: true })).toHaveCount(0);
+  });
+
+  test('brings back finds ignored by mistake, on this page only, while others are still listed', async ({ page }) => {
+    await openPdfInStudio(page, [
+      'Contact: jane@example.com Phone: +65 9123 4567',
+      'Contact: tom@example.com',
+    ]);
+    const properties = page.locator('aside[aria-label="Properties"]');
+    const ignore = properties.getByRole('button', { name: /^Ignore /i });
+    const ignoredNote = properties.getByText(/^You ignored 1 find on this page/);
+    const goToPage = (number: number) => page.getByRole('button', { name: new RegExp(`^Select page ${number}:`) }).click();
+    await page.getByRole('tab', { name: /^Hide/i }).click();
+    await expect(properties.getByRole('button', { name: /^Re-scan page$/i })).toBeEnabled();
+
+    await goToPage(2);
+    await expect(ignore).toHaveCount(1);
+    await ignore.click();
+    await expect(ignoredNote).toBeVisible();
+    await expect(properties.getByText(/patterns matched auto-scan/i)).toHaveCount(0); // one did match
+
+    await goToPage(1);
+    await expect(ignore).toHaveCount(2);
+    await expect(ignoredNote).toHaveCount(0);
+    await ignore.first().click();
+    await expect(ignore).toHaveCount(1);
+    await expect(ignoredNote).toBeVisible();
+    await properties.getByRole('button', { name: /^Show again$/i }).press('Enter');
+    await expect(ignore).toHaveCount(2);
+    await expect(properties.getByRole('button', { name: /^Re-scan page$/i })).toBeFocused(); // keyboard users keep their place
+
+    await goToPage(2);
+    await expect(ignore).toHaveCount(0);
+    await expect(ignoredNote).toBeVisible();
   });
 
   test('keeps the keyboard user in place when export pauses and when the warning is settled', async ({ page }) => {
@@ -589,7 +636,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1440, height: 900 });
-    await page.goto('/', { waitUntil: 'networkidle' });
+    await openReady(page, '/');
 
     const pngBuf = await createTransparentPngBuffer(page);
     await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
@@ -647,7 +694,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/');
+    await openReady(page, '/');
 
     // 1. Over-budget PNG -> trigger Download anyway -> draw box -> verify stale banner disappears
     const noisyPng = await createHighEntropyPngBuffer(page);
@@ -706,7 +753,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/check-pdf-redaction/', { waitUntil: 'networkidle' });
+    await openReady(page, '/check-pdf-redaction/');
 
     // 1. Clean AES-256 PDF -> unlock -> shows Safe Security Graphic & verified bypass protections list
     const cleanRaw = await buildSyntheticPdf({ pageTexts: [] });
@@ -747,7 +794,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
     // 3. Trivial "1234" PDF with selectable text -> LeakChecker cracks it offline, shows Open without password,
     // enters Studio on Hide & Crop (Redact) tab, and preserves Protect PDF with password checked on Export tab.
-    await page.goto('/check-pdf-redaction/', { waitUntil: 'networkidle' });
+    await openReady(page, '/check-pdf-redaction/');
     const trivialLocked = await createEncryptedSamplePdf('1234', 'Trivial Secret: bob@example.com');
     await page
       .locator('input[type="file"][aria-label*="Choose a PDF or photo"]')
@@ -771,7 +818,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/');
+    await openReady(page, '/');
 
     const pngBuf = await createTransparentPngBuffer(page);
     await page.locator('input[type="file"][aria-label="Choose documents"]').setInputFiles({
@@ -811,7 +858,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     page,
   }) => {
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/');
+    await openReady(page, '/');
 
     await page.getByRole('button', { name: /Try sample ID/i }).click();
     await expect(page.getByTitle('Crop page area (C)')).toBeVisible();
@@ -862,7 +909,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
       { width: 320, height: 740, mobile: true },
     ]) {
       await page.setViewportSize({ width: vp.width, height: vp.height });
-      await page.goto('/');
+      await openReady(page, '/');
       const slider = page.locator('input[type="range"]').first();
       await expect(slider).toBeAttached();
       const handle = page.locator('input[type="range"] + div [role="presentation"]').first();
@@ -914,7 +961,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
     // Mobile tab switch auto-closes expanded preset panel
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto('/');
+    await openReady(page, '/');
     const mobileToggle = page.locator('[aria-controls="rd-intake-presets"]');
     await mobileToggle.click();
     await expect(mobileToggle).toHaveAttribute('aria-expanded', 'true');
@@ -934,7 +981,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
     });
 
     await page.setViewportSize({ width: 320, height: 740 });
-    await page.goto('/check-pdf-redaction/', { waitUntil: 'networkidle' });
+    await openReady(page, '/check-pdf-redaction/');
     await expect(page.getByText('Interactive X-Ray Demo')).toBeVisible();
 
     const overflow = await page.evaluate(
@@ -963,9 +1010,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
   }) => {
     await context.grantPermissions(['clipboard-read', 'clipboard-write']);
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/watermark-id-online/#purpose=Tenancy+KYC&recipient=Acme+Realty&style=tiled', {
-      waitUntil: 'networkidle',
-    });
+    await openReady(page, '/watermark-id-online/#purpose=Tenancy+KYC&recipient=Acme+Realty&style=tiled');
 
     // Hash is stripped immediately from URL bar after reading
     await expect(page.getByText('Pre-filled from request link')).toBeVisible();
@@ -1000,9 +1045,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
     // Test Clear + intake request-link builder on a fresh intake load
     await page.goto('/', { waitUntil: 'networkidle' });
-    await page.goto('/watermark-id-online/#purpose=Visa+Only&recipient=Embassy', {
-      waitUntil: 'networkidle',
-    });
+    await openReady(page, '/watermark-id-online/#purpose=Visa+Only&recipient=Embassy');
     await expect(page.getByText('Pre-filled from request link')).toBeVisible();
     await page.getByRole('button', { name: /^Clear$/i }).click();
     await expect(page.getByText('Pre-filled from request link')).toHaveCount(0);
@@ -1023,7 +1066,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
   test('shows calm next-step actions on fresh export receipt and resets cleanly', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 840 });
-    await page.goto('/');
+    await openReady(page, '/');
     await page.getByRole('button', { name: /Try sample ID/i }).click();
     await expect(page.getByRole('tab', { name: /^Export$/i })).toBeVisible();
     await page.getByRole('tab', { name: /^Export$/i }).click();

@@ -48,6 +48,9 @@ import type {
 export const MAX_VALIDATED_MATCHES_PER_LINE = 200;
 export const MAX_SCAN_ITERATIONS_PER_LINE = 1000;
 
+/** Stands in for the page ID when text runs are scanned without a page. */
+const LOOSE_RUNS_PAGE_ID = 'runs';
+
 export interface PiiScanOptions {
   /** Places match boundaries by glyph width. Defaults to equal-width characters. */
   measurer?: TextWidthMeasurer;
@@ -106,7 +109,10 @@ interface RunSlice {
   tolerance: EdgeInsets;
 }
 
-interface MatchCandidate extends PiiMatch {
+/** A find before it gets its ID, which depends on the other finds of the page. */
+type UnidentifiedMatch = Omit<PiiMatch, 'id'>;
+
+interface MatchCandidate extends UnidentifiedMatch {
   parts: PiiMatchPart[];
   priority: number;
   crossesLines: boolean;
@@ -117,10 +123,26 @@ interface MatchCandidate extends PiiMatch {
   variant: string;
 }
 
-function makeMatchId(category: string, rect: { x: number; y: number }): string {
-  const rx = Math.round(rect.x * 1000);
-  const ry = Math.round(rect.y * 1000);
-  return `pii-${category}-${rx}-${ry}-${Math.random().toString(36).slice(2, 6)}`;
+/**
+ * Names finds by page, kind and place, so a find keeps its ID when the page is scanned again and
+ * stays ignored. The page is part of it because a repeated header sits at the same place on every
+ * page. IDs never contain the text that was found.
+ */
+function identifyMatches(
+  matches: readonly UnidentifiedMatch[],
+  pageId: string,
+  kindOf: (match: UnidentifiedMatch) => string
+): PiiMatch[] {
+  const seen = new Map<string, number>();
+  return matches.map((match) => {
+    const x = Math.round(match.rawRect.x * 1000);
+    const y = Math.round(match.rawRect.y * 1000);
+    const place = `pii-${pageId}-${kindOf(match)}-${x}-${y}`;
+    // A form field can hold another secret than the page text under it.
+    const count = (seen.get(place) ?? 0) + 1;
+    seen.set(place, count);
+    return { id: count === 1 ? place : `${place}-${count}`, ...match };
+  });
 }
 
 function isVerticalDir(dir: TextRunDirection | undefined): boolean {
@@ -589,7 +611,6 @@ function collectPiiCandidates(
 
         accepted += 1;
         candidates.push({
-          id: makeMatchId(rule.category, placed.rawRect),
           category: rule.category,
           label: rule.label,
           maskedPreview: rule.mask(matchedText),
@@ -640,7 +661,8 @@ function byRelevance(a: MatchCandidate, b: MatchCandidate): number {
 
 function scanPiiMatchesInternal(
   runs: PdfTextRun[],
-  measurer: TextWidthMeasurer
+  measurer: TextWidthMeasurer,
+  pageId: string
 ): { matches: PiiMatch[]; truncated: boolean } {
   const lines = buildTextLines(runs);
   const candidates: MatchCandidate[] = [];
@@ -687,27 +709,24 @@ function scanPiiMatchesInternal(
     if (!kept.some((other) => isDuplicate(item, other))) kept.push(item);
   }
 
-  return {
-    matches: kept
-      .sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x)
-      .map(({ id, category, label, maskedPreview, confidence, rawRect, parts }) => ({
-        id,
-        category,
-        label,
-        maskedPreview,
-        confidence,
-        rawRect,
-        parts,
-      })),
-    truncated,
-  };
+  const matches = kept
+    .sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x)
+    .map(({ category, label, maskedPreview, confidence, rawRect, parts }) => ({
+      category,
+      label,
+      maskedPreview,
+      confidence,
+      rawRect,
+      parts,
+    }));
+  return { matches: identifyMatches(matches, pageId, (match) => match.category), truncated };
 }
 
 /**
  * Pure line-reconstruction & ReDoS-bounded regex PII scanner over normalized PDF text runs.
  */
 export function buildPiiMatchesFromRuns(runs: PdfTextRun[], options: PiiScanOptions = {}): PiiMatch[] {
-  return scanPiiMatchesInternal(runs, options.measurer ?? charCountMeasurer).matches;
+  return scanPiiMatchesInternal(runs, options.measurer ?? charCountMeasurer, LOOSE_RUNS_PAGE_ID).matches;
 }
 
 type PdfJsModule = typeof import('pdfjs-dist');
@@ -866,13 +885,14 @@ async function extractRunsFromPdfPage(
 function scanKeywordMatchesInternal(
   runs: PdfTextRun[],
   query: string,
-  measurer: TextWidthMeasurer
+  measurer: TextWidthMeasurer,
+  pageId: string
 ): { matches: PiiMatch[]; truncated: boolean } {
   const clean = normalizeForScan(query).text.trim().toLowerCase();
   if (!clean) return { matches: [], truncated: false };
 
   const lines = buildTextLines(runs);
-  const matches: PiiMatch[] = [];
+  const matches: UnidentifiedMatch[] = [];
   let truncated = false;
 
   for (const line of lines) {
@@ -890,7 +910,6 @@ function scanKeywordMatchesInternal(
       const placed = buildSpanParts(segments, idx, spanEnd, measurer);
       if (placed) {
         matches.push({
-          id: makeMatchId('keyword', placed.rawRect),
           category: 'national-id',
           label: 'Keyword match',
           maskedPreview: lineText.slice(idx, spanEnd),
@@ -904,10 +923,9 @@ function scanKeywordMatchesInternal(
     }
   }
 
-  return {
-    matches: matches.sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x),
-    truncated,
-  };
+  matches.sort((a, b) => a.rawRect.y - b.rawRect.y || a.rawRect.x - b.rawRect.x);
+  // Named apart from detected finds: ignoring one of those must never hide a word the user searches for.
+  return { matches: identifyMatches(matches, pageId, () => 'keyword'), truncated };
 }
 
 /**
@@ -919,7 +937,7 @@ export function buildKeywordMatchesFromRuns(
   query: string,
   options: PiiScanOptions = {}
 ): PiiMatch[] {
-  return scanKeywordMatchesInternal(runs, query, options.measurer ?? charCountMeasurer).matches;
+  return scanKeywordMatchesInternal(runs, query, options.measurer ?? charCountMeasurer, LOOSE_RUNS_PAGE_ID).matches;
 }
 
 interface PageVisit {
@@ -1027,8 +1045,8 @@ export async function scanDocumentPagesForPii(
     pages,
     pdfjsLoader,
     async (page, { runs, textItemCount, annotationTextCount, annotationPictureCount, hasPicture, loadMeasuredRuns }) => {
-      let scanned = scanPiiMatchesInternal(runs, measurer);
-      if (scanned.matches.length > 0) scanned = scanPiiMatchesInternal(await loadMeasuredRuns(), measurer);
+      let scanned = scanPiiMatchesInternal(runs, measurer, page.id);
+      if (scanned.matches.length > 0) scanned = scanPiiMatchesInternal(await loadMeasuredRuns(), measurer, page.id);
       record(page, {
         hasTextLayer: textItemCount > 0,
         textItemCount,
@@ -1070,8 +1088,8 @@ export async function searchDocumentPagesForKeyword(
     pages,
     pdfjsLoader,
     async (page, { runs, loadMeasuredRuns }) => {
-      let res = scanKeywordMatchesInternal(runs, query, measurer);
-      if (res.matches.length > 0) res = scanKeywordMatchesInternal(await loadMeasuredRuns(), query, measurer);
+      let res = scanKeywordMatchesInternal(runs, query, measurer, page.id);
+      if (res.matches.length > 0) res = scanKeywordMatchesInternal(await loadMeasuredRuns(), query, measurer, page.id);
       if (res.truncated) truncated = true;
       if (res.matches.length > 0) matchesByPage[page.id] = res.matches;
     },
