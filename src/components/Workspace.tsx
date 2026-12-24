@@ -12,6 +12,7 @@ import {
   FolderOpen,
   Keyboard,
   Layers,
+  Link2,
   Lock,
   Minimize2,
   Redo2,
@@ -34,6 +35,11 @@ import type {
 } from '../lib/types';
 import { LARGE_BATCH_BYTES_THRESHOLD, LARGE_BATCH_PAGE_THRESHOLD } from '../lib/constants';
 import { trackToolEvent } from '../lib/analytics';
+import {
+  buildWatermarkShareUrl,
+  MAX_PRESET_TEXT_LEN,
+  parseWatermarkPresetFromHash,
+} from '../lib/urlPresets';
 import { SessionRamVault, type SealedPayload } from '../lib/ramVault';
 import type { LockedPdfPromptFile } from '../lib/ingest';
 import { doesLayerApplyToPage } from '../lib/compositor';
@@ -226,7 +232,7 @@ export function Workspace({
     tab: initialTab,
     toolMode: initialToolMode === 'crop' ? 'preview' : initialToolMode,
   });
-  const handleTrySampleRef = useRef<() => void>(() => {});
+  const handleTrySampleRef = useRef<(skipSampleLayers?: boolean) => void>(() => {});
   const pointerOverCanvasRef = useRef<boolean>(false);
   const latestShortcutDispatchRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
@@ -241,6 +247,16 @@ export function Workspace({
   const [cropAspectPreset, setCropAspectPreset] = useState<CropAspectPreset>('free');
   const [mobilePagesOpen, setMobilePagesOpen] = useState<boolean>(false);
   const [mobileIntakePresetsOpen, setMobileIntakePresetsOpen] = useState<boolean>(false);
+  const [presetNotice, setPresetNotice] = useState<boolean>(false);
+  const [requestLinkOpen, setRequestLinkOpen] = useState<boolean>(false);
+  const [reqPurpose, setReqPurpose] = useState<string>('');
+  const [reqRecipient, setReqRecipient] = useState<string>('');
+  const [reqStyle, setReqStyle] = useState<WatermarkStyle>('palang');
+  const [reqCopyState, setReqCopyState] = useState<'idle' | 'copied' | 'fallback'>('idle');
+  const [reqFallbackUrl, setReqFallbackUrl] = useState<string>('');
+  const hashPresetCheckedRef = useRef<boolean>(false);
+  const applyHashPresetRef = useRef<(fromHashChange: boolean) => boolean>(() => false);
+  const reqCopyTimerRef = useRef<number | null>(null);
   const [mobileKeyboardOpen, setMobileKeyboardOpen] = useState<boolean>(false);
   const [isDesktopLg, setIsDesktopLg] = useState<boolean>(() =>
     typeof window !== 'undefined' ? window.matchMedia('(min-width: 1024px)').matches : true
@@ -638,16 +654,85 @@ export function Workspace({
   }, [errors]);
 
   useEffect(() => {
+    return () => {
+      if (reqCopyTimerRef.current !== null) window.clearTimeout(reqCopyTimerRef.current);
+    };
+  }, []);
+
+  const applyHashPreset = (fromHashChange: boolean): boolean => {
+    if (initialFiles?.length) return false;
+    const preset = parseWatermarkPresetFromHash(window.location.hash);
+    if (!preset) return false;
+    const base = buildLayerForStyle(preset.style ?? initialWatermarkStyle, formatDefaultDate());
+    const presetLayer: WatermarkLayer = {
+      ...base,
+      enabled: true,
+      text: preset.purpose || base.text,
+      recipient: preset.recipient,
+      pageScope: 'all',
+      pageIds: [],
+    };
+    if (fromHashChange && pagesRef.current.length > 0) {
+      if (cropDirty) {
+        setCropDraft(null);
+        setCropDirty(false);
+      }
+      applyStudioEdit((cur) => ({
+        ...cur,
+        layers: [presetLayer],
+        activeLayerId: presetLayer.id,
+      }));
+      noteContentChange();
+      setActiveTab('watermark');
+      setToolMode('preview');
+      showStatusToast('Watermark updated from request link.');
+    } else {
+      setHistory((cur) => ({
+        ...cur,
+        present: {
+          ...cur.present,
+          layers: [presetLayer],
+          activeLayerId: presetLayer.id,
+        },
+      }));
+      setActiveTab('watermark');
+      setToolMode('preview');
+      setPresetNotice(true);
+    }
+    try {
+      window.history.replaceState(null, '', `${window.location.pathname}${window.location.search}`);
+    } catch {
+      // Ignore restricted history contexts.
+    }
+    return true;
+  };
+  applyHashPresetRef.current = applyHashPreset;
+
+  useEffect(() => {
     const win = window as Window & {
       __rdWorkspaceHydrated?: boolean;
       __rdPendingSample?: string | null;
     };
     win.__rdWorkspaceHydrated = true;
+
+    let skipSampleLayers = false;
+    if (!hashPresetCheckedRef.current) {
+      hashPresetCheckedRef.current = true;
+      skipSampleLayers = applyHashPresetRef.current(false);
+    }
     const pending = win.__rdPendingSample;
     if (pending === 'dropzone' || pending === 'specimen') {
       win.__rdPendingSample = null;
-      handleTrySampleRef.current();
+      handleTrySampleRef.current(skipSampleLayers);
     }
+
+    const onHashChange = () => {
+      applyHashPresetRef.current(true);
+    };
+    window.addEventListener('hashchange', onHashChange);
+    return () => {
+      window.removeEventListener('hashchange', onHashChange);
+    };
   }, []);
 
   function handleResetToHome() {
@@ -682,6 +767,7 @@ export function Workspace({
     setUnlockInputs({});
     ramVaultRef.current.clearAll();
     setConfirmResetOpen(false);
+    setPresetNotice(false);
     setStatusToast(null);
     setExportStep(null);
     piiScans.reset();
@@ -776,10 +862,13 @@ export function Workspace({
     setActiveTab(tab);
     setToolMode(mode);
     setMobileIntakePresetsOpen(false);
-    if (tab !== activeTab) replaceLayers(tab === 'watermark' && initialWatermarkEnabled);
+    if (tab !== activeTab) {
+      setPresetNotice(false);
+      replaceLayers(tab === 'watermark' && initialWatermarkEnabled);
+    }
   }
 
-  async function handleTrySample() {
+  async function handleTrySample(skipSampleLayers = false) {
     if (ingesting) return;
     setErrors([]);
     if (activeTab === 'redact') {
@@ -817,7 +906,7 @@ export function Workspace({
       }
       // The sample shows the tool off, but its watermark must not reach the user's own files.
       const sampleLayers =
-        activeTab === 'watermark' && layers.length === 0
+        !skipSampleLayers && activeTab === 'watermark' && layers.length === 0
           ? startingLayers(initialWatermarkStyle, true, formatDefaultDate()).map(
               (layer): WatermarkLayer => ({ ...layer, pageScope: 'selected', pageIds: [samplePage.id] })
             )
@@ -839,8 +928,8 @@ export function Workspace({
     }
   }
 
-  handleTrySampleRef.current = () => {
-    void handleTrySample();
+  handleTrySampleRef.current = (skipSampleLayers = false) => {
+    void handleTrySample(skipSampleLayers);
   };
 
   const handleIncomingFiles = useCallback(
@@ -2303,6 +2392,166 @@ export function Workspace({
                 >
                   {ingesting ? ingestMessage ?? 'Opening…' : ''}
                 </p>
+
+                {activeTab === 'watermark' && presetNotice && (
+                  <div className="mt-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-[#bdd8fc] bg-white px-3 py-2 text-left text-[11px] text-slate-800">
+                    <span>
+                      <strong className="font-bold text-[#155ec2]">Pre-filled from request link</strong>
+                      {' — review text before exporting.'}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        replaceLayers(initialWatermarkEnabled);
+                        setPresetNotice(false);
+                      }}
+                      className="min-h-[28px] cursor-pointer rounded-lg border border-slate-200 px-2.5 py-0.5 font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
+
+                {activeTab === 'watermark' && (
+                  <div className="mt-1 w-full text-center">
+                    <button
+                      type="button"
+                      aria-expanded={requestLinkOpen}
+                      aria-controls="rd-request-link-builder"
+                      onClick={() => {
+                        setRequestLinkOpen((o) => !o);
+                        setReqCopyState('idle');
+                        setReqFallbackUrl('');
+                      }}
+                      className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#155ec2] hover:underline"
+                    >
+                      <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                      {requestLinkOpen ? 'Hide link builder' : 'Create applicant request link'}
+                    </button>
+                    {requestLinkOpen && (
+                      <div
+                        id="rd-request-link-builder"
+                        className="mt-2 space-y-2 rounded-xl border border-[#cfe2fb] bg-white p-3 text-left"
+                      >
+                        <div className="grid grid-cols-1 gap-2 sm:grid-cols-2">
+                          <div>
+                            <label
+                              htmlFor="rd-req-purpose"
+                              className="mb-0.5 block text-[11px] font-semibold text-slate-700"
+                            >
+                              Purpose text
+                            </label>
+                            <input
+                              id="rd-req-purpose"
+                              type="text"
+                              maxLength={MAX_PRESET_TEXT_LEN}
+                              value={reqPurpose}
+                              onChange={(e) => {
+                                setReqPurpose(e.target.value);
+                                setReqCopyState('idle');
+                                setReqFallbackUrl('');
+                              }}
+                              placeholder="e.g. Tenancy application"
+                              className="w-full rounded-lg border border-[#cfe2fb] px-2.5 py-1.5 text-xs text-slate-900"
+                            />
+                          </div>
+                          <div>
+                            <label
+                              htmlFor="rd-req-recipient"
+                              className="mb-0.5 block text-[11px] font-semibold text-slate-700"
+                            >
+                              Recipient
+                            </label>
+                            <input
+                              id="rd-req-recipient"
+                              type="text"
+                              maxLength={MAX_PRESET_TEXT_LEN}
+                              value={reqRecipient}
+                              onChange={(e) => {
+                                setReqRecipient(e.target.value);
+                                setReqCopyState('idle');
+                                setReqFallbackUrl('');
+                              }}
+                              placeholder="e.g. Acme Realty"
+                              className="w-full rounded-lg border border-[#cfe2fb] px-2.5 py-1.5 text-xs text-slate-900"
+                            />
+                          </div>
+                        </div>
+                        <div className="flex flex-wrap items-end justify-between gap-2">
+                          <div className="min-w-[140px]">
+                            <label
+                              htmlFor="rd-req-style"
+                              className="mb-0.5 block text-[11px] font-semibold text-slate-700"
+                            >
+                              Style
+                            </label>
+                            <select
+                              id="rd-req-style"
+                              value={reqStyle}
+                              onChange={(e) => {
+                                setReqStyle(e.target.value as WatermarkStyle);
+                                setReqCopyState('idle');
+                                setReqFallbackUrl('');
+                              }}
+                              className="w-full rounded-lg border border-[#cfe2fb] bg-white px-2 py-1.5 text-xs font-semibold text-slate-900"
+                            >
+                              {WATERMARK_TYPES.map((wt) => (
+                                <option key={wt.style} value={wt.style}>
+                                  {wt.label}
+                                </option>
+                              ))}
+                            </select>
+                          </div>
+                          <button
+                            type="button"
+                            disabled={!reqPurpose.trim() && !reqRecipient.trim()}
+                            onClick={async () => {
+                              const shareUrl = buildWatermarkShareUrl(
+                                `${window.location.origin}${window.location.pathname}`,
+                                { purpose: reqPurpose, recipient: reqRecipient, style: reqStyle }
+                              );
+                              try {
+                                if (!navigator.clipboard?.writeText) {
+                                  throw new Error('Clipboard unavailable');
+                                }
+                                await navigator.clipboard.writeText(shareUrl);
+                                setReqFallbackUrl('');
+                                setReqCopyState('copied');
+                                if (reqCopyTimerRef.current !== null) {
+                                  window.clearTimeout(reqCopyTimerRef.current);
+                                }
+                                reqCopyTimerRef.current = window.setTimeout(
+                                  () => setReqCopyState('idle'),
+                                  2200
+                                );
+                              } catch {
+                                setReqFallbackUrl(shareUrl);
+                                setReqCopyState('fallback');
+                              }
+                            }}
+                            className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900 bg-[#55abff] px-3 py-1 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:cursor-not-allowed disabled:opacity-50"
+                          >
+                            <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                            {reqCopyState === 'copied' ? 'Link copied' : 'Copy link'}
+                          </button>
+                        </div>
+                        {reqCopyState === 'fallback' && reqFallbackUrl && (
+                          <input
+                            type="text"
+                            readOnly
+                            aria-label="Generated applicant request link"
+                            value={reqFallbackUrl}
+                            onFocus={(e) => e.currentTarget.select()}
+                            className="w-full rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1.5 text-[11px] text-slate-800"
+                          />
+                        )}
+                        <p className="text-[10px] text-slate-500">
+                          Uses the URL <code className="font-mono">#hash</code> fragment — text never leaves the browser.
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                )}
               </div>
             </div>
 
@@ -2927,6 +3176,7 @@ export function Workspace({
               onDismissBlockedExport={clearPendingExport}
               onDownloadExportFile={(f) => triggerBlobDownload(f.blob, f.filename)}
               onSaveExportAsZip={() => void handleSaveSummaryAsZip()}
+              onPrepareAnotherCopy={handleResetToHome}
               onExport={() => void handleExport()}
               piiScanResult={activePiiScan}
               piiSuggestions={activePiiSuggestions}

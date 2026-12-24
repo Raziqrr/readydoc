@@ -28,6 +28,7 @@ import {
   Landmark,
   Layers,
   LayoutGrid,
+  Link2,
   Lock,
   Maximize2,
   Move,
@@ -50,6 +51,7 @@ import {
   X,
 } from 'lucide-react';
 import { layerPageNumbers } from '../lib/compositor';
+import { buildWatermarkShareUrl } from '../lib/urlPresets';
 import {
   buildMaskStarsPatch,
   getBoxListVisual,
@@ -177,6 +179,7 @@ interface InspectorPanelProps {
   onDismissBlockedExport?: () => void;
   onDownloadExportFile?: (file: { filename: string; blob: Blob }) => void;
   onSaveExportAsZip?: () => void;
+  onPrepareAnotherCopy?: () => void;
   onExport: () => void;
   piiScanResult: PiiPageScanResult | null;
   piiSuggestions: ProjectedPiiSuggestion[];
@@ -342,6 +345,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
     onDismissBlockedExport,
     onDownloadExportFile,
     onSaveExportAsZip,
+    onPrepareAnotherCopy,
     onExport,
     piiScanResult,
     piiSuggestions,
@@ -413,6 +417,40 @@ export function InspectorPanel(props: InspectorPanelProps) {
   const [customKbText, setCustomKbText] = useState<string>(() => String(currentLimitKb));
   const [editingCustomKb, setEditingCustomKb] = useState<boolean>(false);
   const [showExportPassword, setShowExportPassword] = useState<boolean>(false);
+  const [shareLinkState, setShareLinkState] = useState<'idle' | 'copied' | 'fallback'>('idle');
+  const [shareLinkFallbackUrl, setShareLinkFallbackUrl] = useState<string>('');
+  const shareTimerRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    setShareLinkState('idle');
+    setShareLinkFallbackUrl('');
+  }, [activeLayer?.id, activeLayer?.text, activeLayer?.recipient, activeLayer?.style]);
+
+  useEffect(() => {
+    return () => {
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+    };
+  }, []);
+
+  async function handleCopyRequestLink() {
+    if (!activeLayer || typeof window === 'undefined') return;
+    const shareUrl = buildWatermarkShareUrl(`${window.location.origin}${window.location.pathname}`, {
+      purpose: activeLayer.text,
+      recipient: activeLayer.recipient,
+      style: activeLayer.style,
+    });
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable');
+      await navigator.clipboard.writeText(shareUrl);
+      setShareLinkFallbackUrl('');
+      setShareLinkState('copied');
+      if (shareTimerRef.current !== null) window.clearTimeout(shareTimerRef.current);
+      shareTimerRef.current = window.setTimeout(() => setShareLinkState('idle'), 2200);
+    } catch {
+      setShareLinkFallbackUrl(shareUrl);
+      setShareLinkState('fallback');
+    }
+  }
 
   useEffect(() => {
     if (!editingCustomKb) {
@@ -891,6 +929,33 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       >
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                       </button>
+                    </div>
+                  )}
+
+                  {(activeLayer.text.trim() || activeLayer.recipient.trim()) && (
+                    <div className="space-y-1.5 border-t border-[#e2edf9] pt-2">
+                      <button
+                        type="button"
+                        onClick={() => void handleCopyRequestLink()}
+                        className="inline-flex min-h-[32px] cursor-pointer items-center gap-1.5 rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1 text-[11px] font-semibold text-[#155ec2] transition-colors hover:border-[#55abff] hover:bg-[#eef5ff]"
+                      >
+                        {shareLinkState === 'copied' ? (
+                          <Check className="h-3.5 w-3.5 text-emerald-700" aria-hidden="true" />
+                        ) : (
+                          <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
+                        )}
+                        {shareLinkState === 'copied' ? 'Link copied' : 'Copy request link'}
+                      </button>
+                      {shareLinkState === 'fallback' && shareLinkFallbackUrl && (
+                        <input
+                          type="text"
+                          readOnly
+                          aria-label="Shareable watermark request link"
+                          value={shareLinkFallbackUrl}
+                          onFocus={(e) => e.currentTarget.select()}
+                          className="w-full rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-1 text-[11px] text-slate-800"
+                        />
+                      )}
                     </div>
                   )}
                 </ModuleCard>
@@ -2582,6 +2647,30 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         );
                       })}
                     </ul>
+                  </div>
+                )}
+
+                {!receipt.outdated && (
+                  <div className="mt-2.5 flex flex-wrap items-center gap-2 border-t border-current/15 pt-2.5">
+                    <a
+                      href="/check-pdf-redaction/"
+                      target="_blank"
+                      rel="noopener"
+                      className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#155ec2] transition-colors hover:border-[#55abff] hover:bg-[#eef5ff]"
+                    >
+                      <ScanSearch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                      Verify in Leak Checker
+                    </a>
+                    {onPrepareAnotherCopy && (
+                      <button
+                        type="button"
+                        onClick={onPrepareAnotherCopy}
+                        className="inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 transition-colors hover:bg-slate-50"
+                      >
+                        <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                        Prepare another copy
+                      </button>
+                    )}
                   </div>
                 )}
               </div>

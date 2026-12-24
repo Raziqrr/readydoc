@@ -124,6 +124,10 @@ async function main() {
         failures.push(`dist/sw.js does not precache required local asset: ${requiredAsset}`);
       }
     }
+    const precachedOg = savedUrls.filter((u) => u.startsWith('og/'));
+    if (precachedOg.length > 0) {
+      failures.push(`dist/sw.js must not precache OG images: ${precachedOg.slice(0, 5).join(', ')}`);
+    }
     for (const url of savedUrls) {
       const file = join(distDir, url.endsWith('/') ? `${url}index.html` : url);
       if (!existsSync(file)) failures.push(`dist/sw.js saves a missing file: ${url}`);
@@ -231,6 +235,27 @@ async function main() {
       checkedRefCount += 1;
       if (!resolveDistPath(ref, htmlFile)) {
         failures.push(`Broken internal reference "${ref}" inside ${htmlFile.replace(distDir, 'dist')}`);
+      }
+    }
+
+    for (const metaMatch of content.matchAll(/<meta\s[^>]*>/gi)) {
+      const tag = metaMatch[0];
+      if (!/(?:^|\s)property=["']og:image["']/i.test(tag)) continue;
+      const contentMatch = tag.match(/(?:^|\s)content=["']([^"']+)["']/i);
+      if (!contentMatch) continue;
+      const ogUrl = contentMatch[1].trim();
+      if (!ogUrl.startsWith('https://readydoc.dev/og/')) continue;
+      const relOg = ogUrl.slice('https://readydoc.dev/'.length);
+      const ogPath = join(distDir, relOg);
+      if (!existsSync(ogPath)) {
+        failures.push(`Missing OG image "${relOg}" referenced by ${htmlFile.replace(distDir, 'dist')}`);
+      } else {
+        const ogBytes = statSync(ogPath).size;
+        if (ogBytes < 5_000 || ogBytes > 250_000) {
+          failures.push(
+            `OG image "${relOg}" size ${ogBytes}B out of expected 5KB-250KB bounds`
+          );
+        }
       }
     }
   }

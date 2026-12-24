@@ -48,7 +48,7 @@ const jsonLd = [
     datePublished: guide.publishedAt,
     dateModified: guide.updatedAt,
     mainEntityOfPage: canonicalArticleUrl,
-    image: 'https://readydoc.dev/og-card.png',
+    image: `https://readydoc.dev/og/guides/${guide.slug}.png`,
     author: buildOrganizationJsonLd(false),
     publisher: buildOrganizationJsonLd(false),
   },
@@ -80,6 +80,7 @@ const jsonLd = [
   title={guide.seoTitle}
   description={guide.description}
   ogType="article"
+  ogImage={`/og/guides/${guide.slug}.png`}
   jsonLd={jsonLd}
 >
   <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-5 sm:p-8">

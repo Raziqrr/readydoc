@@ -21,3 +21,6 @@
 
 /og-card.png
   Cache-Control: public, max-age=86400
+
+/og/*
+  Cache-Control: public, max-age=86400
