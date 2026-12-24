@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowRight,
@@ -239,40 +239,53 @@ function SectionHeading({
 
 function ModuleCard({
   title,
+  icon: Icon,
   badge,
+  topBorder = true,
   open,
   onToggle,
   children,
 }: {
   title: string;
+  icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>;
   badge?: string;
+  topBorder?: boolean;
   open: boolean;
   onToggle: () => void;
   children: React.ReactNode;
 }) {
+  const panelId = useId();
   return (
-    <div className="border-t border-[#e2edfc] pt-2.5">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full min-h-[34px] cursor-pointer items-center justify-between gap-2 py-1 text-left lg:min-h-0"
-      >
-        <div className="flex min-w-0 items-center gap-2">
-          <span className="font-display text-xs font-bold text-slate-900">{title}</span>
-          {badge && (
-            <span className="truncate rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[10px] font-semibold text-[#155ec2]">
-              {badge}
-            </span>
+    <div className={topBorder ? 'border-t border-[#e2edfc] pt-2.5' : ''}>
+      <h2 className="m-0 text-xs font-normal">
+        <button
+          type="button"
+          onClick={onToggle}
+          aria-expanded={open}
+          aria-controls={panelId}
+          className="flex w-full min-h-[34px] cursor-pointer items-center justify-between gap-2 py-1 text-left lg:min-h-0"
+        >
+          <div className="flex min-w-0 items-center gap-1.5">
+            {Icon && <Icon className="h-3.5 w-3.5 shrink-0 text-[#155ec2]" aria-hidden={true} />}
+            <span className="font-display text-xs font-bold text-slate-900">{title}</span>
+            {badge && (
+              <span className="max-w-[140px] truncate rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[10px] font-semibold text-[#155ec2]">
+                {badge}
+              </span>
+            )}
+          </div>
+          {open ? (
+            <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
+          ) : (
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
           )}
+        </button>
+      </h2>
+      {open && (
+        <div id={panelId} className="mt-2 space-y-2.5">
+          {children}
         </div>
-        {open ? (
-          <ChevronUp className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
-        ) : (
-          <ChevronDown className="h-3.5 w-3.5 shrink-0 text-slate-500" aria-hidden="true" />
-        )}
-      </button>
-      {open && <div className="mt-2 space-y-2.5">{children}</div>}
+      )}
     </div>
   );
 }
@@ -362,11 +375,18 @@ export function InspectorPanel(props: InspectorPanelProps) {
   } = props;
 
   const [openModules, setOpenModules] = useState<Record<string, boolean>>({
+    addLayer: true,
     scope: false,
     content: true,
     style: true,
     placement: true,
+    rotateCrop: true,
+    piiCheck: true,
+    coverStyle: true,
     boxes: (activePage?.redactions.length ?? 0) > 0,
+    fileName: true,
+    format: true,
+    fileSize: true,
   });
   const [showRecipientField, setShowRecipientField] = useState<boolean>(false);
   const [keywordQuery, setKeywordQuery] = useState<string>('');
@@ -627,9 +647,15 @@ export function InspectorPanel(props: InspectorPanelProps) {
 
         {toolMode !== 'crop' && activeTab === 'watermark' && (
           <>
-            <div>
-              <SectionHeading icon={Layers} title="Add Watermark Layer" />
-              <div className="mt-1 grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
+            <ModuleCard
+              title="Add Watermark Layer"
+              icon={Layers}
+              topBorder={false}
+              badge={layers.length > 0 ? `${layers.length} active` : undefined}
+              open={openModules.addLayer}
+              onToggle={() => toggleModule('addLayer')}
+            >
+              <div className="grid grid-cols-1 gap-1.5 min-[360px]:grid-cols-2">
                 {WATERMARK_TYPES.map((wt) => (
                   <button
                     key={wt.style}
@@ -642,7 +668,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   </button>
                 ))}
               </div>
-            </div>
+            </ModuleCard>
 
             <div className="space-y-1.5">
               {layers.map((layer) => {
@@ -1334,41 +1360,53 @@ export function InspectorPanel(props: InspectorPanelProps) {
         )}
 
         {toolMode !== 'crop' && activeTab === 'redact' && (
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="hidden lg:block">
-              <SectionHeading icon={Crop} title="Rotate & Crop" />
-              <div className="mt-1 grid grid-cols-3 gap-2">
-                <button
-                  type="button"
-                  onClick={() => onRotatePage(-90)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#e4efff]"
-                >
-                  <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
-                  -90°
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onRotatePage(90)}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#e4efff]"
-                >
-                  <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
-                  +90°
-                </button>
-                <button
-                  type="button"
-                  onClick={() => onToolModeChange('crop')}
-                  className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-bold text-slate-800 transition-colors hover:bg-[#e4efff]"
-                >
-                  <Crop className="h-3.5 w-3.5" aria-hidden="true" />
-                  Crop
-                </button>
-              </div>
+              <ModuleCard
+                title="Rotate & Crop"
+                icon={Crop}
+                topBorder={false}
+                open={openModules.rotateCrop}
+                onToggle={() => toggleModule('rotateCrop')}
+              >
+                <div className="grid grid-cols-3 gap-2">
+                  <button
+                    type="button"
+                    onClick={() => onRotatePage(-90)}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#e4efff]"
+                  >
+                    <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+                    -90°
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onRotatePage(90)}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-semibold text-slate-800 hover:bg-[#e4efff]"
+                  >
+                    <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
+                    +90°
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => onToolModeChange('crop')}
+                    className="inline-flex cursor-pointer items-center justify-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-2 text-xs font-bold text-slate-800 transition-colors hover:bg-[#e4efff]"
+                  >
+                    <Crop className="h-3.5 w-3.5" aria-hidden="true" />
+                    Crop
+                  </button>
+                </div>
+              </ModuleCard>
             </div>
 
             {(
               <>
-                <div className="space-y-2.5 border-t border-[#e2edfc] pt-3">
-                  <SectionHeading icon={ScanSearch} title="Private Text Check" />
+                <ModuleCard
+                  title="Private Text Check"
+                  icon={ScanSearch}
+                  badge={piiSuggestions.length > 0 ? `${piiSuggestions.length} found` : undefined}
+                  open={openModules.piiCheck}
+                  onToggle={() => toggleModule('piiCheck')}
+                >
 
                   {leakNotice && (
                     <div
@@ -1561,22 +1599,20 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       </>
                     )}
                   </div>
-                </div>
+                </ModuleCard>
 
-                <div className="space-y-3 border-t border-[#e2edfc] pt-3">
-                  <div className="flex items-center justify-between gap-2">
-                    <SectionHeading icon={Palette} title="Cover Box Style" />
-                    {(() => {
-                      const pageBoxes = activePage?.redactions ?? [];
-                      const selSet = new Set(selectedRedactionIds);
-                      const selCount = pageBoxes.filter((b) => selSet.has(b.id)).length;
-                      return selCount > 0 ? (
-                        <span className="tabular-nums rounded-lg bg-[#eef5ff] px-2 py-0.5 text-[11px] font-semibold text-[#155ec2]">
-                          {selCount} selected
-                        </span>
-                      ) : null;
-                    })()}
-                  </div>
+                <ModuleCard
+                  title="Cover Box Style"
+                  icon={Palette}
+                  badge={(() => {
+                    const pageBoxes = activePage?.redactions ?? [];
+                    const selSet = new Set(selectedRedactionIds);
+                    const selCount = pageBoxes.filter((b) => selSet.has(b.id)).length;
+                    return selCount > 0 ? `${selCount} selected` : undefined;
+                  })()}
+                  open={openModules.coverStyle}
+                  onToggle={() => toggleModule('coverStyle')}
+                >
 
                   {(() => {
                     const pageBoxes = activePage?.redactions ?? [];
@@ -2020,6 +2056,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       </div>
                     );
                   })()}
+                </ModuleCard>
 
                   {activePage && (() => {
                     const boxes = activePage.redactions;
@@ -2181,7 +2218,6 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       </ModuleCard>
                     );
                   })()}
-                </div>
               </>
             )}
           </div>
@@ -2192,10 +2228,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
           <fieldset
             disabled={exporting}
             aria-label="Export settings"
-            className="min-w-0 space-y-4 transition-opacity disabled:pointer-events-none disabled:opacity-60"
+            className="min-w-0 space-y-3 transition-opacity disabled:pointer-events-none disabled:opacity-60"
           >
-            <div>
-              <SectionHeading icon={FileText} title="File Name" />
+            <ModuleCard
+              title="File Name"
+              icon={FileText}
+              topBorder={false}
+              badge={!openModules.fileName ? outputFilenamePreview : undefined}
+              open={openModules.fileName}
+              onToggle={() => toggleModule('fileName')}
+            >
               <input
                 id="export-name"
                 dir="auto"
@@ -2206,16 +2248,24 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 value={baseFilename}
                 onChange={(e) => onBaseFilenameChange(e.target.value)}
                 placeholder="document-readydoc"
-                className="mt-1 w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-2 text-sm font-medium text-slate-900"
+                className="w-full rounded-xl border border-[#cfe2fb] bg-white px-2.5 py-2 text-sm font-medium text-slate-900"
               />
-              <p dir="auto" className="mt-1 truncate text-[11px] font-medium text-slate-500">
+              <p dir="auto" className="truncate text-[11px] font-medium text-slate-500">
                 Output: <span className="font-semibold text-slate-700">{outputFilenamePreview}</span>
               </p>
-            </div>
+            </ModuleCard>
 
-            <div>
-              <SectionHeading icon={FileImage} title="Format" />
-              <div className="mt-1 grid grid-cols-3 gap-2">
+            <ModuleCard
+              title="Format"
+              icon={FileImage}
+              badge={
+                exportFormat.toUpperCase() +
+                (pdfPasswordEnabled && exportFormat === 'pdf' ? ' · Locked' : '')
+              }
+              open={openModules.format}
+              onToggle={() => toggleModule('format')}
+            >
+              <div className="grid grid-cols-3 gap-2">
                 {(
                   [
                     { id: 'pdf', label: 'PDF', icon: FileText },
@@ -2301,7 +2351,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                 </div>
               )}
 
-              {onPdfPasswordEnabledChange && onPdfPasswordChange && (
+              {onPdfPasswordEnabledChange && onPdfPasswordChange && (exportFormat === 'pdf' || pdfPasswordEnabled) && (
                 <div className="mt-2.5 space-y-2 rounded-xl bg-[#f5f9ff] p-2.5">
                   {exportFormat === 'pdf' ? (
                     <>
@@ -2365,11 +2415,16 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   )}
                 </div>
               )}
-            </div>
+            </ModuleCard>
 
-            <div>
-              <SectionHeading icon={HardDrive} title="File Size" />
-              <div className="mt-1 space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
+            <ModuleCard
+              title="File Size"
+              icon={HardDrive}
+              badge={targetBytes === null ? 'Original' : `${currentLimitKb} KB`}
+              open={openModules.fileSize}
+              onToggle={() => toggleModule('fileSize')}
+            >
+              <div className="space-y-2.5 rounded-xl bg-[#f5f9ff] p-3">
                 <div className="flex items-center justify-between gap-2">
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-slate-700">
                     <SlidersHorizontal className="h-3.5 w-3.5 text-[#155ec2]" aria-hidden="true" />
@@ -2468,7 +2523,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                   </>
                 )}
               </div>
-            </div>
+            </ModuleCard>
           </fieldset>
         )}
       </div>

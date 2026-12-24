@@ -1493,16 +1493,19 @@ export function StageCanvas({
                   : 'pan-y',
               cursor: hoverCursor,
             }}
-            className={`relative inline-block select-none shadow-[0_18px_44px_rgba(15,23,42,0.16)] ${
-              isZoomedLayout ? 'm-auto shrink-0' : ''
-            }`}
+            className={`relative inline-block select-none ${
+              page.sourceType === 'image' &&
+              (page.sourceBlob.type === 'image/png' || /\.png$/i.test(page.sourceName))
+                ? 'drop-shadow-[0_16px_32px_rgba(15,23,42,0.14)]'
+                : 'shadow-[0_18px_44px_rgba(15,23,42,0.16)]'
+            } ${isZoomedLayout ? 'm-auto shrink-0' : ''}`}
           >
             <canvas
               ref={displayCanvasRef}
               className={
                 isZoomedLayout
-                  ? 'block h-full w-full rounded-[2px] bg-white'
-                  : 'block max-h-[36vh] max-w-full rounded-[2px] bg-white sm:max-h-[44vh] lg:max-h-[clamp(396px,calc(100vh-314px),716px)]'
+                  ? 'block h-full w-full rounded-[2px]'
+                  : 'block max-h-[36vh] max-w-full rounded-[2px] sm:max-h-[44vh] lg:max-h-[clamp(396px,calc(100vh-314px),716px)]'
               }
             />
 

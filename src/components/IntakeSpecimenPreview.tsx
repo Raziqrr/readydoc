@@ -277,6 +277,7 @@ export function IntakeSpecimenPreview({
     setSplitPct(pct);
   };
 
+  // Default Compress intake demo to 1 MB when `/` starts on Original (null) so savings stay visible.
   const resolvedSize = SIZE_METRICS[targetBytes ?? 1_000_000] ?? SIZE_METRICS[1_000_000];
   const redactMode: 'solid' | 'pixelate' | 'auto-bg' =
     redactionMode === 'pixelate'
@@ -385,87 +386,102 @@ export function IntakeSpecimenPreview({
                 ? renderCompressPackContent('compressed', resolvedSize)
                 : renderSpecimenCardContent(SPECIMEN_ID.portraitUrl)}
 
-            {/* Dynamic Watermark Overlays */}
-            {activeTab === 'watermark' && watermarkStyle === 'palang' && (
-              <svg viewBox="0 0 320 200" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
-                <line x1="-8" y1="92" x2="132" y2="-6" stroke="#155ec2" strokeWidth="2.6" strokeOpacity="0.88" />
-                <line x1="-8" y1="128" x2="180" y2="-6" stroke="#155ec2" strokeWidth="2.6" strokeOpacity="0.88" />
-                <text
-                  x="78"
-                  y="49"
-                  transform="rotate(-35 78 49)"
-                  fontSize="10.5"
-                  fontWeight="800"
-                  fill="#155ec2"
-                  textAnchor="middle"
-                  letterSpacing="1.2"
-                  style={{ fontFamily: 'var(--font-display)' }}
+            {/* Dynamic Watermark Overlays (clipped to the rounded card so lines reach edges cleanly) */}
+            <div className="pointer-events-none absolute inset-0 overflow-hidden rounded-xl">
+              {activeTab === 'watermark' && watermarkStyle === 'palang' && (
+                <svg
+                  viewBox="0 0 320 200"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
                 >
-                  BANK KYC ONLY
-                </text>
-              </svg>
-            )}
-
-            {activeTab === 'watermark' && watermarkStyle === 'tiled' && (
-              <svg viewBox="0 0 320 200" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
-                {[
-                  [65, 48],
-                  [175, 48],
-                  [270, 48],
-                  [45, 118],
-                  [155, 118],
-                  [255, 118],
-                  [95, 174],
-                  [215, 174],
-                ].map(([x, y], idx) => (
+                  {/* Parallel rails extend past card bounds at exact -0.7 slope (36px gap) through (78, 31.8) / (78, 67.8). */}
+                  <line x1="-120" y1="170.4" x2="220" y2="-67.6" stroke="#155ec2" strokeWidth="2.6" strokeOpacity="0.88" />
+                  <line x1="-120" y1="206.4" x2="260" y2="-59.6" stroke="#155ec2" strokeWidth="2.6" strokeOpacity="0.88" />
                   <text
-                    key={idx}
-                    x={x}
-                    y={y}
-                    transform={`rotate(-26 ${x} ${y})`}
-                    fontSize="9.5"
+                    x="78"
+                    y="49"
+                    transform="rotate(-35 78 49)"
+                    fontSize="10.5"
                     fontWeight="800"
                     fill="#155ec2"
-                    fillOpacity="0.46"
                     textAnchor="middle"
-                    letterSpacing="0.9"
+                    letterSpacing="1.2"
                     style={{ fontFamily: 'var(--font-display)' }}
                   >
-                    BANK KYC · 18 DEC
+                    BANK KYC ONLY
                   </text>
-                ))}
-              </svg>
-            )}
+                </svg>
+              )}
 
-            {activeTab === 'watermark' && watermarkStyle === 'diagonal' && (
-              <svg viewBox="0 0 320 200" aria-hidden="true" className="pointer-events-none absolute inset-0 h-full w-full">
-                <g transform="rotate(-31 160 100)">
-                  <rect x="-20" y="84" width="360" height="32" fill="#155ec2" fillOpacity="0.16" />
-                  <text
-                    x="160"
-                    y="104"
-                    fontSize="13"
-                    fontWeight="800"
-                    fill="#155ec2"
-                    fillOpacity="0.86"
-                    textAnchor="middle"
-                    letterSpacing="1.8"
-                    style={{ fontFamily: 'var(--font-display)' }}
-                  >
-                    FOR VERIFICATION ONLY
-                  </text>
-                </g>
-              </svg>
-            )}
+              {activeTab === 'watermark' && watermarkStyle === 'tiled' && (
+                <svg
+                  viewBox="0 0 320 200"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                >
+                  {[
+                    [65, 48],
+                    [175, 48],
+                    [270, 48],
+                    [45, 118],
+                    [155, 118],
+                    [255, 118],
+                    [95, 174],
+                    [215, 174],
+                  ].map(([x, y], idx) => (
+                    <text
+                      key={idx}
+                      x={x}
+                      y={y}
+                      transform={`rotate(-26 ${x} ${y})`}
+                      fontSize="9.5"
+                      fontWeight="800"
+                      fill="#155ec2"
+                      fillOpacity="0.46"
+                      textAnchor="middle"
+                      letterSpacing="0.9"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      BANK KYC · 18 DEC
+                    </text>
+                  ))}
+                </svg>
+              )}
 
-            {activeTab === 'watermark' && watermarkStyle === 'stamp' && (
-              <div className="pointer-events-none absolute right-3 bottom-8 rotate-[-4deg] rounded-lg border-2 border-[#155ec2] bg-white/90 px-2.5 py-1 text-center shadow-xs">
-                <div className="font-display text-[10px] font-bold tracking-wide text-[#155ec2]">
-                  VERIFIED · BANK KYC
+              {activeTab === 'watermark' && watermarkStyle === 'diagonal' && (
+                <svg
+                  viewBox="0 0 320 200"
+                  aria-hidden="true"
+                  className="pointer-events-none absolute inset-0 h-full w-full overflow-visible"
+                >
+                  <g transform="rotate(-31 160 100)">
+                    <rect x="-40" y="84" width="400" height="32" fill="#155ec2" fillOpacity="0.16" />
+                    <text
+                      x="160"
+                      y="104"
+                      fontSize="13"
+                      fontWeight="800"
+                      fill="#155ec2"
+                      fillOpacity="0.86"
+                      textAnchor="middle"
+                      letterSpacing="1.8"
+                      style={{ fontFamily: 'var(--font-display)' }}
+                    >
+                      FOR VERIFICATION ONLY
+                    </text>
+                  </g>
+                </svg>
+              )}
+
+              {activeTab === 'watermark' && watermarkStyle === 'stamp' && (
+                <div className="pointer-events-none absolute right-3 bottom-8 rotate-[-4deg] rounded-lg border-2 border-[#155ec2] bg-white/90 px-2.5 py-1 text-center shadow-xs">
+                  <div className="font-display text-[10px] font-bold tracking-wide text-[#155ec2]">
+                    VERIFIED · BANK KYC
+                  </div>
+                  <div className="tabular-nums text-[10px] font-semibold text-slate-600">18 DEC 2026</div>
                 </div>
-                <div className="tabular-nums text-[10px] font-semibold text-slate-600">18 DEC 2026</div>
-              </div>
-            )}
+              )}
+            </div>
           </div>
         </div>
 

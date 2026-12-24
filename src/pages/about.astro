@@ -19,7 +19,7 @@ const aboutJsonLd = [
 
 <BaseLayout
   title="About ReadyDoc — Private Browser Document Prep"
-  description="Free browser-local watermarking, permanent cover-box redaction, cropping, and portal size compression without file uploads."
+  description="How ReadyDoc runs watermarking, permanent cover-box redaction, EXIF stripping, and PDF compression in your browser with zero file uploads."
   jsonLd={aboutJsonLd}
 >
   <article class="pop-card mx-auto max-w-3xl space-y-6 rounded-2xl p-6 sm:p-8">
@@ -93,9 +93,14 @@ const aboutJsonLd = [
       >
         Open ReadyDoc Studio →
       </a>
-      <a href="/guides/" class="text-xs font-bold text-[#155ec2] hover:underline">
-        Read preparation guides →
-      </a>
+      <div class="flex flex-wrap items-center gap-4">
+        <a href="/guides/readydoc-vs-cloud-pdf-tools/" class="text-xs font-bold text-slate-700 hover:text-[#155ec2] hover:underline">
+          ReadyDoc vs. cloud PDF tools →
+        </a>
+        <a href="/guides/" class="text-xs font-bold text-[#155ec2] hover:underline">
+          Read preparation guides →
+        </a>
+      </div>
     </div>
   </article>
 </BaseLayout>
