@@ -696,7 +696,7 @@ export function Workspace({
       noteContentChange();
       setActiveTab('watermark');
       setToolMode('preview');
-      showStatusToast('Watermark updated from request link.');
+      showStatusToast(WORKSPACE_COPY.requestLink.updated);
     } else {
       setHistory((cur) => ({
         ...cur,
@@ -2411,8 +2411,8 @@ export function Workspace({
                 {activeTab === 'watermark' && presetNotice && (
                   <div className="mt-2 flex w-full flex-wrap items-center justify-between gap-2 rounded-xl border border-[#bdd8fc] bg-white px-3 py-2 text-left text-[11px] text-slate-800">
                     <span>
-                      <strong className="font-bold text-[#155ec2]">Pre-filled from request link</strong>
-                      {' — review text before exporting.'}
+                      <strong className="font-bold text-[#155ec2]">{WORKSPACE_COPY.requestLink.prefilled}</strong>
+                      {WORKSPACE_COPY.requestLink.review}
                     </span>
                     <button
                       type="button"
@@ -2422,7 +2422,7 @@ export function Workspace({
                       }}
                       className="min-h-[28px] cursor-pointer rounded-lg border border-slate-200 px-2.5 py-0.5 font-bold text-slate-700 hover:bg-slate-50"
                     >
-                      Clear
+                      {WORKSPACE_COPY.requestLink.clear}
                     </button>
                   </div>
                 )}
@@ -2441,7 +2441,7 @@ export function Workspace({
                       className="inline-flex min-h-[28px] cursor-pointer items-center gap-1 rounded-lg px-2 py-0.5 text-[11px] font-semibold text-[#155ec2] hover:underline"
                     >
                       <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                      {requestLinkOpen ? 'Hide link builder' : 'Create applicant request link'}
+                      {requestLinkOpen ? WORKSPACE_COPY.requestLink.close : WORKSPACE_COPY.requestLink.open}
                     </button>
                     {requestLinkOpen && (
                       <div
@@ -2454,7 +2454,7 @@ export function Workspace({
                               htmlFor="rd-req-purpose"
                               className="mb-0.5 block text-[11px] font-semibold text-slate-700"
                             >
-                              Purpose text
+                              {WORKSPACE_COPY.requestLink.purpose}
                             </label>
                             <input
                               id="rd-req-purpose"
@@ -2466,7 +2466,7 @@ export function Workspace({
                                 setReqCopyState('idle');
                                 setReqFallbackUrl('');
                               }}
-                              placeholder="e.g. Tenancy application"
+                              placeholder={WORKSPACE_COPY.requestLink.purposePlaceholder}
                               className="w-full rounded-lg border border-[#cfe2fb] px-2.5 py-1.5 text-xs text-slate-900"
                             />
                           </div>
@@ -2475,7 +2475,7 @@ export function Workspace({
                               htmlFor="rd-req-recipient"
                               className="mb-0.5 block text-[11px] font-semibold text-slate-700"
                             >
-                              Recipient
+                              {WORKSPACE_COPY.requestLink.recipient}
                             </label>
                             <input
                               id="rd-req-recipient"
@@ -2487,7 +2487,7 @@ export function Workspace({
                                 setReqCopyState('idle');
                                 setReqFallbackUrl('');
                               }}
-                              placeholder="e.g. Acme Realty"
+                              placeholder={WORKSPACE_COPY.requestLink.recipientPlaceholder}
                               className="w-full rounded-lg border border-[#cfe2fb] px-2.5 py-1.5 text-xs text-slate-900"
                             />
                           </div>
@@ -2498,7 +2498,7 @@ export function Workspace({
                               htmlFor="rd-req-style"
                               className="mb-0.5 block text-[11px] font-semibold text-slate-700"
                             >
-                              Style
+                              {WORKSPACE_COPY.requestLink.style}
                             </label>
                             <select
                               id="rd-req-style"
@@ -2547,21 +2547,22 @@ export function Workspace({
                             className="inline-flex min-h-[34px] cursor-pointer items-center gap-1.5 rounded-lg border border-slate-900 bg-[#55abff] px-3 py-1 text-xs font-bold text-slate-950 hover:bg-[#70b9ff] disabled:cursor-not-allowed disabled:opacity-50"
                           >
                             <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
-                            {reqCopyState === 'copied' ? 'Link copied' : 'Copy link'}
+                            {reqCopyState === 'copied' ? COMMON_COPY.linkCopied : WORKSPACE_COPY.requestLink.copy}
                           </button>
                         </div>
                         {reqCopyState === 'fallback' && reqFallbackUrl && (
                           <input
                             type="text"
                             readOnly
-                            aria-label="Generated applicant request link"
+                            aria-label={WORKSPACE_COPY.requestLink.label}
                             value={reqFallbackUrl}
                             onFocus={(e) => e.currentTarget.select()}
                             className="w-full rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1.5 text-[11px] text-slate-800"
                           />
                         )}
                         <p className="text-[10px] text-slate-500">
-                          Uses the URL <code className="font-mono">#hash</code> fragment — text never leaves the browser.
+                          {WORKSPACE_COPY.requestLink.privacyBefore} <code className="font-mono">#hash</code>{' '}
+                          {WORKSPACE_COPY.requestLink.privacyAfter}
                         </p>
                       </div>
                     )}

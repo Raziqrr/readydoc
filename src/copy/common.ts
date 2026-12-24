@@ -45,6 +45,7 @@ export const COMMON_COPY = {
     under2mb: 'Under 2 MB',
     under5mb: 'Under 5 MB',
   },
+  linkCopied: 'Link copied',
   files: (count: number) => `${count} files`,
   downloadTitle: 'Download exported file (Ctrl+S)',
   mutedOnPage: (page: number) => `Watermarks muted on page ${page}.`,

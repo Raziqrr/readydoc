@@ -33,6 +33,15 @@ export const LEAK_CHECKER_COPY = {
     checkingSample: 'Checking sample…',
     trySample: 'Test with leaky sample PDF',
   },
+  demo: {
+    title: 'Interactive X-Ray Demo',
+    help: 'Drag line to see behind a fake black box',
+    cover: 'Black box',
+    search: 'What Ctrl+F sees',
+    slider: 'Compare fake black box overlay (left) with underlying selectable PDF text (right)',
+    note: 'Synthetic example · ReadyDoc flattens pixels so no text remains to copy.',
+    trySample: 'Test real leaky PDF',
+  },
   password: {
     requiredFor: (name: string) => `Password required for ${name}`,
     rejected: 'That password was rejected. Try again — passwords are sealed in browser RAM only.',

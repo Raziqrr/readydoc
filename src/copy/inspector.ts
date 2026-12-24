@@ -82,6 +82,8 @@ export const INSPECTOR_COPY = {
     removeDate: 'Remove date',
     title: 'Text & Tags',
     empty: 'Empty',
+    copyLink: 'Copy request link',
+    linkLabel: 'Shareable watermark request link',
   },
   style: {
     type: 'Type',
@@ -222,6 +224,8 @@ export const INSPECTOR_COPY = {
     overLimit: ' · over limit',
     flagged: ' · flagged',
     download: 'Download',
+    verify: 'Verify in Leak Checker',
+    another: 'Prepare another copy',
   },
   anchor: {
     topLeft: 'Top Left',

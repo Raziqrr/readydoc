@@ -974,13 +974,13 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         ) : (
                           <Link2 className="h-3.5 w-3.5" aria-hidden="true" />
                         )}
-                        {shareLinkState === 'copied' ? 'Link copied' : 'Copy request link'}
+                        {shareLinkState === 'copied' ? COMMON_COPY.linkCopied : INSPECTOR_COPY.text.copyLink}
                       </button>
                       {shareLinkState === 'fallback' && shareLinkFallbackUrl && (
                         <input
                           type="text"
                           readOnly
-                          aria-label="Shareable watermark request link"
+                          aria-label={INSPECTOR_COPY.text.linkLabel}
                           value={shareLinkFallbackUrl}
                           onFocus={(e) => e.currentTarget.select()}
                           className="w-full rounded-lg border border-[#cfe2fb] bg-[#f5f9ff] px-2 py-1 text-[11px] text-slate-800"
@@ -2730,7 +2730,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                       className="inline-flex min-h-[36px] flex-1 items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-[#cfe2fb] bg-white px-2.5 py-1.5 text-[11px] font-bold text-[#155ec2] transition-colors hover:border-[#55abff] hover:bg-[#eef5ff]"
                     >
                       <ScanSearch className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                      Verify in Leak Checker
+                      {INSPECTOR_COPY.receipt.verify}
                     </a>
                     {onPrepareAnotherCopy && (
                       <button
@@ -2739,7 +2739,7 @@ export function InspectorPanel(props: InspectorPanelProps) {
                         className="inline-flex min-h-[36px] flex-1 cursor-pointer items-center justify-center gap-1.5 whitespace-nowrap rounded-lg border border-slate-300 bg-white px-2.5 py-1.5 text-[11px] font-bold text-slate-800 transition-colors hover:bg-slate-50"
                       >
                         <RotateCcw className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                        Prepare another copy
+                        {INSPECTOR_COPY.receipt.another}
                       </button>
                     )}
                   </div>
