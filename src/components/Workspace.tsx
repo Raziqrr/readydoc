@@ -2581,7 +2581,7 @@ export function Workspace({
             setDragOver(false);
             if (e.dataTransfer.files) handleIncomingFiles(e.dataTransfer.files);
           }}
-          className={`rd-enter space-y-2 lg:space-y-3 ${
+          className={`rd-enter space-y-1.5 lg:space-y-3 ${
             !mobileKeyboardOpen ? 'pb-[calc(5.25rem+env(safe-area-inset-bottom))] lg:pb-0' : ''
           }`}
         >
@@ -2591,11 +2591,11 @@ export function Workspace({
           </h1>
 
           {/* Compact single-row Mobile Studio Top Bar (no Download at top — lives in bottom dock) */}
-          <div className="pop-card flex min-h-[48px] items-center justify-between gap-2 rounded-2xl px-2 py-1 lg:hidden">
+          <div className="pop-card flex min-h-[44px] items-center justify-between gap-2 rounded-2xl px-2 py-0.5 lg:hidden">
             <button
               type="button"
               onClick={() => setConfirmResetOpen((open) => !open)}
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-[#e4efff]"
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-2.5 py-1 text-xs font-bold text-slate-700 hover:bg-[#e4efff]"
             >
               <ArrowLeft className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
               <span>Back</span>
@@ -2607,7 +2607,7 @@ export function Workspace({
               onClick={() => setMobilePagesOpen(true)}
               aria-expanded={mobilePagesOpen}
               aria-haspopup="dialog"
-              className="inline-flex min-h-[40px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1.5 text-xs font-bold text-slate-900 hover:bg-[#e4efff]"
+              className="inline-flex min-h-[36px] cursor-pointer items-center gap-1.5 rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] px-3 py-1 text-xs font-bold text-slate-900 hover:bg-[#e4efff]"
             >
               <Layers className="h-3.5 w-3.5 shrink-0 text-[#155ec2]" aria-hidden="true" />
               <span>Pages</span>
@@ -2622,7 +2622,7 @@ export function Workspace({
                 disabled={!canUndo}
                 onClick={handleUndo}
                 aria-label="Undo"
-                className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
+                className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
               >
                 <Undo2 className="h-4 w-4" aria-hidden="true" />
               </button>
@@ -2631,15 +2631,11 @@ export function Workspace({
                 disabled={!canRedo}
                 onClick={handleRedo}
                 aria-label="Redo"
-                className="inline-flex min-h-[38px] min-w-[38px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
+                className="inline-flex min-h-[34px] min-w-[36px] cursor-pointer items-center justify-center rounded-lg text-slate-700 transition-colors hover:bg-white hover:text-slate-950 disabled:cursor-default disabled:opacity-35"
               >
                 <Redo2 className="h-4 w-4" aria-hidden="true" />
               </button>
             </div>
-          </div>
-
-          <div className="flex flex-wrap items-center justify-end gap-1.5 px-1 lg:hidden">
-            <OfflineStatusPill showInstallPrompt={hasCompletedExport} />
           </div>
 
           {(ingesting || exporting || statusToast) && (
@@ -3199,6 +3195,10 @@ export function Workspace({
             />
           </div>
           </Suspense>
+
+          <div className="flex flex-wrap items-center justify-end gap-1.5 px-1 pt-1 lg:hidden">
+            <OfflineStatusPill showInstallPrompt={hasCompletedExport} />
+          </div>
 
           {!isDesktopLg && (
             <MobilePagesSheet

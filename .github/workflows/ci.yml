@@ -51,6 +51,9 @@ jobs:
       - name: Verify Build Output, CSP, Links & JSON-LD
         run: node scripts/verify-dist.mjs --json artifacts/dist-audit.json
 
+      - name: Run SEO, Meta & Guide Depth Audit
+        run: npm run audit:seo
+
       - name: Run Engine Benchmark & ReadyDoc Score Index
         run: node scripts/bench-pipeline.mjs --json artifacts/bench-report.json --min-index 60
 

@@ -159,23 +159,47 @@ export const GUIDES: GuideEntry[] = [
     description:
       'Place clean parallel diagonal lines across an ID corner with purpose, recipient, and date while keeping your photo and ID number readable.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 3,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Add Cross-Line Mark',
     sections: [
       {
         heading: '1. Place Lines Across the Corner Shoulder or White Space',
         summary:
-          'Two parallel lines at roughly -38° communicate single-use authorization immediately without blocking your face, date of birth, or document number.',
+          'Two parallel diagonal lines at roughly -38° communicate single-use authorization immediately without blocking your face, date of birth, or document number. Drag the mark into the upper-left corner or light margin space on the canvas.',
         copyTemplate: 'LOAN VERIFICATION ONLY · METRO BANK · 16 DEC 2026',
+        bullets: [
+          'In Watermark → Position & Lines, keep Corner selected next to Parallel lines for a tidy angled band, or switch to Full sheet when you want lines spanning the entire scan.',
+          'In Style, adjust Angle between -35° and -45° so the parallel lines sit cleanly across corner margins without cutting across printed numbers.',
+          'Set Stroke between 2 and 3.5 px and widen Line gap enough to frame your purpose text, recipient, and date comfortably.',
+        ],
       },
       {
-        heading: '2. Keep Biometrics and Barcodes Uncovered',
+        heading: '2. Choose Corner Rails, Full Sheet, or Tiled Grid',
         summary:
-          'Automated and human reviewers reject scans when dark ink crosses eye level, holograms, or MRZ codes. Drag the watermark directly on the ReadyDoc canvas until critical text sits clean.',
+          'Pick the style that balances readability with resistance to cropping for your specific request.',
+        table: {
+          caption: 'Watermark styles compared for ID cards and licenses',
+          headers: ['Style', 'Best for', 'Tradeoff'],
+          rows: [
+            ['Cross-line (Corner)', 'Standard ID & license checks requiring clear center fields', 'Easiest to read; keep away from face photo and MRZ/barcode'],
+            ['Cross-line (Full sheet)', 'Scanned multi-line letters, statements, or full-page IDs', 'Harder to crop out; drag carefully off key digits'],
+            ['Tiled grid', 'High-reuse-risk copies sent by email or chat', 'Covers empty areas evenly; keep opacity low (18–25%) so text stays clear'],
+          ],
+        },
+        links: [
+          { label: 'Watermark a passport bio page safely', href: '/guides/passport-copy-watermark/' },
+          { label: 'Copy-ready watermark text templates', href: '/guides/what-to-write-on-id-watermark/' },
+        ],
+      },
+      {
+        heading: '3. Keep Biometrics and Barcodes Uncovered',
+        summary:
+          'Automated and human reviewers reject scans when dark ink crosses eye level, holograms, QR codes, or MRZ strips. Drag the watermark directly on the ReadyDoc canvas until every critical field sits completely clean.',
         bullets: [
-          'Stroke weight: 2–3.5 px for crisp contrast without overpowering print.',
-          'Opacity: 45–60% crimson or cobalt reads clearly on both screens and office printers.',
+          'Opacity: 45–60% crimson or cobalt reads clearly on both phone screens and office printers without obscuring background details.',
+          'Double-sided cards: mute the watermark on page 2 (eye icon on the page thumbnail) or use Custom range "1" if the rear barcode must remain unobstructed.',
+          'Common mistake: placing a thick black bar over your signature or ID number, which forces the reviewer to ask for a fresh unmarked scan.',
         ],
       },
     ],
@@ -188,7 +212,12 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Can I apply watermarks only on the front side?',
         answer:
-          'Yes. Click the eye icon on any page card in the top strip to mute marks on that page, or set a custom page range like "1, 3-5".',
+          'Yes. Click the eye icon on any page card in the page strip (Pages sheet on mobile) to mute marks on that page, or set a custom page range like "1, 3-5".',
+      },
+      {
+        question: 'Which watermark color reads best on screen and in black-and-white print?',
+        answer:
+          'Deep cobalt blue or crimson stands out sharply against color scans on screen, while dark slate stays readable even when a recipient prints your copy in grayscale.',
       },
     ],
   },
@@ -665,32 +694,46 @@ export const GUIDES: GuideEntry[] = [
     description:
       'Ready-made watermark lines for rentals, bank accounts, job applications and online seller checks, each with the recipient and the date.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 3,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Watermark My ID',
     sections: [
       {
         heading: '1. Use the Same Three Parts Every Time',
         summary:
-          'A useful watermark says what the copy is for, who it is for, and when you sent it. A copy that names one purpose, one recipient and one date is much harder to reuse anywhere else.',
+          'A useful watermark answers three questions at a glance: what the copy is for, who requested it, and when you sent it. Tying the image to one purpose, one recipient, and one date makes it obvious if that copy shows up anywhere else.',
         copyTemplate: 'FOR [PURPOSE] ONLY · TO: [RECIPIENT] · [DATE]',
       },
       {
-        heading: '2. Pick a Line for Your Purpose',
+        heading: '2. Pick a Ready-Made Line by Scenario',
         summary:
-          'Copy the line that fits, then swap in the real recipient and today\'s date before you export.',
-        bullets: [
-          'House rental: "TENANCY APPLICATION ONLY · TO: [LANDLORD OR AGENT] · [DATE]"',
-          'Bank account: "ACCOUNT OPENING ONLY · TO: [BANK] · [DATE]"',
-          'Job application: "EMPLOYMENT VERIFICATION ONLY · TO: [COMPANY] · [DATE]"',
-          'Online seller check: "SELLER VERIFICATION ONLY · TO: [PLATFORM] · [DATE]"',
-          'Phone line: "MOBILE LINE REGISTRATION ONLY · TO: [CARRIER] · [DATE]"',
+          'Copy the template matching your situation, swap in the exact organization name and today\'s date, and export a fresh copy for each request.',
+        table: {
+          caption: 'Purpose-bound watermark templates',
+          headers: ['Scenario', 'Watermark text to paste', 'Placement tip'],
+          rows: [
+            ['Apartment rental', 'TENANCY APPLICATION ONLY · TO: [LANDLORD] · [DATE]', 'Upper corner clear of face and ID number'],
+            ['Bank account check', 'ACCOUNT OPENING ONLY · TO: [BANK] · [DATE]', 'Cross-line over light edge near portrait'],
+            ['Job onboarding', 'EMPLOYMENT VERIFICATION ONLY · TO: [COMPANY] · [DATE]', 'Add faint 20% tiled layer over empty space'],
+            ['Marketplace seller', 'SELLER VERIFICATION ONLY · TO: [PLATFORM] · [DATE]', 'Keep name and birth date sharp'],
+            ['Mobile carrier plan', 'MOBILE ACTIVATION ONLY · TO: [CARRIER] · [DATE]', 'Avoid rear barcode on page 2'],
+            ['Hotel or car rental', 'CHECK-IN COPY ONLY · TO: [PROPERTY] · [DATE]', 'Keep bottom two-line <<< MRZ completely clear'],
+          ],
+        },
+        links: [
+          { label: 'Cross-line corner watermark guide', href: '/guides/cross-line-watermark-id/' },
+          { label: 'Why watermark before sending', href: '/guides/why-watermark-id-before-sending/' },
         ],
       },
       {
-        heading: '3. Keep It Readable and Off the Key Fields',
+        heading: '3. Keep It Short, Readable, and Off Key Fields',
         summary:
-          'Write the line in capitals, keep it short enough to read at a glance, and place it so your photo, full name and ID number stay clear. Repeat it as a faint tiled layer if you want cropping to be harder.',
+          'Write the line in capitals so it stays legible even after a portal compresses the file down to 500 KB or 1 MB. Repeat it as a faint tiled layer across empty space if you want cropping to be harder, and avoid writing only vague words like COPY or CONFIDENTIAL.',
+        bullets: [
+          'Name the real recipient (for example, the agency or bank name) rather than a generic category like "Bank".',
+          'Use today\'s date so an old copy cannot pass cleanly as a new submission months later.',
+          'Never reuse one watermarked file for two different recipients; export a fresh copy each time.',
+        ],
         links: [
           { label: 'Passport bio-page safe zones', href: '/guides/passport-copy-watermark/' },
           { label: 'Watermark any PDF', href: '/watermark-pdf/' },
@@ -702,12 +745,17 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Should I write "CONFIDENTIAL" on my ID copy?',
         answer:
-          'It helps less than a specific line. "CONFIDENTIAL" does not say who the copy was for, so it can still be passed on. Name the purpose, the recipient and the date instead.',
+          'It helps less than a specific line. "CONFIDENTIAL" does not say who the copy was for, so it can still be passed on. Name the purpose, the recipient, and the date instead.',
       },
       {
         question: 'Do I need a new watermark for each recipient?',
         answer:
           'Yes. Export a fresh copy for every request, so each copy only matches the one place you sent it.',
+      },
+      {
+        question: 'Should I put my full ID number or phone number in the watermark text?',
+        answer:
+          'No. The watermark only needs the purpose, the recipient, and the date. Repeating private digits inside the watermark adds unnecessary exposure if you reuse a preset link.',
       },
     ],
   },
@@ -721,29 +769,48 @@ export const GUIDES: GuideEntry[] = [
     description:
       'An unmarked photo of a personal ID can be saved and reused by anyone who receives it. A short purpose watermark limits what that copy can be used for.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 3,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Watermark My ID',
     sections: [
       {
         heading: '1. An Unmarked Copy Works for Anyone Who Has It',
         summary:
-          'Once a personal ID photo is sent in a chat or email, it can be forwarded, saved and shown somewhere else. Nothing on a plain copy says where it was meant to go.',
-      },
-      {
-        heading: '2. A Purpose Line Ties the Copy to One Request',
-        summary:
-          'Writing the purpose, the recipient and the date across the copy makes it obvious when the same image turns up somewhere it was never sent.',
-        copyTemplate: 'TENANCY APPLICATION ONLY · TO: [AGENT] · [DATE]',
-      },
-      {
-        heading: '3. Do It Without Uploading Your Personal ID Anywhere',
-        summary:
-          'Many watermark sites ask you to upload the photo first. ReadyDoc adds the watermark inside your browser, so the image never leaves your phone or laptop.',
+          'Once a plain photo of a national ID or driver license is sent through chat, email, or a rental form, anyone holding that file can forward or save it. Common sharing moments include apartment inquiries, marketplace seller checks, telecom activations, and freelance onboarding.',
         bullets: [
-          'Open ReadyDoc and drop the personal ID photo or PDF.',
-          'Type the purpose, recipient and date.',
-          'Export and send the watermarked copy instead of the original.',
+          'If a chat account or shared inbox is compromised later, an unmarked ID scan looks identical to a brand-new submission.',
+          'Raw camera photos can also carry hidden EXIF GPS coordinates pointing to your home or office unless re-encoded through canvas export.',
+        ],
+        links: [
+          { label: 'How canvas export strips EXIF & GPS', href: '/guides/strip-exif-gps-from-id-photos/' },
+        ],
+      },
+      {
+        heading: '2. Compare Plain Copies, Generic Stamps, and Purpose Lines',
+        summary:
+          'Adding a specific purpose, recipient, and date takes a few seconds and gives the copy clear context.',
+        table: {
+          caption: 'What each type of ID copy communicates',
+          headers: ['Copy type', 'Shows intended recipient?', 'Ease of unnoticed reuse'],
+          rows: [
+            ['Unmarked original photo', 'No — blank scan', 'High — works for any unrelated request'],
+            ['Generic "CONFIDENTIAL" or "COPY"', 'No — fits anyone', 'Medium — still omits who received it and when'],
+            ['Purpose + Recipient + Date', 'Yes — names the exact request', 'Low — mismatch stands out immediately'],
+          ],
+        },
+        copyTemplate: 'TENANCY APPLICATION ONLY · TO: [AGENT] · [DATE]',
+        links: [
+          { label: 'Watermark text templates by purpose', href: '/guides/what-to-write-on-id-watermark/' },
+        ],
+      },
+      {
+        heading: '3. Add the Mark Without Uploading Your ID Anywhere',
+        summary:
+          'Many online watermarking websites ask you to upload the ID image to a remote server first. ReadyDoc processes the photo inside your browser memory, so zero document bytes are uploaded. You can confirm this in browser DevTools (Network tab) or by turning off Wi-Fi after the page loads.',
+        bullets: [
+          'Open ReadyDoc and drop the personal ID photo or PDF (or click Try sample ID to test first).',
+          'Type the purpose, recipient, and today\'s date, then drag the mark clear of your photo and ID number.',
+          'Export the prepared copy and keep your original unwatermarked scan private.',
         ],
         links: [
           { label: 'ReadyDoc vs. cloud PDF tools', href: '/guides/readydoc-vs-cloud-pdf-tools/' },
@@ -754,12 +821,17 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Will a watermark stop my personal ID from being accepted?',
         answer:
-          'Keep your photo, full name and ID number clear and most requests that only need a copy will accept it. If a recipient asks for an unmarked copy, ask them why before you send one.',
+          'Keep your photo, full name, and ID number clear and most requests that only need a copy will accept it. If a recipient asks for an unmarked copy, ask why before you send one.',
       },
       {
         question: 'Does ReadyDoc keep a copy of my personal ID?',
         answer:
-          'No. The file is processed in your browser memory and is not uploaded to any server.',
+          'No. The file is processed in your browser memory and is never uploaded to any server.',
+      },
+      {
+        question: 'What if a portal or reviewer rejects a watermarked copy?',
+        answer:
+          'First confirm the mark does not touch your photo, signature, MRZ, or ID number. If an official government agency specifically mandates a clean scan, submit only over the verified official portal.',
       },
     ],
   },

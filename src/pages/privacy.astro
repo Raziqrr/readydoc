@@ -68,7 +68,7 @@ import Breadcrumb from '../components/Breadcrumb.astro';
       <section class="space-y-2 pt-5">
         <h2 class="font-display text-lg font-bold text-slate-950">4. App Shell &amp; Offline Service Worker</h2>
         <p class="max-w-[65ch] text-base leading-[1.65] text-slate-700">
-          ReadyDoc registers a browser Service Worker (<code>/sw.js</code>) to cache public HTML routes, UI scripts, and the local PDF worker so core image and PDF preparation continues after the page loads even if your connection drops. HEIC camera files require an initial online decode load, and user document bytes are never cached.
+          ReadyDoc registers a browser Service Worker (<code>/sw.js</code>) to cache public HTML routes, UI scripts, and the local PDF worker so core image and PDF preparation continues after the page loads even if your connection drops. Browsers with native HEIC decoding work offline with zero extra download; browsers that need the fallback <code>heic-to/csp</code> decoder fetch it on demand (excluded from the Service Worker precache), and user document bytes are never cached.
         </p>
       </section>
     </div>

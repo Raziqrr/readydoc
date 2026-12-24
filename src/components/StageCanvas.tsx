@@ -1176,9 +1176,9 @@ export function StageCanvas({
   })();
 
   return (
-    <div className="pop-card flex min-w-0 flex-col gap-1.5 overflow-x-clip rounded-2xl p-2 sm:gap-2.5 sm:p-3">
+    <div className="pop-card flex min-w-0 flex-col gap-1 overflow-x-clip rounded-2xl p-1.5 sm:gap-2.5 sm:p-3">
       {/* Canvas Integrated Toolbar */}
-      <div className="flex flex-col gap-1.5 border-b border-[#e2edfc] pb-1.5 sm:pb-2">
+      <div className="flex flex-col gap-1 border-b border-[#e2edfc] pb-1 sm:gap-1.5 sm:pb-2">
         <div className="hidden min-h-[22px] items-center gap-2 text-xs xl:flex">
           <span
             dir="auto"
@@ -1202,7 +1202,7 @@ export function StageCanvas({
           )}
         </div>
 
-        <div className="flex min-h-[34px] min-w-0 flex-wrap items-center justify-between gap-1 sm:gap-1.5">
+        <div className="flex min-h-[30px] min-w-0 flex-wrap items-center justify-between gap-1 sm:min-h-[34px] sm:gap-1.5">
           {/* Direct Canvas Interaction Mode Buttons — desktop only (mobile uses single MobileBottomDock) */}
           <div className="hidden items-center gap-0.5 rounded-xl border border-[#cfe2fb] bg-[#f7faff] p-0.5 lg:flex">
             <button
@@ -1278,7 +1278,7 @@ export function StageCanvas({
                   setRedactPointerTool('pan');
                 }}
                 title="Scroll / pan page cleanly (P or hold Space)"
-                className={`inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold transition-colors sm:px-2 lg:min-h-0 lg:min-w-0 ${
+                className={`inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors sm:min-h-[30px] sm:min-w-[30px] sm:px-2 sm:py-1 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'pan'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
@@ -1296,7 +1296,7 @@ export function StageCanvas({
                   setRedactPointerTool('draw');
                 }}
                 title="Draw new cover box (B · Shift + drag to marquee select)"
-                className={`inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold transition-colors sm:px-2 lg:min-h-0 lg:min-w-0 ${
+                className={`inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors sm:min-h-[30px] sm:min-w-[30px] sm:px-2 sm:py-1 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'draw'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
@@ -1314,7 +1314,7 @@ export function StageCanvas({
                   setRedactPointerTool('select');
                 }}
                 title="Select or move cover boxes (V)"
-                className={`inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-1 text-xs font-bold transition-colors sm:px-2 lg:min-h-0 lg:min-w-0 ${
+                className={`inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center gap-1 rounded-lg px-1.5 py-0.5 text-xs font-bold transition-colors sm:min-h-[30px] sm:min-w-[30px] sm:px-2 sm:py-1 lg:min-h-0 lg:min-w-0 ${
                   effectiveRedactTool === 'select'
                     ? 'border border-slate-900 bg-[#ffde59] text-slate-950'
                     : 'text-slate-600 hover:bg-white hover:text-slate-900'
@@ -1368,7 +1368,7 @@ export function StageCanvas({
                 onClick={() => onRotatePage(-90)}
                 aria-label="Rotate left 90 degrees"
                 title="Rotate left 90° (Q)"
-                className="inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+                className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:min-w-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -1377,7 +1377,7 @@ export function StageCanvas({
                 onClick={() => onRotatePage(90)}
                 aria-label="Rotate right 90 degrees"
                 title="Rotate right 90° (E)"
-                className="inline-flex min-h-[30px] min-w-[30px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+                className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:min-w-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <RotateCw className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -1389,7 +1389,7 @@ export function StageCanvas({
                 onClick={() => setZoom((z) => Math.max(0.75, Number((z - 0.25).toFixed(2))))}
                 aria-label="Zoom out preview"
                 title="Zoom out (-)"
-                className="inline-flex min-h-[30px] min-w-[28px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+                className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <ZoomOut className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -1397,7 +1397,7 @@ export function StageCanvas({
                 type="button"
                 onClick={() => setZoom(1)}
                 title="Reset zoom to 100% (0)"
-                className="tabular-nums inline-flex min-h-[30px] min-w-[38px] cursor-pointer items-center justify-center px-1 text-[11px] font-semibold text-slate-800 hover:text-[#155ec2] sm:px-1.5 sm:text-xs lg:min-h-[24px]"
+                className="tabular-nums inline-flex min-h-[28px] min-w-[38px] cursor-pointer items-center justify-center px-1 text-[11px] font-semibold text-slate-800 hover:text-[#155ec2] sm:min-h-[30px] sm:px-1.5 sm:text-xs lg:min-h-[24px]"
               >
                 {Math.round(zoom * 100)}%
               </button>
@@ -1406,7 +1406,7 @@ export function StageCanvas({
                 onClick={() => setZoom((z) => Math.min(2, Number((z + 0.25).toFixed(2))))}
                 aria-label="Zoom in preview"
                 title="Zoom in (+)"
-                className="inline-flex min-h-[30px] min-w-[28px] cursor-pointer items-center justify-center rounded p-1 text-slate-700 transition-colors hover:bg-white lg:min-h-[24px] lg:min-w-[24px]"
+                className="inline-flex min-h-[28px] min-w-[28px] cursor-pointer items-center justify-center rounded p-0.5 text-slate-700 transition-colors hover:bg-white sm:min-h-[30px] sm:p-1 lg:min-h-[24px] lg:min-w-[24px]"
               >
                 <ZoomIn className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
@@ -1447,8 +1447,8 @@ export function StageCanvas({
           ref={stageScrollRef}
           className={
             isZoomedLayout
-              ? 'sky-scrollbar relative flex max-h-[38vh] min-h-[200px] overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-3 sm:max-h-[48vh] sm:min-h-[260px] sm:p-5 lg:h-[clamp(440px,calc(100vh-270px),760px)] lg:max-h-none lg:min-h-0 lg:p-6'
-              : 'relative flex min-h-[200px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] px-2.5 py-3 sm:min-h-[260px] sm:p-5 lg:h-[clamp(440px,calc(100vh-270px),760px)] lg:max-h-none lg:min-h-0 lg:overflow-hidden lg:p-5'
+              ? 'sky-scrollbar relative flex max-h-[38vh] min-h-[200px] overflow-auto rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-1.5 sm:max-h-[48vh] sm:min-h-[260px] sm:p-5 lg:h-[clamp(440px,calc(100vh-270px),760px)] lg:max-h-none lg:min-h-0 lg:p-6'
+              : 'relative flex min-h-[200px] items-center justify-center overflow-x-clip overflow-y-visible rounded-xl border border-[#dcebfa] bg-[#e4efff] bg-[radial-gradient(#bdd8fc_1px,transparent_1px)] [background-size:16px_16px] p-1.5 sm:min-h-[260px] sm:p-5 lg:h-[clamp(440px,calc(100vh-270px),760px)] lg:max-h-none lg:min-h-0 lg:overflow-hidden lg:p-5'
           }
         >
           <div
