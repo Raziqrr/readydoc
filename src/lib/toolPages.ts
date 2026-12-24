@@ -42,14 +42,14 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       'In the Watermark tab, pick a style: Cross-line, Tiled grid, Diagonal banner or Corner seal.',
       'Type who the copy is for, why, and today\'s date, for example "TENANCY APPLICATION ONLY · ACME REALTY · 18 DEC 2026".',
       'Drag the mark so it crosses the card but leaves your photo, name and ID number readable.',
-      'Open the Export tab, keep the 1 MB target or pick another size, and press Download.',
+      'Open the Export tab, leave File Size on Original or pick a size limit, and press Download.',
     ],
     initialTab: 'watermark',
     initialToolMode: 'preview',
     initialWatermarkStyle: 'palang',
     initialWatermarkEnabled: true,
     initialExportFormat: 'pdf',
-    initialTargetBytes: 1_000_000,
+    initialTargetBytes: null,
     visual: 'cross-line',
     highlights: [
       { label: 'Drag to place', detail: 'Position marks clear of your portrait, date of birth, or barcode.' },
@@ -85,7 +85,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'compress-pdf-under-1mb',
     title: 'Compress PDF Under 1 MB Free Offline — ReadyDoc',
     description:
-      'Shrink multi-page PDFs and high-res document photos under 500 KB, 1 MB, or 2 MB upload portal caps locally without blur.',
+      'Shrink multi-page PDFs and photos strictly under 1 MB, 500 KB, or 2 MB upload caps in your browser. Crop edges first, zero uploads.',
     badge: 'Compress < 1 MB',
     headline: 'Compress PDFs and scans strictly under 1 MB.',
     updatedAt: '2026-12-18',
@@ -127,7 +127,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'compress-pdf-under-500kb',
     title: 'Compress PDF Under 500 KB Free — ReadyDoc',
     description:
-      'Shrink heavy document photos and PDF pages strictly under a 500 KB portal cap locally while preserving crisp printed text.',
+      'Shrink heavy document photos and PDFs strictly under a 500 KB portal cap inside your browser. Crop margins first and keep text crisp.',
     badge: 'Compress < 500 KB',
     headline: 'Fit strict 500 KB upload limits locally.',
     updatedAt: '2026-12-18',
@@ -185,7 +185,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialWatermarkStyle: 'palang',
     initialWatermarkEnabled: false,
     initialExportFormat: 'pdf',
-    initialTargetBytes: 1_000_000,
+    initialTargetBytes: null,
     visual: 'flatten-redact',
     highlights: [
       { label: 'Pixel flatten', detail: 'Burns solid black, white, or custom color boxes directly into raster pixels.' },
@@ -211,7 +211,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'heic-to-pdf-offline',
     title: 'Convert HEIC to PDF Offline Free — ReadyDoc',
     description:
-      'Turn Apple HEIC and HEIF document snapshots into cropped, upright, watermarked PDFs or JPGs directly inside your browser.',
+      'Convert iPhone HEIC and HEIF document photos to clean PDFs in your browser. Fix rotation, crop edges, strip GPS, and export with no uploads.',
     badge: 'HEIC to PDF',
     headline: 'Convert iPhone HEIC document photos to clean PDFs.',
     initialTab: 'export',
@@ -263,7 +263,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialWatermarkStyle: 'palang',
     initialWatermarkEnabled: true,
     initialExportFormat: 'pdf',
-    initialTargetBytes: 1_000_000,
+    initialTargetBytes: null,
     visual: 'passport-mrz',
     highlights: [
       { label: 'Keep <<< lines clear', detail: 'Drag watermarks smoothly into upper margins away from the bottom MRZ strip.' },
@@ -298,7 +298,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialWatermarkEnabled: false,
     initialExportFormat: 'pdf',
     lockExportFormat: true,
-    initialTargetBytes: 1_000_000,
+    initialTargetBytes: null,
     visual: 'front-back',
     highlights: [
       { label: 'Drop & reorder', detail: 'Upload front, back, or supporting PDFs together and swap page order in one click.' },
@@ -324,7 +324,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'strip-exif-gps-photos',
     title: 'Strip EXIF & GPS From Photos Free — ReadyDoc',
     description:
-      'Wipe hidden home GPS coordinates, camera serial numbers, and timestamps from phone document photos before sending scans online.',
+      'Wipe hidden GPS coordinates, camera info, and timestamps from phone photos in your browser. Redraw clean JPG, PNG, or PDF files locally.',
     badge: 'Strip EXIF / GPS',
     headline: 'Wipe GPS location and camera EXIF headers privately.',
     initialTab: 'export',
@@ -393,7 +393,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'rotate-pdf',
     title: 'Rotate PDF Pages Free in Your Browser — ReadyDoc',
     description:
-      'Rotate PDF pages 90 degrees left or right, one page at a time, then save a fixed PDF. Free, private, and nothing is uploaded.',
+      'Rotate sideways PDF pages 90 degrees left or right in your browser, one page at a time, then save a fixed PDF. Free, with no file uploads.',
     badge: 'Rotate PDF',
     headline: 'Rotate sideways PDF pages and save them upright.',
     initialTab: 'redact',
@@ -493,7 +493,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'flatten-pdf',
-    title: 'Flatten PDF Free, No Uploads — ReadyDoc',
+    title: 'Flatten PDF Free in Your Browser — ReadyDoc',
     description:
       'Flatten a PDF so filled form fields, comments, stamps, and signatures become part of the page and can no longer be edited. Free and private.',
     badge: 'Flatten PDF',
@@ -563,7 +563,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'compress-pdf-to-200kb',
     title: 'Compress PDF to 200KB Free in Your Browser — ReadyDoc',
     description:
-      'Compress a PDF or scan to under 200 KB for upload forms with strict limits. Free, in-browser, and nothing is uploaded.',
+      'Compress a PDF or scan to under 200 KB for strict upload forms. Crop desk edges, check readability, and export in your browser with no uploads.',
     badge: 'Compress to 200 KB',
     headline: 'Compress a PDF to under 200 KB.',
     initialTab: 'export',
@@ -597,7 +597,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'compress-pdf-to-100kb',
     title: 'Compress PDF to 100KB Free in Your Browser — ReadyDoc',
     description:
-      'Compress a PDF or document scan to under 100 KB for strict upload limits. Free, in-browser, and nothing is uploaded.',
+      'Compress a PDF or scan to under 100 KB for strict upload forms. Crop margins, tune quality in your browser, and download with no file uploads.',
     badge: 'Compress to 100 KB',
     headline: 'Compress a PDF to under 100 KB.',
     initialTab: 'export',

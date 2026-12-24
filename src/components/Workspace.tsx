@@ -211,7 +211,7 @@ export function Workspace({
   initialToolMode = 'preview',
   initialWatermarkStyle = 'palang',
   initialWatermarkEnabled = false,
-  initialTargetBytes = 1_000_000,
+  initialTargetBytes = null,
   initialExportFormat = 'pdf',
   lockExportFormat = false,
   initialPdfPasswordEnabled = false,

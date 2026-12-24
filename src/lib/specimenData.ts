@@ -13,5 +13,5 @@ export const SPECIMEN_ID = {
   address: '42 SAMPLE AVENUE · DISTRICT 04',
   mrz: 'IDMYS880412145921<<<<<TAN<<HANNAH<<<<<',
   portraitUrl: '/specimen-portrait.jpg',
-  sampleFilename: 'sample-mock-id.jpg',
+  sampleFilename: 'sample-mock-id.png',
 } as const;

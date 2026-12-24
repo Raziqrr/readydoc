@@ -74,9 +74,9 @@ function wrapText(ctx, text, maxWidth, maxLines) {
 
   const usedWords = lines.join(' ').split(/\s+/).filter(Boolean).length;
   if (usedWords < words.length && lines.length > 0) {
-    let last = lines[lines.length - 1];
+    let last = lines[lines.length - 1].replace(/[.,;:]+$/, '');
     while (last.length > 1 && ctx.measureText(`${last}...`).width > maxWidth) {
-      last = last.slice(0, -1).trimEnd();
+      last = last.slice(0, -1).trimEnd().replace(/[.,;:]+$/, '');
     }
     lines[lines.length - 1] = `${last}...`;
   }

@@ -73,20 +73,16 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
     const ctx = canvas.getContext('2d') as unknown as CanvasRenderingContext2D;
     if (!ctx) throw new Error('Unable to create sample card canvas.');
 
-    // Outer backing + crisp card surface
-    ctx.fillStyle = '#dce8f8';
-    ctx.fillRect(0, 0, width, height);
+    // Transparent canvas backing with crisp rounded card flush to canvas edges
+    ctx.clearRect(0, 0, width, height);
 
-    drawRoundedRectPath(ctx, 32, 32, width - 64, height - 64, 34);
+    drawRoundedRectPath(ctx, 1.5, 1.5, width - 3, height - 3, 34);
     ctx.fillStyle = '#f9fbfe';
     ctx.fill();
-    ctx.lineWidth = 3;
-    ctx.strokeStyle = '#cbd5e1';
-    ctx.stroke();
 
     // Clip decorative guilloche lines inside the card border
     ctx.save();
-    drawRoundedRectPath(ctx, 32, 32, width - 64, height - 64, 34);
+    drawRoundedRectPath(ctx, 1.5, 1.5, width - 3, height - 3, 34);
     ctx.clip();
 
     ctx.globalAlpha = 0.14;
@@ -239,13 +235,19 @@ export async function createSampleMockIdPage(): Promise<DocumentPage> {
     ctx.font = '600 26px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace';
     ctx.fillText(SPECIMEN_ID.mrz, 114, 680);
 
-    const blob = await canvasToBlob(canvas, 'image/jpeg', 0.92);
+    // Outer card border stroke on top of clipped content so rounded edge stays crisp
+    drawRoundedRectPath(ctx, 1.5, 1.5, width - 3, height - 3, 34);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#cbd5e1';
+    ctx.stroke();
+
+    const blob = await canvasToBlob(canvas, 'image/png', 1);
     const thumbScale = 360 / width;
     const thumbCanvas = browserCanvasFactory.create(360, Math.round(height * thumbScale));
     try {
       const tCtx = thumbCanvas.getContext('2d');
       tCtx?.drawImage(canvas, 0, 0, thumbCanvas.width, thumbCanvas.height);
-      const thumbBlob = await canvasToBlob(thumbCanvas, 'image/jpeg', 0.72);
+      const thumbBlob = await canvasToBlob(thumbCanvas, 'image/png', 1);
       return {
         id: `sample-${Date.now()}`,
         sourceName: SPECIMEN_ID.sampleFilename,

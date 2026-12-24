@@ -81,6 +81,7 @@ export const GUIDES: GuideEntry[] = [
         links: [
           { label: 'Open the Watermark ID Card tool', href: '/watermark-id-online/' },
           { label: 'Watermark a passport copy', href: '/passport-watermark/' },
+          { label: 'Watermark any PDF', href: '/watermark-pdf/' },
         ],
       },
       {
@@ -119,7 +120,9 @@ export const GUIDES: GuideEntry[] = [
         ],
         links: [
           { label: 'Why watermark an ID before sending it', href: '/guides/why-watermark-id-before-sending/' },
+          { label: 'Passport bio-page watermark guide', href: '/guides/passport-copy-watermark/' },
           { label: 'Strip GPS and EXIF from photos', href: '/strip-exif-gps-photos/' },
+          { label: 'How canvas export strips EXIF & GPS', href: '/guides/strip-exif-gps-from-id-photos/' },
         ],
       },
     ],
@@ -154,7 +157,7 @@ export const GUIDES: GuideEntry[] = [
     title: 'Cross-Line Corner Watermarks for National IDs & Driver Licenses',
     seoTitle: 'Cross-Line Watermarks for Personal IDs — ReadyDoc',
     description:
-      'Place clean parallel diagonal lines across the corner of an ID photo with purpose and date while keeping biometric fields clear.',
+      'Place clean parallel diagonal lines across an ID corner with purpose, recipient, and date while keeping your photo and ID number readable.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
     readMinutes: 3,
@@ -237,6 +240,7 @@ export const GUIDES: GuideEntry[] = [
           { label: 'Compress PDF to 200 KB', href: '/compress-pdf-to-200kb/' },
           { label: 'Compress PDF under 500 KB', href: '/compress-pdf-under-500kb/' },
           { label: 'Compress PDF under 1 MB', href: '/compress-pdf-under-1mb/' },
+          { label: 'Reduce PDF file size (custom cap)', href: '/reduce-pdf-file-size/' },
         ],
       },
       {
@@ -249,7 +253,10 @@ export const GUIDES: GuideEntry[] = [
           'Split a long pack into two uploads.',
           'For a single page, export JPG instead of PDF if the portal accepts images.',
         ],
-        links: [{ label: 'Upload limits for common portals', href: '/guides/portal-file-caps/' }],
+        links: [
+          { label: 'Upload limits for common portals', href: '/guides/portal-file-caps/' },
+          { label: 'Combine front and back ID into one PDF', href: '/guides/combine-front-back-id-one-pdf/' },
+        ],
       },
     ],
     faqs: [
@@ -280,22 +287,58 @@ export const GUIDES: GuideEntry[] = [
     description:
       'Replace reversible PDF rectangles with irreversible flattened pixel cover boxes before sending statements for address or income checks.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 3,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Redact a Statement',
     sections: [
       {
         heading: '1. Why Normal PDF Boxes Leak Account Numbers',
         summary:
-          'Standard PDF annotation tools layer a vector rectangle above live text. Anyone receiving the file can press Ctrl+F or highlight-copy numbers right underneath.',
+          'Standard PDF annotation tools layer a vector shape on top of live characters. Anyone who receives the file can press Ctrl+F, drag-select behind the rectangle, or delete the overlay in a PDF viewer to read the hidden digits.',
+        bullets: [
+          'Keep your full name, bank logo, issue date, and home address visible when a landlord or embassy asks for proof of address or income.',
+          'Cover full IBANs, routing numbers, account numbers, and unrelated spending lines you do not need to share.',
+        ],
       },
       {
-        heading: '2. Burn Cover Boxes Directly Into Raster Pixels',
+        heading: '2. Step-by-Step Permanent Statement Redaction',
         summary:
-          'ReadyDoc draws solid fill boxes (black, white, slate, navy, or custom ink) directly onto bitmap canvas frames before assembling your new PDF.',
+          'Open the statement in the Hide & Crop tab. ReadyDoc runs locally in your browser, so your bank statement bytes never leave your device.',
         bullets: [
-          'Cover full IBAN/account digits while leaving your name, bank logo, and address visible.',
-          'Hide unrelated line-item spending before apartment or visa reviews.',
+          'Use Find private text to scan for matching patterns using deterministic detectors: Luhn-checked payment card numbers (13–19 digits), ISO 13616 MOD-97 IBANs (15–34 characters), dashed or labelled national IDs, email addresses (including obfuscated "[at]" or "[dot]" forms), and 8–15 digit phone numbers (unlabelled digit runs are flagged lower confidence so you can review them first).',
+          'Use Find & redact phrase to search and cover a specific word, account string, or employer name across every page at once.',
+          'Draw manual cover boxes by dragging across any remaining lines, then adjust with the 8 resize handles, Arrow keys, or Delete.',
+          'Open Export and choose Download. Every page is redrawn as a flat raster image inside a fresh PDF container with zero selectable text layers left.',
+        ],
+        links: [
+          { label: 'Permanent redaction vs. blur & overlays', href: '/guides/permanent-redaction-vs-pdf-blur-or-overlays/' },
+          { label: 'Check a redacted PDF for leaks', href: '/check-pdf-redaction/' },
+        ],
+      },
+      {
+        heading: '3. Choose the Right Cover Mode',
+        summary:
+          'Solid cover boxes overwrite every pixel inside the box directly on the canvas before export. Reserve blur for visual context rather than digits or short words.',
+        table: {
+          caption: 'Cover options compared for bank statements',
+          headers: ['Cover option', 'Best for', 'What happens on export'],
+          rows: [
+            ['Solid Color (Black, White, Slate, Navy, or custom)', 'Account numbers, IBANs, balances, IDs, signatures', 'Overwrites pixels completely and discards underlying vector text'],
+            ['Large-block pixel Blur (Mosaic, Smooth, Scanlines)', 'Non-sensitive background photos or visual context', 'Replaces region with coarse blocks; avoid for short digits or words'],
+            ['Standard PDF marker or rectangle overlay', 'Draft comments only', 'Unsafe for redaction: hidden text stays searchable and copyable'],
+          ],
+        },
+      },
+      {
+        heading: '4. Verify the Exported File Before Sending',
+        summary:
+          'On every export (and every split file), ReadyDoc inspects the actual serialized output bytes before saving. It checks for selectable text characters, annotation tags, PDF metadata, JPEG GPSInfo (0x8825) and XMP headers, PNG eXIf or text chunks, and raw plaintext streams on encrypted PDFs, pausing download if anything leaks.',
+        bullets: [
+          'After downloading, drop the final file into the Leak Checker page to double-check zero hidden characters and zero identifying metadata.',
+          'Because exported PDFs are flattened to images, text can no longer be selected, searched, or edited. Always keep your original unredacted statement somewhere safe.',
+        ],
+        links: [
+          { label: 'Strip camera EXIF & GPS from photo scans', href: '/guides/strip-exif-gps-from-id-photos/' },
         ],
       },
     ],
@@ -303,7 +346,17 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Can a recipient remove ReadyDoc black boxes in Preview or Acrobat?',
         answer:
-          'No. Because pages export as newly flattened images inside a fresh PDF container, underlying vector text is discarded completely.',
+          'No. Because pages export as newly flattened images inside a fresh PDF container, underlying vector text and annotation layers are discarded completely.',
+      },
+      {
+        question: 'Why should I avoid blur for bank account numbers?',
+        answer:
+          'Short digit runs and printed characters can sometimes leave recognizable shapes or width cues behind coarse blur. Solid Color boxes (Black, White, Slate, or Navy) remove all visual trace cleanly.',
+      },
+      {
+        question: 'Can I password-protect a redacted statement PDF too?',
+        answer:
+          'Yes. In the Export tab, enable Protect PDF with password to apply AES-256 open-password encryption locally in browser memory before download.',
       },
     ],
   },
@@ -315,28 +368,68 @@ export const GUIDES: GuideEntry[] = [
     title: 'Watermark a Passport Bio Page Without Blocking the MRZ Zone',
     seoTitle: 'Watermark a Passport Copy Without MRZ — ReadyDoc',
     description:
-      'Protect passport scans for hotel bookings, car rentals, and leases while leaving the bottom two-line OCR strip readable.',
+      'Protect passport bio-page scans for hotels, car rentals, and leases while keeping the bottom two-line MRZ strip completely readable.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 3,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Prepare Passport Copy',
     sections: [
       {
-        heading: '1. Keep the Bottom <<< Zone Completely Clear',
+        heading: '1. Know Which Passport Zones Must Stay Clear',
         summary:
-          'Travel desks and booking systems parse the bottom two Machine Readable Zone lines automatically. Heavy strokes across that strip trigger instant scan errors.',
+          'Hotels, car rental counters, and booking systems often scan the bottom two lines of letters, digits, and "<<<" chevrons—the Machine Readable Zone (MRZ). Placing dark ink over the MRZ, your face photo, or the document number causes instant check-in or OCR rejections.',
+        table: {
+          caption: 'Passport bio-page safe zones for watermarks',
+          headers: ['Bio-page zone', 'OK to cover?', 'Reason'],
+          rows: [
+            ['Upper blank margin or corner edge', 'Yes', 'Clearly ties the copy to one recipient without blocking printed fields'],
+            ['Light background beside photo', 'Lightly (35–48%)', 'Adds tamper resistance across empty paper while keeping contrast clear'],
+            ['Portrait photo and eyes', 'No', 'Reviewers compare your face against live ID at check-in'],
+            ['Passport number, full name & expiry', 'No', 'Required for manual and automated identity verification'],
+            ['Bottom two-line <<< MRZ strip', 'No', 'OCR readers fail when dark strokes cross MRZ characters'],
+          ],
+        },
       },
       {
-        heading: '2. Aim Text Across the Upper Margin or Center Seam',
+        heading: '2. Position the Watermark With the Right Opacity',
         summary:
-          'Use 35–48% opacity across the upper half or corner margin naming the property, airline, or date.',
+          'Use Cross-line or Corner seal in the Watermark tab and drag the mark across the upper margin or light background seam. Keep opacity between 35% and 48% so the purpose line reads clearly while printed text underneath stays sharp.',
+        bullets: [
+          'If you attach extra visa or entry-stamp pages in the same PDF, click the eye icon on those page thumbnails (or enter "1" in Custom range) so the watermark only marks the bio page.',
+          'Export the prepared copy directly as PDF or JPG and check the bottom MRZ strip at 100% zoom before sending.',
+        ],
+        links: [
+          { label: 'Combine front and back IDs into one PDF', href: '/guides/combine-front-back-id-one-pdf/' },
+          { label: 'More ID watermark text templates', href: '/guides/what-to-write-on-id-watermark/' },
+        ],
+      },
+      {
+        heading: '3. Copy-Ready Watermark Lines for Travel & Rentals',
+        summary:
+          'Replace generic words like COPY or CONFIDENTIAL with the property, rental desk, or landlord name plus today\'s date.',
+        copyTemplate: 'HOTEL CHECK-IN ONLY · TO: [PROPERTY NAME] · [DATE]',
+        bullets: [
+          'Car rental: "CAR RENTAL DEPOSIT ONLY · TO: [AGENCY] · [DATE]"',
+          'Apartment lease: "TENANCY CHECK ONLY · TO: [LANDLORD] · [DATE]"',
+          'Tour booking: "PERMIT REGISTRATION ONLY · TO: [OPERATOR] · [DATE]"',
+        ],
       },
     ],
     faqs: [
       {
         question: 'Should I watermark government embassy portal uploads?',
         answer:
-          'Check portal instructions first — official visa agencies often require unwatermarked scans, whereas hotels, landlords, and rental counters welcome purpose marks.',
+          'Check portal instructions first. Official visa and immigration agencies often require unwatermarked scans, whereas hotels, landlords, and rental counters routinely accept purpose marks.',
+      },
+      {
+        question: 'Should I redact fields on a passport copy?',
+        answer:
+          'Most travel desks require full bio-page details to stay visible. Ask before blacking out numbers so your check-in or booking is not delayed.',
+      },
+      {
+        question: 'Can I apply a watermark only to page 1 of a multi-page passport PDF?',
+        answer:
+          'Yes. Switch Pages from All pages to Custom range and enter "1", or mute watermarks individually using the eye icon on the other page thumbnails.',
       },
     ],
   },
@@ -348,28 +441,67 @@ export const GUIDES: GuideEntry[] = [
     title: 'Turn iPhone HEIC Document Photos Into Standard Portal PDFs',
     seoTitle: 'Convert iPhone HEIC Photos to PDF — ReadyDoc',
     description:
-      'Decode Apple HEIC images locally, fix orientation, trim desk margins, and download compact PDFs or JPGs accepted anywhere.',
+      'Decode iPhone HEIC and HEIF photos in your browser, fix rotation, trim desk margins, strip GPS data, and export portal-ready PDFs.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 2,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Convert HEIC Locally',
     sections: [
       {
-        heading: '1. Skip Third-Party Upload Converters for Sensitive Photos',
+        heading: '1. Why iPhone HEIC Photos Fail Web Upload Forms',
         summary:
-          'Uploading tax forms or ID photos to unknown web converters exposes private scans to third-party servers. ReadyDoc decodes .heic and .heif locally in JavaScript.',
+          'iPhones save camera photos in HEIC/HEIF containers to save storage space. Many banking, HR, and government portals still accept only PDF, JPG, or PNG. Public converter sites ask you to upload private scans first; ReadyDoc checks container magic bytes (ISO BMFF ftyp brands heic, heix, hevc, hevx, plus mif1/msf1 containers excluding AVIF-only files) and decodes right inside your browser.',
+        links: [
+          { label: 'Compare local browser tools vs. cloud upload sites', href: '/guides/readydoc-vs-cloud-pdf-tools/' },
+        ],
       },
       {
-        heading: '2. Fix Rotation and Pack Into One PDF',
+        heading: '2. How Decoding and Orientation Work in ReadyDoc',
         summary:
-          'Drop multiple iPhone shots together, rotate sideways frames 90°, crop excess background, and download a single clean PDF.',
+          'ReadyDoc tries your browser\'s native image decoder first (createImageBitmap), which takes zero extra download on Safari and other supported devices and works offline. On browsers without native HEIC support, it lazily loads the CSP-safe heic-to/csp decoder and converts the image to JPEG at 0.92 quality in browser memory.',
+        bullets: [
+          'Drop one or several .heic or .heif photos directly into the HEIC to PDF tool.',
+          'EXIF orientation tags are applied automatically (from-image) so vertical document shots land upright.',
+          'Use -90° / +90° or Crop in Hide & Crop to straighten sideways shots and cut out table borders.',
+          'Open Export to download one merged PDF with camera GPS and EXIF headers stripped during canvas rendering.',
+        ],
+      },
+      {
+        heading: '3. Common HEIC Conversion Issues and Fixes',
+        summary:
+          'Use this checklist if an iPhone photo refuses to open or comes out too large for a portal cap.',
+        table: {
+          caption: 'Troubleshooting HEIC-to-PDF conversion in the browser',
+          headers: ['Issue', 'Cause', 'Fix'],
+          rows: [
+            ['HEIC fails while offline', 'Fallback heic-to/csp chunk is excluded from the Service Worker precache', 'Reconnect briefly to load the decoder chunk (or use a browser with native HEIC support)'],
+            ['File rejected as unsupported', 'mif1/msf1 file contains AVIF instead of HEIC', 'Export the photo as JPG or PNG from your device Photos app first'],
+            ['Page shows sideways', 'Photo lacked a camera orientation tag', 'Select the page in Hide & Crop and tap -90° or +90°'],
+            ['Output PDF exceeds portal limit', 'Large 12 MP camera frames with wide desk borders', 'Crop tightly to the paper edges, then set a 500 KB or 1 MB File Size limit'],
+            ['Need front & back in one file', 'Portal offers only one upload box', 'Drop both HEIC photos together, reorder in the page rail, and export one PDF'],
+          ],
+        },
+        links: [
+          { label: 'Combine front and back IDs into one PDF', href: '/guides/combine-front-back-id-one-pdf/' },
+          { label: 'Strip hidden EXIF & GPS metadata', href: '/guides/strip-exif-gps-from-id-photos/' },
+        ],
       },
     ],
     faqs: [
       {
         question: 'Does HEIC conversion keep portrait orientation straight?',
         answer:
-          'Yes. ReadyDoc reads embedded EXIF orientation tags when decoding so vertical shots land upright automatically.',
+          'Yes. ReadyDoc applies embedded EXIF orientation tags when decoding so vertical shots land upright automatically.',
+      },
+      {
+        question: 'Does HEIC decoding work completely offline?',
+        answer:
+          'On Safari and other browsers with native HEIC decoding, yes with zero extra download. On browsers that need the fallback heic-to/csp decoder, that chunk is excluded from the Service Worker precache so it requires a network connection or browser HTTP cache.',
+      },
+      {
+        question: 'Can I mix HEIC photos with JPG, PNG, or existing PDFs?',
+        answer:
+          'Yes. Drop any mix of JPG, PNG, WebP, HEIC, and PDF files together, arrange them in the page rail, and export one unified PDF.',
       },
     ],
   },
@@ -381,28 +513,69 @@ export const GUIDES: GuideEntry[] = [
     title: 'Strip Hidden GPS Coordinates & Camera EXIF From Document Photos',
     seoTitle: 'Strip EXIF & GPS From ID Photos — ReadyDoc',
     description:
-      'Smartphone document snapshots embed home GPS coordinates and hardware serials. Learn how local canvas export wipes every header.',
+      'Phone document photos can embed home GPS coordinates, device info, and timestamps. Learn how local canvas export strips metadata cleanly.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 2,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Clean Photo Metadata',
     sections: [
       {
         heading: '1. What Raw Camera Photos Leak by Default',
         summary:
-          'Every standard phone JPEG or HEIC stores capture coordinates (often your apartment or office), device model, lens info, and second-level timestamps inside EXIF headers.',
+          'When you snap an ID or bank statement at your desk, the raw phone file often carries far more than visible pixels. Exact GPS coordinates, camera model, lens details, comments, and second-level timestamps can sit silently inside metadata headers.',
+        table: {
+          caption: 'Hidden metadata formats checked by ReadyDoc',
+          headers: ['File format', 'Metadata locations', 'Inspected by Leak Checker'],
+          rows: [
+            ['JPEG / JPG', 'APP1 EXIF, TIFF GPSInfo (0x8825), XMP streams, comments', 'Yes — flags GPS tags and camera/APP headers'],
+            ['PNG', 'eXIf chunks and embedded text chunks', 'Yes — reports text keys and eXIf presence'],
+            ['PDF', 'Author, Creator, XMP metadata, unflattened annotations & text', 'Yes — lists metadata keys and leftover text'],
+          ],
+        },
       },
       {
-        heading: '2. Fresh Canvas Encoding Drops All Headers',
+        heading: '2. How Canvas Re-Encoding Removes Every Header',
         summary:
-          'Drawing pixels onto a clean HTML Canvas buffer copies only color values into your exported JPG, PNG, or PDF. Original EXIF blocks never enter the saved file.',
+          'Instead of trying to edit individual metadata tags and risking missed blocks, ReadyDoc applies camera orientation first and then redraws only pixel color values onto a fresh HTML Canvas buffer. Original EXIF, XMP, and GPS blocks are never copied into the exported file.',
+        bullets: [
+          'Leave File Size on Original (or export as PNG) if you want maximum pixel clarity with metadata removed.',
+          'Export JPG or PDF with a KB cap when a portal also requires a smaller upload size.',
+          'Every export runs a verification scan on the output bytes before download to confirm zero GPS tags and zero camera metadata headers remain.',
+        ],
+        links: [
+          { label: 'Watermark photos before sharing online', href: '/watermark-photo/' },
+          { label: 'Convert iPhone HEIC photos to PDF', href: '/guides/heic-iphone-photo-to-pdf/' },
+        ],
+      },
+      {
+        heading: '3. Common Mistakes That Still Leak Location Data',
+        summary:
+          'Even after stripping a file, two simple habits can re-expose your original photo.',
+        bullets: [
+          'Attaching the raw camera-roll photo by accident instead of the newly exported ReadyDoc copy.',
+          'Assuming messaging apps always strip metadata—some email attachments, cloud drives, and "send as file" options preserve full EXIF and GPS tags.',
+        ],
+        links: [
+          { label: 'Permanent redaction vs. blur & overlays', href: '/guides/permanent-redaction-vs-pdf-blur-or-overlays/' },
+          { label: 'Check any file in the Leak Checker', href: '/check-pdf-redaction/' },
+        ],
       },
     ],
     faqs: [
       {
         question: 'Are GPS tags removed across PDF, JPG, and PNG exports?',
         answer:
-          'Yes. Every export format originates from the same clean canvas render pipeline.',
+          'Yes. Every export format originates from the same clean canvas render pipeline, so original camera headers never enter the saved file.',
+      },
+      {
+        question: 'Does stripping metadata reduce sharpness?',
+        answer:
+          'Exporting PNG or leaving File Size on Original preserves visual sharpness cleanly while discarding all metadata blocks.',
+      },
+      {
+        question: 'How can I confirm GPS coordinates are actually gone?',
+        answer:
+          'Drop the exported JPG, PNG, or PDF into ReadyDoc\'s Leak Checker page. It parses JPEG APP1/GPSInfo, PNG eXIf/text chunks, and PDF metadata locally in your browser.',
       },
     ],
   },
@@ -414,28 +587,71 @@ export const GUIDES: GuideEntry[] = [
     title: 'Combine Front and Back ID Photos Into One Clean PDF',
     seoTitle: 'Combine Front & Back ID Into One PDF — ReadyDoc',
     description:
-      'Merge front and back ID snapshots onto ordered pages, trim excess desk clutter, and export one size-capped PDF.',
+      'Merge front and back ID photos onto ordered pages, trim desk clutter, keep back barcodes clear, and export one compact, size-capped PDF.',
     publishedAt: '2026-12-16',
-    updatedAt: '2026-12-16',
-    readMinutes: 2,
+    updatedAt: '2026-12-24',
+    readMinutes: 4,
     ctaLabel: 'Combine ID Pages',
     sections: [
       {
-        heading: '1. Drop Both Sides and Reorder in One Click',
+        heading: '1. Merge Both Sides in Four Quick Steps',
         summary:
-          'Portals often provide only one upload slot for front and back scans. Drop both photos together, reorder with left/right arrows, and crop each frame neatly.',
+          'Many verification portals offer only a single upload field for both sides of a national ID or driver license. ReadyDoc lets you mix JPG, PNG, WebP, HEIC, and PDF files in one browser-local batch without uploading either side.',
+        bullets: [
+          'Drop the front and back photos (or existing PDFs) together into the Combine ID tool.',
+          'Check the top page strip and use the reorder controls so the front side is page 1 and the back side is page 2.',
+          'Open Hide & Crop to rotate sideways shots 90° and crop each card tightly to its edges.',
+          'Open Export with PDF selected, leave File Size on Original or pick a portal limit (500 KB or 1 MB), and download the single merged PDF.',
+        ],
       },
       {
-        heading: '2. Mark Page 1, Page 2, or Both Consistently',
+        heading: '2. Keep Watermarks Clear of Rear Barcodes and QR Codes',
         summary:
-          'Apply one watermark across all pages automatically, or mute the watermark on page 2 with a single click when the back barcode must stay uncovered.',
+          'Automatic scanners frequently read the PDF417 barcode, magnetic stripe area, or QR code on the back of a license. Put a purpose watermark across page 1 while leaving page 2 clean when the rear side needs unobstructed scanning.',
+        bullets: [
+          'Open the Watermark tab, expand Pages, switch to Custom range, and enter "1" so only the front card is marked.',
+          'Or click the eye icon on the page 2 thumbnail in the page strip to mute the watermark on that single side.',
+        ],
+        links: [
+          { label: 'Watermark a passport bio page safely', href: '/guides/passport-copy-watermark/' },
+          { label: 'Convert iPhone HEIC document photos', href: '/guides/heic-iphone-photo-to-pdf/' },
+        ],
+      },
+      {
+        heading: '3. Common Layout Mistakes and How to Fix Them',
+        summary:
+          'Review both pages in the preview before submitting so your upload passes on the first try.',
+        table: {
+          caption: 'Quick fixes for front-and-back ID PDFs',
+          headers: ['Mistake', 'What happens', 'Fix'],
+          rows: [
+            ['Uncropped desk table behind both cards', 'File balloons past 1–2 MB portal limits', 'Crop each card separately to trim table background before exporting'],
+            ['Sideways back card', 'Reviewers or OCR cannot read address/expiry', 'Select page 2 and tap -90° or +90° under Rotate & Crop'],
+            ['Watermark crossing rear barcode', 'Automated card reader rejects the scan', 'Limit the watermark to page 1 or move it into clear margin space'],
+            ['Sending raw phone photos instead of merged PDF', 'GPS coordinates stay attached and form takes 1 file only', 'Export the combined PDF from ReadyDoc so EXIF headers are stripped'],
+          ],
+        },
+        links: [
+          { label: 'Portal PDF file size limits', href: '/guides/portal-file-caps/' },
+          { label: 'Strip GPS & EXIF metadata from ID photos', href: '/guides/strip-exif-gps-from-id-photos/' },
+        ],
       },
     ],
     faqs: [
       {
         question: 'Can I combine existing PDFs with phone JPG or HEIC photos?',
         answer:
-          'Yes. Drop PDF pages alongside JPG, PNG, or HEIC images into the same strip and export one unified PDF.',
+          'Yes. Drop PDF pages alongside JPG, PNG, WebP, or HEIC images into the same strip and export one unified PDF.',
+      },
+      {
+        question: 'Does front-before-back page order matter?',
+        answer:
+          'Most portals expect page 1 to show your photo and name (front) and page 2 to show address, barcode, or endorsements (back). Use the page strip reorder controls to fix it before export.',
+      },
+      {
+        question: 'How do I fit both sides under 500 KB without blurry text?',
+        answer:
+          'Crop away all empty table background around each card first, then pick 500 KB in Export -> File Size. Cropping frees up the byte budget for printed characters.',
       },
     ],
   },
@@ -475,6 +691,11 @@ export const GUIDES: GuideEntry[] = [
         heading: '3. Keep It Readable and Off the Key Fields',
         summary:
           'Write the line in capitals, keep it short enough to read at a glance, and place it so your photo, full name and ID number stay clear. Repeat it as a faint tiled layer if you want cropping to be harder.',
+        links: [
+          { label: 'Passport bio-page safe zones', href: '/guides/passport-copy-watermark/' },
+          { label: 'Watermark any PDF', href: '/watermark-pdf/' },
+          { label: 'Watermark photos', href: '/watermark-photo/' },
+        ],
       },
     ],
     faqs: [
@@ -524,6 +745,9 @@ export const GUIDES: GuideEntry[] = [
           'Type the purpose, recipient and date.',
           'Export and send the watermarked copy instead of the original.',
         ],
+        links: [
+          { label: 'ReadyDoc vs. cloud PDF tools', href: '/guides/readydoc-vs-cloud-pdf-tools/' },
+        ],
       },
     ],
     faqs: [
@@ -547,7 +771,7 @@ export const GUIDES: GuideEntry[] = [
     title: 'Common Portal File Size Limits & Target Compression Settings',
     seoTitle: 'Portal PDF File Size Caps (100 KB–2 MB) — ReadyDoc',
     description:
-      'Reference table for visa, government, HR, university, and banking upload limits—plus exact KB margins to pass 100 KB, 200 KB, 500 KB, and 1 MB forms cleanly.',
+      'Reference table for visa, government, HR, university, and bank upload limits, plus safe KB targets to pass 100 KB, 200 KB, 500 KB, and 1 MB forms.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-16',
     readMinutes: 4,
@@ -561,17 +785,20 @@ export const GUIDES: GuideEntry[] = [
           caption: 'Common Portal File Cap Brackets & Recommended ReadyDoc Presets',
           headers: ['Portal Cap', 'Typical Form Type', 'Recommended Scope', 'Target Preset'],
           rows: [
-            ['100 KB', 'Strict scholarship, government e-form & ID photo boxes', '1 tightly cropped page', '100 KB (/compress-pdf-to-100kb/)'],
-            ['200 KB', 'Driver license or national ID upload slots', '1–2 cropped card pages', '200 KB (/compress-pdf-to-200kb/)'],
-            ['500 KB', 'Visa applications, embassy uploads & HR onboarding', '1–3 ID or letter pages', '500 KB (/compress-pdf-under-500kb/)'],
-            ['1 MB', 'Tenant rental portals, payroll & general KYC forms', '2–6 cropped pages', '1 MB (/compress-pdf-under-1mb/)'],
-            ['2 MB', 'Bank statement packets & multi-page signed agreements', '4–10 standard pages', 'Custom 1,800 KB (/reduce-pdf-file-size/)'],
+            ['100 KB', 'Strict scholarship, government e-form & ID photo boxes', '1 tightly cropped page', '100 KB preset'],
+            ['200 KB', 'Driver license or national ID upload slots', '1–2 cropped card pages', '200 KB preset'],
+            ['500 KB', 'Visa applications, embassy uploads & HR onboarding', '1–3 ID or letter pages', '500 KB preset'],
+            ['1 MB', 'Tenant rental portals, payroll & general KYC forms', '2–6 cropped pages', '1 MB preset'],
+            ['2 MB', 'Bank statement packets & multi-page signed agreements', '4–10 standard pages', 'Custom 1,800 KB target'],
           ],
         },
         links: [
           { label: 'Compress Under 100 KB', href: '/compress-pdf-to-100kb/' },
+          { label: 'Compress Under 200 KB', href: '/compress-pdf-to-200kb/' },
           { label: 'Compress Under 500 KB', href: '/compress-pdf-under-500kb/' },
           { label: 'Compress Under 1 MB', href: '/compress-pdf-under-1mb/' },
+          { label: 'Custom Size (Reduce PDF)', href: '/reduce-pdf-file-size/' },
+          { label: 'Convert iPhone HEIC photos to PDF', href: '/guides/heic-iphone-photo-to-pdf/' },
         ],
       },
       {
@@ -646,6 +873,7 @@ export const GUIDES: GuideEntry[] = [
         links: [
           { label: 'Run the 10-Second Offline Proof Test', href: '/about/#offline-proof-test' },
           { label: 'Inspect a PDF for Leaks', href: '/check-pdf-redaction/' },
+          { label: 'Permanent redaction vs. blur & overlays', href: '/guides/permanent-redaction-vs-pdf-blur-or-overlays/' },
         ],
       },
       {
@@ -724,7 +952,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'How can I test a PDF I already redacted in another program?',
         answer:
-          'Drop the exported PDF into ReadyDoc’s browser-local Leak Checker (/check-pdf-redaction/). It reports remaining searchable text characters, annotation layers, and identifying EXIF or PDF metadata immediately.',
+          'Drop the exported PDF into the ReadyDoc Leak Checker tool. It reports remaining searchable text characters, annotation layers, and identifying EXIF or PDF metadata immediately.',
       },
     ],
   },

@@ -659,6 +659,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
     await page.getByRole('tab', { name: /^Export$/i }).click();
     await page.getByRole('button', { name: /^PNG$/i }).click();
+    await page.getByRole('button', { name: /^Cap size$/i }).click();
     await page.getByLabel('Target size in KB').fill('50');
     await page
       .getByRole('complementary', { name: 'Properties' })

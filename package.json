@@ -18,6 +18,7 @@
     "hygiene": "node scripts/check-hygiene.mjs",
     "verify:mobile": "node scripts/verify-mobile-ux.mjs",
     "verify:dist": "node scripts/verify-dist.mjs",
+    "audit:seo": "node scripts/audit-seo.mjs",
     "test:e2e": "playwright test",
     "bench": "node scripts/bench-pipeline.mjs",
     "bench:lighthouse": "node scripts/run-lighthouse.mjs",
