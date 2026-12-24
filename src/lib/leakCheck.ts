@@ -441,6 +441,10 @@ export function inspectJpegExifBytes(bytes: Uint8Array): JpegMetadataSummary {
         const prefix29 = ASCII_DECODER.decode(payload.subarray(0, Math.min(29, payload.length)));
         if (prefix29.startsWith('http://ns.adobe.com/xap/1.0/')) {
           result.hasXmp = true;
+          const xmpSnippet = ASCII_DECODER.decode(payload.subarray(0, Math.min(8192, payload.length)));
+          if (xmpSnippet.includes('GPSLatitude') || xmpSnippet.includes('GPSLongitude')) {
+            result.hasGpsTag = true;
+          }
         }
       }
     }
@@ -1136,6 +1140,7 @@ export async function inspectPdfBytes(
   // Copy bytes because pdfjs worker transfers underlying buffer ownership.
   const loadingTask = pdfjs.getDocument({
     data: bytes.slice(),
+    enableXfa: false,
     ...(options?.password !== undefined ? { password: options.password } : {}),
   });
 
@@ -1220,7 +1225,7 @@ export async function inspectPdfBytes(
         hasEmptyUserPassword = true;
       } else {
         // Probe with blank password to detect permissions-only / empty user password bypasses.
-        const blankTask = pdfjs.getDocument({ data: bytes.slice(), password: '' });
+        const blankTask = pdfjs.getDocument({ data: bytes.slice(), password: '', enableXfa: false });
         let blankDoc: Awaited<typeof blankTask.promise> | null = null;
         try {
           blankDoc = await blankTask.promise;

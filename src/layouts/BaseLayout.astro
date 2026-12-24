@@ -115,7 +115,7 @@ const googleTagBootstrap =
     <meta name="twitter:image:alt" content={title} />
     {
       structuredBlocks.map((block) => (
-        <script is:inline type="application/ld+json" set:html={JSON.stringify(block)} />
+        <script is:inline type="application/ld+json" set:html={JSON.stringify(block).replace(/</g, '\\u003c')} />
       ))
     }
     {

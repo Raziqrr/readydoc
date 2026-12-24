@@ -300,6 +300,7 @@ export async function ingestFiles(
         const bytes = new Uint8Array(await file.arrayBuffer());
         const loadingTask = pdfjs.getDocument({
           data: bytes,
+          enableXfa: false,
           ...(providedPassword !== undefined ? { password: providedPassword } : {}),
         });
         let pdfDoc: Awaited<typeof loadingTask.promise> | null = null;
@@ -451,6 +452,7 @@ export async function openPdfSourceDocument(
   const bytes = new Uint8Array(await sourceBlob.arrayBuffer());
   const loadingTask = pdfjs.getDocument({
     data: bytes,
+    enableXfa: false,
     ...(password !== undefined ? { password } : {}),
   });
   let pdfDoc: Awaited<typeof loadingTask.promise>;
