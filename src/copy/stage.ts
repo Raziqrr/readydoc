@@ -1,7 +1,7 @@
 /** User-facing wording of the document canvas (StageCanvas, SelectionQuickBar). */
 export const STAGE_COPY = {
   quickBar: {
-    blurHint: 'Blur obscures visuals cleanly; use Color, Erase, or Pattern for ID numbers.',
+    blurHint: 'Blur obscures visuals cleanly; use Colour, Erase, or Pattern for ID numbers.',
     mask: 'Mask selected boxes with asterisks',
     deleteMany: (count: number) => `Delete ${count} selected boxes`,
     deleteOne: 'Delete selected box',
@@ -14,7 +14,7 @@ export const STAGE_COPY = {
     pageLoading: 'Page still loading — click once ready.',
     moveMark: 'Tap Move mark above to drag watermark with touch.',
     widerBox: 'Drag slightly wider to place a cover box (use Zoom + for small text).',
-    eyedropper: 'Eyedropper active — click any pixel on the document to sample its color.',
+    eyedropper: 'Eyedropper active — click any pixel on the document to sample its colour.',
     lockedSwitch: 'Export preview locked — switch to Watermark to adjust.',
     showOnPage: 'Show on page',
   },

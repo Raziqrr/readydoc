@@ -1,3 +1,5 @@
+import { plural } from './plural';
+
 /** User-facing wording around the document: start screen, top bar, page list, phone toolbar, messages. */
 export const WORKSPACE_COPY = {
   start: {
@@ -141,7 +143,7 @@ export const WORKSPACE_COPY = {
     scrollLeftLabel: 'Scroll pages left',
     scrollLeft: 'Scroll left',
     number: (number: number) => `Page ${number}`,
-    activeWatermarks: (count: number) => `${count} watermark active`,
+    activeWatermarks: (count: number) => `${plural(count, 'watermark', 'watermarks')} active`,
     select: (number: number, name: string) => `Select page ${number}: ${name || 'Untitled'}`,
     moveEarlier: (number: number) => `Move page ${number} earlier`,
     moveLater: (number: number) => `Move page ${number} later`,

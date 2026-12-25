@@ -40,7 +40,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     steps: [
       'Tap Choose files and pick a photo or PDF of your ID card (JPG, PNG, HEIC or PDF). It opens in your browser and is never uploaded.',
       'In the Watermark tab, pick a style: Cross-line, Tiled grid, Diagonal banner or Corner seal.',
-      'Type who the copy is for, why, and today\'s date, for example "TENANCY APPLICATION ONLY · ACME REALTY · 18 DEC 2026".',
+      'Type who the copy is for, why, and today\'s date, for example "TENANCY APPLICATION ONLY · ACME REALTY · [DATE]".',
       'Drag the mark so it crosses the card but leaves your photo, name and ID number readable.',
       'Open the Export tab, leave File Size on Original or pick a size limit, and press Download.',
     ],
@@ -70,7 +70,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       {
         question: 'What should I write on an ID card watermark?',
         answer:
-          'Write who the copy is for, what it is for, and the date, such as "BANK ACCOUNT OPENING ONLY · METRO BANK · 18 DEC 2026". A named, dated mark is much harder to reuse than a generic word like CONFIDENTIAL.',
+          'Write who the copy is for, what it is for, and the date, such as "BANK ACCOUNT OPENING ONLY · METRO BANK · [DATE]". A named, dated mark is much harder to reuse than a generic word like CONFIDENTIAL.',
       },
       {
         question: 'Can I watermark an ID card on my phone?',
@@ -105,14 +105,14 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     visual: 'size-budget',
     highlights: [
       { label: 'Exact KB target', detail: 'Tune output size under 500 KB, 1 MB, 2 MB, or any custom KB ceiling.' },
-      { label: 'Crop desk edges', detail: 'Trim table borders first so more bytes go toward crisp text pixels.' },
+      { label: 'Crop desk edges', detail: 'Trim table borders first so more bytes go towards crisp text pixels.' },
       { label: 'Legibility alert', detail: 'Automatic warning whenever multi-page compression drops below 900 px.' },
     ],
     faqs: [
       {
         question: 'How does ReadyDoc shrink files below 1 MB accurately?',
         answer:
-          'It binary-searches JPEG quality per page toward your exact byte target first, then steps down resolution only when needed to keep digits legible.',
+          'It binary-searches JPEG quality per page towards your exact byte target first, then steps down resolution only when needed to keep digits legible.',
       },
       {
         question: 'Can I shrink multi-page PDF packs without uploading?',
@@ -176,7 +176,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     stepsHeading: 'How to black out text in a PDF permanently',
     steps: [
       'Tap Choose files and pick your PDF, statement or scan.',
-      'In the Hide & Crop tab, keep Fill on Color (Black, White, Slate, or Navy) and draw a box over each number or name you want gone.',
+      'In the Hide & Crop tab, keep Fill on Colour (Black, White, Slate, or Navy) and draw a box over each number or name you want gone.',
       'Open the Export tab and press Download. Every page is rebuilt as a flat image, so the text under each box is removed, not just hidden.',
       'Note that the exported PDF has no selectable text at all. Run it through Check PDF Redaction on this site if you want to confirm nothing leaked.',
     ],
@@ -188,7 +188,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialTargetBytes: null,
     visual: 'flatten-redact',
     highlights: [
-      { label: 'Pixel flatten', detail: 'Burns solid black, white, or custom color boxes directly into raster pixels.' },
+      { label: 'Pixel flatten', detail: 'Burns solid black, white, or custom colour boxes directly into raster pixels.' },
       { label: 'Snipping resize', detail: 'Drag 8 handles per box or press Delete/Arrow keys for pixel-exact coverage.' },
       { label: 'Zero text layers', detail: 'Exported PDFs discard underlying vector characters and annotations completely.' },
     ],
@@ -335,7 +335,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialTargetBytes: null,
     visual: 'exif-strip',
     highlights: [
-      { label: 'Canvas re-encode', detail: 'Redraws only pixel colors onto a clean HTML Canvas buffer so EXIF headers disappear.' },
+      { label: 'Canvas re-encode', detail: 'Redraws only pixel colours onto a clean HTML Canvas buffer so EXIF headers disappear.' },
       { label: 'Keep portrait upright', detail: 'Applies camera orientation before wiping EXIF tags so vertical photos stay straight.' },
       { label: 'Export JPG, PNG, or PDF', detail: 'Download cleaned individual photos, a single PDF, or a ZIP archive.' },
     ],
@@ -529,7 +529,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'watermark-pdf',
     title: 'Watermark PDF: Add a Watermark to PDF Free — ReadyDoc',
     description:
-      'Add a text watermark to every page of a PDF, or only some pages. Choose diagonal, tiled, or corner styles. Free, in your browser, no uploads.',
+      'Add a text watermark to every page of a PDF, or only some pages. Choose cross-line, diagonal, tiled, or corner styles. Free, in your browser, no uploads.',
     badge: 'Watermark PDF',
     headline: 'Add a text watermark to any PDF.',
     initialTab: 'watermark',
@@ -542,7 +542,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     highlights: [
       { label: 'Four styles', detail: 'Diagonal banner, tiled grid, corner seal, or cross-line, with your own text.' },
       { label: 'Choose pages', detail: 'Watermark every page, or set a range like 1-3 and skip the rest.' },
-      { label: 'Tune it', detail: 'Change opacity, angle, size, and color, and drag the mark into place.' },
+      { label: 'Tune it', detail: 'Change opacity, angle, size, and colour, and drag the mark into place.' },
     ],
     faqs: [
       {
@@ -561,7 +561,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'compress-pdf-to-200kb',
-    title: 'Compress PDF to 200KB Free in Your Browser — ReadyDoc',
+    title: 'Compress PDF to 200 KB Free in Your Browser — ReadyDoc',
     description:
       'Compress a PDF or scan to under 200 KB for strict upload forms. Crop desk edges, check readability, and export in your browser with no uploads.',
     badge: 'Compress to 200 KB',
@@ -595,7 +595,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
   },
   {
     slug: 'compress-pdf-to-100kb',
-    title: 'Compress PDF to 100KB Free in Your Browser — ReadyDoc',
+    title: 'Compress PDF to 100 KB Free in Your Browser — ReadyDoc',
     description:
       'Compress a PDF or scan to under 100 KB for strict upload forms. Crop margins, tune quality in your browser, and download with no file uploads.',
     badge: 'Compress to 100 KB',
@@ -650,7 +650,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       {
         question: 'Can I add a logo or image as the watermark?',
         answer:
-          'Not yet. ReadyDoc adds text watermarks only. You can set the text, font size, color, opacity, and angle.',
+          'No. ReadyDoc currently adds text watermarks only. You can set the text, font size, colour, opacity, and angle.',
       },
       {
         question: 'Does the watermark maker add its own branding?',

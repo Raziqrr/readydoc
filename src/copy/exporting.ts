@@ -1,3 +1,5 @@
+import { plural } from './plural';
+
 /** Messages shown while files are built and checked (exporter, verifyExport). */
 export const EXPORTING_COPY = {
   build: {
@@ -29,16 +31,16 @@ export const EXPORTING_COPY = {
     wrongPasswordProbe: (file: string, reason: string) => `Wrong-password probe failed unexpectedly for ${file}: ${reason}.`,
     plaintext: (file: string) => `Encrypted PDF ${file} leaked plaintext XMP metadata or unencrypted text stream.`,
     weakEncryption: (file: string) => `Exported PDF ${file} does not enforce strong open-password encryption.`,
-    pageCount: (file: string, actual: number, expected: number) => `${file} contains ${actual} page(s), expected ${expected}.`,
-    text: (file: string, chars: number) => `${file} still contains ${chars} copyable character(s).`,
-    annotations: (file: string, count: number) => `${file} still contains ${count} annotation object(s).`,
-    metadata: (file: string, count: number) => `${file} contains ${count} metadata tag(s).`,
+    pageCount: (file: string, actual: number, expected: number) => `${file} contains ${plural(actual, 'page', 'pages')}, expected ${expected}.`,
+    text: (file: string, chars: number) => `${file} still contains ${plural(chars, 'copyable character', 'copyable characters')}.`,
+    annotations: (file: string, count: number) => `${file} still contains ${plural(count, 'annotation object', 'annotation objects')}.`,
+    metadata: (file: string, count: number) => `${file} contains ${plural(count, 'metadata tag', 'metadata tags')}.`,
     pdfUnverified: (reason: string) => `Unable to verify exported PDF: ${reason}.`,
     emptyZip: 'ZIP archive contains zero files.',
-    zipCount: (actual: number, expected: number) => `ZIP archive contains ${actual} file(s), expected ${expected}.`,
+    zipCount: (actual: number, expected: number) => `ZIP archive contains ${plural(actual, 'file', 'files')}, expected ${expected}.`,
     zipFormat: (file: string) => `Format mismatch inside ${file}: expected PDF bytes.`,
     zipUnverified: (reason: string) => `Unable to verify ZIP archive: ${reason}.`,
-    imageCount: (actual: number, expected: number) => `Export contains ${actual} image(s), expected ${expected}.`,
+    imageCount: (actual: number, expected: number) => `Export contains ${plural(actual, 'image', 'images')}, expected ${expected}.`,
     fileUnverified: (file: string, reason: string) => `Unable to verify ${file}: ${reason}.`,
     bundleSafetyFlag: (file: string, reason: string) => `${file}: ${reason}`,
     bundleSafetyDefault: 'Safety check flagged copyable text or camera metadata headers.',

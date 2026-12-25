@@ -88,7 +88,7 @@ export const GUIDES: GuideEntry[] = [
         heading: '2. Pair Two Marks Instead of One',
         summary:
           'Corner stamps are easy to crop out. Stack one visible Cross-line mark with a faint 22% Tiled grid over empty space so cropping breaks the page.',
-        copyTemplate: 'FOR VERIFICATION ONLY · TO: ACME REALTY · 16 DEC 2026',
+        copyTemplate: 'FOR VERIFICATION ONLY · TO: ACME REALTY · [DATE]',
       },
       {
         heading: '3. Name the Recipient and Date',
@@ -98,9 +98,9 @@ export const GUIDES: GuideEntry[] = [
           { label: 'More watermark text templates by purpose', href: '/guides/what-to-write-on-id-watermark/' },
         ],
         bullets: [
-          'Rental check: "TENANCY APPLICATION ONLY · LANDLORD · 16 DEC 2026"',
-          'Telecom plan: "MOBILE ACTIVATION ONLY · CARRIER · 16 DEC 2026"',
-          'Employer HR: "ONBOARDING CHECK ONLY · COMPANY · 16 DEC 2026"',
+          'Rental check: "TENANCY APPLICATION ONLY · LANDLORD · [DATE]"',
+          'Telecom plan: "MOBILE ACTIVATION ONLY · CARRIER · [DATE]"',
+          'Employer HR: "ONBOARDING CHECK ONLY · COMPANY · [DATE]"',
         ],
       },
       {
@@ -154,7 +154,7 @@ export const GUIDES: GuideEntry[] = [
     ctaHref: '/watermark-id-online/',
     category: 'ID Formatting',
     visual: 'cross-line',
-    title: 'Cross-Line Corner Watermarks for National IDs & Driver Licenses',
+    title: 'Cross-Line Corner Watermarks for National IDs & Driver Licences',
     seoTitle: 'Cross-Line Watermarks for Personal IDs — ReadyDoc',
     description:
       'Place clean parallel diagonal lines across an ID corner with purpose, recipient, and date while keeping your photo and ID number readable.',
@@ -167,7 +167,7 @@ export const GUIDES: GuideEntry[] = [
         heading: '1. Place Lines Across the Corner Shoulder or White Space',
         summary:
           'Two parallel diagonal lines at roughly -38° communicate single-use authorization immediately without blocking your face, date of birth, or document number. Drag the mark into the upper-left corner or light margin space on the canvas.',
-        copyTemplate: 'LOAN VERIFICATION ONLY · METRO BANK · 16 DEC 2026',
+        copyTemplate: 'LOAN VERIFICATION ONLY · METRO BANK · [DATE]',
         bullets: [
           'In Watermark → Position & Lines, keep Corner selected next to Parallel lines for a tidy angled band, or switch to Full sheet when you want lines spanning the entire scan.',
           'In Style, adjust Angle between -35° and -45° so the parallel lines sit cleanly across corner margins without cutting across printed numbers.',
@@ -179,10 +179,10 @@ export const GUIDES: GuideEntry[] = [
         summary:
           'Pick the style that balances readability with resistance to cropping for your specific request.',
         table: {
-          caption: 'Watermark styles compared for ID cards and licenses',
+          caption: 'Watermark styles compared for ID cards and licences',
           headers: ['Style', 'Best for', 'Tradeoff'],
           rows: [
-            ['Cross-line (Corner)', 'Standard ID & license checks requiring clear center fields', 'Easiest to read; keep away from face photo and MRZ/barcode'],
+            ['Cross-line (Corner)', 'Standard ID & licence checks requiring clear centre fields', 'Easiest to read; keep away from face photo and MRZ/barcode'],
             ['Cross-line (Full sheet)', 'Scanned multi-line letters, statements, or full-page IDs', 'Harder to crop out; drag carefully off key digits'],
             ['Tiled grid', 'High-reuse-risk copies sent by email or chat', 'Covers empty areas evenly; keep opacity low (18–25%) so text stays clear'],
           ],
@@ -207,7 +207,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'What angle works best for a corner cross-line watermark?',
         answer:
-          'Angles between -35° and -45° tuck neatly across upper-left or lower-right margins while keeping center fields untouched.',
+          'Angles between -35° and -45° tuck neatly across upper-left or lower-right margins while keeping centre fields untouched.',
       },
       {
         question: 'Can I apply watermarks only on the front side?',
@@ -215,9 +215,9 @@ export const GUIDES: GuideEntry[] = [
           'Yes. Click the eye icon on any page card in the page strip (Pages sheet on mobile) to mute marks on that page, or set a custom page range like "1, 3-5".',
       },
       {
-        question: 'Which watermark color reads best on screen and in black-and-white print?',
+        question: 'Which watermark colour reads best on screen and in black-and-white print?',
         answer:
-          'Deep cobalt blue or crimson stands out sharply against color scans on screen, while dark slate stays readable even when a recipient prints your copy in grayscale.',
+          'Deep cobalt blue or crimson stands out sharply against colour scans on screen, while dark slate stays readable even when a recipient prints your copy in greyscale.',
       },
     ],
   },
@@ -243,7 +243,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '2. Optimize JPEG Quality Before Shrinking Pixels',
         summary:
-          'Blind downscaling turns 10 pt text blurry. ReadyDoc tunes JPEG quality per page toward your exact KB target and only lowers pixel dimensions if required.',
+          'Blind downscaling turns 10 pt text blurry. ReadyDoc tunes JPEG quality per page towards your exact KB target and only lowers pixel dimensions if required.',
         bullets: [
           'Single ID scan: 500 KB or 1 MB stays readable above 1400 px.',
           'Multi-page packs (4–8 sheets): target 2 MB if the portal permits, or split above 8 pages.',
@@ -352,7 +352,7 @@ export const GUIDES: GuideEntry[] = [
           caption: 'Cover options compared for bank statements',
           headers: ['Cover option', 'Best for', 'What happens on export'],
           rows: [
-            ['Solid Color (Black, White, Slate, Navy, or custom)', 'Account numbers, IBANs, balances, IDs, signatures', 'Overwrites pixels completely and discards underlying vector text'],
+            ['Solid Colour (Black, White, Slate, Navy, or custom)', 'Account numbers, IBANs, balances, IDs, signatures', 'Overwrites pixels completely and discards underlying vector text'],
             ['Large-block pixel Blur (Mosaic, Smooth, Scanlines)', 'Non-sensitive background photos or visual context', 'Replaces region with coarse blocks; avoid for short digits or words'],
             ['Standard PDF marker or rectangle overlay', 'Draft comments only', 'Unsafe for redaction: hidden text stays searchable and copyable'],
           ],
@@ -380,7 +380,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Why should I avoid blur for bank account numbers?',
         answer:
-          'Short digit runs and printed characters can sometimes leave recognizable shapes or width cues behind coarse blur. Solid Color boxes (Black, White, Slate, or Navy) remove all visual trace cleanly.',
+          'Short digit runs and printed characters can sometimes leave recognizable shapes or width cues behind coarse blur. Solid Colour boxes (Black, White, Slate, or Navy) remove all visual trace cleanly.',
       },
       {
         question: 'Can I password-protect a redacted statement PDF too?',
@@ -565,7 +565,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '2. How Canvas Re-Encoding Removes Every Header',
         summary:
-          'Instead of trying to edit individual metadata tags and risking missed blocks, ReadyDoc applies camera orientation first and then redraws only pixel color values onto a fresh HTML Canvas buffer. Original EXIF, XMP, and GPS blocks are never copied into the exported file.',
+          'Instead of trying to edit individual metadata tags and risking missed blocks, ReadyDoc applies camera orientation first and then redraws only pixel colour values onto a fresh HTML Canvas buffer. Original EXIF, XMP, and GPS blocks are never copied into the exported file.',
         bullets: [
           'Leave File Size on Original (or export as PNG) if you want maximum pixel clarity with metadata removed.',
           'Export JPG or PDF with a KB cap when a portal also requires a smaller upload size.',
@@ -625,7 +625,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '1. Merge Both Sides in Four Quick Steps',
         summary:
-          'Many verification portals offer only a single upload field for both sides of a national ID or driver license. ReadyDoc lets you mix JPG, PNG, WebP, HEIC, and PDF files in one browser-local batch without uploading either side.',
+          'Many verification portals offer only a single upload field for both sides of a national ID or driver\'s licence. ReadyDoc lets you mix JPG, PNG, WebP, HEIC, and PDF files in one browser-local batch without uploading either side.',
         bullets: [
           'Drop the front and back photos (or existing PDFs) together into the Combine ID tool.',
           'Check the top page strip and use the reorder controls so the front side is page 1 and the back side is page 2.',
@@ -636,7 +636,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '2. Keep Watermarks Clear of Rear Barcodes and QR Codes',
         summary:
-          'Automatic scanners frequently read the PDF417 barcode, magnetic stripe area, or QR code on the back of a license. Put a purpose watermark across page 1 while leaving page 2 clean when the rear side needs unobstructed scanning.',
+          'Automatic scanners frequently read the PDF417 barcode, magnetic stripe area, or QR code on the back of a licence. Put a purpose watermark across page 1 while leaving page 2 clean when the rear side needs unobstructed scanning.',
         bullets: [
           'Open the Watermark tab, expand Pages, switch to Custom range, and enter "1" so only the front card is marked.',
           'Or click the eye icon on the page 2 thumbnail in the page strip to mute the watermark on that single side.',
@@ -680,7 +680,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'How do I fit both sides under 500 KB without blurry text?',
         answer:
-          'Crop away all empty table background around each card first, then pick 500 KB in Export -> File Size. Cropping frees up the byte budget for printed characters.',
+          'Crop away all empty table background around each card first, then pick 500 KB in Export → File Size. Cropping frees up the byte budget for printed characters.',
       },
     ],
   },
@@ -776,7 +776,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '1. An Unmarked Copy Works for Anyone Who Has It',
         summary:
-          'Once a plain photo of a national ID or driver license is sent through chat, email, or a rental form, anyone holding that file can forward or save it. Common sharing moments include apartment inquiries, marketplace seller checks, telecom activations, and freelance onboarding.',
+          'Once a plain photo of a national ID or driver\'s licence is sent through chat, email, or a rental form, anyone holding that file can forward or save it. Common sharing moments include apartment inquiries, marketplace seller checks, telecom activations, and freelance onboarding.',
         bullets: [
           'If a chat account or shared inbox is compromised later, an unmarked ID scan looks identical to a brand-new submission.',
           'Raw camera photos can also carry hidden EXIF GPS coordinates pointing to your home or office unless re-encoded through canvas export.',
@@ -858,7 +858,7 @@ export const GUIDES: GuideEntry[] = [
           headers: ['Portal Cap', 'Typical Form Type', 'Recommended Scope', 'Target Preset'],
           rows: [
             ['100 KB', 'Strict scholarship, government e-form & ID photo boxes', '1 tightly cropped page', '100 KB preset'],
-            ['200 KB', 'Driver license or national ID upload slots', '1–2 cropped card pages', '200 KB preset'],
+            ['200 KB', 'Driver\'s licence or national ID upload slots', '1–2 cropped card pages', '200 KB preset'],
             ['500 KB', 'Visa applications, embassy uploads & HR onboarding', '1–3 ID or letter pages', '500 KB preset'],
             ['1 MB', 'Tenant rental portals, payroll & general KYC forms', '2–6 cropped pages', '1 MB preset'],
             ['2 MB', 'Bank statement packets & multi-page signed agreements', '4–10 standard pages', 'Custom 1,800 KB target'],
@@ -920,7 +920,7 @@ export const GUIDES: GuideEntry[] = [
     title: 'ReadyDoc vs. Cloud PDF Tools: Local Browser Memory vs. File Uploads',
     seoTitle: 'ReadyDoc vs Smallpdf, iLovePDF & Adobe — ReadyDoc',
     description:
-      'ReadyDoc edits PDFs in your browser; Smallpdf, iLovePDF and Adobe upload them. Compare data exposure, redaction, EXIF removal, sign-up and offline use.',
+      'ReadyDoc edits PDFs locally; cloud tools like Smallpdf, iLovePDF, and Adobe web upload them. Compare privacy, redaction, EXIF removal, and offline use.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-23',
     readMinutes: 4,
@@ -963,7 +963,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Can you verify ReadyDoc never uploads PDFs to a server?',
         answer:
-          'Yes. Open DevTools -> Network tab or disconnect your Wi-Fi / enable airplane mode before dropping a file. Watermarking, redaction, EXIF removal, and PDF export still finish cleanly.',
+          'Yes. Open DevTools → Network tab or disconnect your Wi-Fi / enable airplane mode before dropping a file. Watermarking, redaction, EXIF removal, and PDF export still finish cleanly.',
       },
       {
         question: 'Is ReadyDoc free without daily file limits?',
@@ -996,7 +996,7 @@ export const GUIDES: GuideEntry[] = [
           rows: [
             ['PDF rectangle / marker annotation', 'Yes — full text remains indexed', 'Yes — drag-select extracts hidden digits', 'Yes — deleting or moving the shape reveals the original text'],
             ['Gaussian / low-radius blur on raw text', 'Depends on layer', 'Depends on layer', 'Can be partially inferred when blurred shapes keep character cadence'],
-            ['Solid Color Cover Box + Pixel Flattening (ReadyDoc)', 'No — 0 text stream remains', 'No — bitmap pixels only', 'No — underlying pixel buffer is overwritten directly on Canvas'],
+            ['Solid Colour Cover Box + Pixel Flattening (ReadyDoc)', 'No — 0 text stream remains', 'No — bitmap pixels only', 'No — underlying pixel buffer is overwritten directly on Canvas'],
           ],
         },
         links: [
@@ -1011,15 +1011,15 @@ export const GUIDES: GuideEntry[] = [
         bullets: [
           '1. Automatic PII scan highlights emails, phone numbers, Luhn card digits, IBANs, and ID numbers locally for one-click covering.',
           '2. Export flattens every page to raster pixels—removing selectable text and camera GPS coordinates.',
-          '3. Post-export self-verification confirms 0 text characters, 0 annotations, and 0 GPS/EXIF headers.',
+          '3. Post-export self-verification confirms 0 copyable text characters, 0 annotations, and 0 GPS/EXIF headers unless you choose to export anyway.',
         ],
       },
     ],
     faqs: [
       {
-        question: 'Should I use Color cover boxes or Blur on bank account numbers?',
+        question: 'Should I use Colour cover boxes or Blur on bank account numbers?',
         answer:
-          'Always use Solid Color cover boxes (Black, White, Slate, or Navy) for account numbers, IDs, and signatures. Reserve block-pixel Blur for non-sensitive background areas.',
+          'Always use Solid Colour cover boxes (Black, White, Slate, or Navy) for account numbers, IDs, and signatures. Reserve block-pixel Blur for non-sensitive background areas.',
       },
       {
         question: 'How can I test a PDF I already redacted in another program?',

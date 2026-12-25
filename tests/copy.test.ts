@@ -1,6 +1,8 @@
 import { readdirSync, readFileSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { COMMON_COPY } from '../src/copy/common';
+import { plural } from '../src/copy/plural';
+import { WORKSPACE_COPY } from '../src/copy/workspace';
 
 const COMPONENTS = 'src/components';
 
@@ -39,5 +41,23 @@ describe('shared wording', () => {
     expect(typedAgain(`<button title="Apply crop">`, 'Apply crop')).toBe(true);
     expect(typedAgain('<button>\n  Apply crop\n</button>', 'Apply crop')).toBe(true);
     expect(typedAgain('<p>Apply crop first</p>', 'Apply crop')).toBe(false);
+  });
+
+  it('pluralizes counts cleanly without (s) pseudo-plurals across src/copy', () => {
+    expect(plural(0, 'file', 'files')).toBe('0 files');
+    expect(plural(1, 'file', 'files')).toBe('1 file');
+    expect(plural(2, 'file', 'files')).toBe('2 files');
+    expect(COMMON_COPY.files(1)).toBe('1 file');
+    expect(COMMON_COPY.files(3)).toBe('3 files');
+    expect(WORKSPACE_COPY.pages.activeWatermarks(1)).toBe('1 watermark active');
+    expect(WORKSPACE_COPY.pages.activeWatermarks(2)).toBe('2 watermarks active');
+
+    const pseudoPlurals = readdirSync('src/copy')
+      .filter((file) => file.endsWith('.ts'))
+      .flatMap((file) => {
+        const source = readFileSync(`src/copy/${file}`, 'utf8');
+        return /\b\w+\(s\)/.test(source) ? [file] : [];
+      });
+    expect(pseudoPlurals).toEqual([]);
   });
 });

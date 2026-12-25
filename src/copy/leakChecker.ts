@@ -24,7 +24,7 @@ export const LEAK_CHECKER_COPY = {
     choose: 'Choose a PDF or photo to check for leaked text and metadata',
     name: 'Leak Checker',
     headline: 'Check if a redacted PDF still leaks text or GPS tags.',
-    intro: 'Inspects hidden selectable text layers, PDF overlay annotations, Author/Creator fields, password-bypass weaknesses, and JPEG EXIF GPS headers locally in your browser. Zero files upload anywhere.',
+    intro: 'Inspects hidden selectable text layers, PDF overlay annotations, Author/Creator fields, password-bypass weaknesses, and JPEG EXIF GPS headers locally in your browser. Your files are never uploaded.',
     inspecting: 'Inspecting file in browser memory…',
     drop: 'Drop a PDF or photo to verify',
     supports: 'Supports PDF, JPG, PNG, WebP, and HEIC. Never leaves this device.',

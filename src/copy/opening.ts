@@ -8,7 +8,7 @@ export const OPENING_COPY = {
   pageOfFile: (name: string, page: number) => `${name} (p.${page})`,
   unreadableStream: 'unreadable stream',
   skippedPage: (page: number, name: string, reason: string) => `Skipped page ${page} of "${name}": ${reason}`,
-  tooLarge: (name: string, width: number, height: number) => `"${name}" is over 100 megapixels (${width}×${height}) and may exceed browser memory. Compress or resize it first with ReadyDoc Compress (/compress-pdf-under-1mb/).`,
+  tooLarge: (name: string, width: number, height: number) => `"${name}" is over 100 megapixels (${width}×${height}) and may exceed browser memory. Resize it first with the Compress PDF tool (under 1 MB).`,
   decoding: (name: string) => `Decoding ${name}…`,
   thumbnailFailed: 'Unable to initialize thumbnail canvas.',
   unknownError: 'Unknown decode error',

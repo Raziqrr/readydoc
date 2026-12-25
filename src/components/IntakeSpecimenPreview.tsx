@@ -479,7 +479,7 @@ export function IntakeSpecimenPreview({
                   <div className="font-display text-[10px] font-bold tracking-wide text-[#155ec2]">
                     VERIFIED · BANK KYC
                   </div>
-                  <div className="tabular-nums text-[10px] font-semibold text-slate-600">18 DEC 2026</div>
+                  <div className="tabular-nums text-[10px] font-semibold text-slate-600">{SPECIMEN_ID.stampDate}</div>
                 </div>
               )}
             </div>
