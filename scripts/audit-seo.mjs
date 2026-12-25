@@ -1,4 +1,4 @@
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { findExternalMediaHosts, parseSitemapInventory } from './lib/distInventory.mjs';
@@ -9,8 +9,22 @@ const DESC_MIN = 130;
 const DESC_MAX = 155;
 const GUIDE_WORDS_FAIL = 250;
 const GUIDE_WORDS_WARN = 400;
+const TOOL_STATIC_WORDS_WARN = 500;
 const INBOUND_WARN = 3;
 export const LEGAL_TITLE_EXEMPT = new Set(['/privacy/', '/terms/']);
+const NON_TOOL_PATHS = new Set([
+  '/',
+  '/about/',
+  '/privacy/',
+  '/terms/',
+  '/check-pdf-redaction/',
+]);
+const US_SPELLING_RE = /\b(colors?|grayscale|gray|center|centered|labeled|unlabeled|toward|licenses?)\b/gi;
+const PSEUDO_PLURAL_RE = /\b[a-z]+\(s\)/gi;
+const ASCII_ARROW_RE = /(?:^|\s)->(?:\s|$)/;
+const RAW_ROUTE_RE = /\(\/[a-z0-9-]+\/\)/i;
+const UNSPACED_EM_DASH_RE = /[^\s]—|—[^\s]/;
+const UNSCOPED_ZERO_UPLOADS_RE = /\bzero uploads\b/i;
 
 const NAMED_ENTITIES = {
   amp: '&',
@@ -47,6 +61,67 @@ export function stripNonContent(html) {
     /<!--[\s\S]*?-->|<script\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/script\s*>|<style\b(?:[^>"']|"[^"]*"|'[^']*')*>[\s\S]*?<\/style\s*>/gi,
     ' ',
   );
+}
+
+export function stripForProseAudit(html) {
+  return decodeHtmlEntities(
+    stripNonContent(html)
+      .replace(/<svg\b[\s\S]*?<\/svg>/gi, ' ')
+      .replace(/<astro-island\b[\s\S]*?<\/astro-island>/gi, ' ')
+      .replace(/<code\b[\s\S]*?<\/code>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim(),
+  );
+}
+
+export function auditProseCopy(prose, label) {
+  const failures = [];
+  const warnings = [];
+  const scrubbed = prose.replace(/https?:\/\/\S+/g, ' ');
+
+  const pseudoPlurals = [...scrubbed.matchAll(PSEUDO_PLURAL_RE)].map((m) => m[0]);
+  if (pseudoPlurals.length > 0) {
+    failures.push(`Pseudo-plural (s) in ${label}: ${[...new Set(pseudoPlurals)].join(', ')}`);
+  }
+  if (ASCII_ARROW_RE.test(scrubbed)) {
+    failures.push(`ASCII arrow "->" in ${label}; use Unicode "→".`);
+  }
+  const usWords = [...scrubbed.matchAll(US_SPELLING_RE)].map((m) => m[0]);
+  if (usWords.length > 0) {
+    failures.push(
+      `US-only spelling in ${label} (use Oxford UK en-GB): ${[...new Set(usWords)].join(', ')}`,
+    );
+  }
+  if (UNSPACED_EM_DASH_RE.test(scrubbed)) {
+    warnings.push(`Unspaced em-dash in ${label}; use spaced " — ".`);
+  }
+  if (UNSCOPED_ZERO_UPLOADS_RE.test(scrubbed)) {
+    warnings.push(`Unscoped "zero uploads" in ${label}; scope to "zero file uploads".`);
+  }
+  return { failures, warnings };
+}
+
+export function auditCopyModuleSource(source, label) {
+  const failures = [];
+  const codeWithoutComments = source
+    .replace(/\/\*[\s\S]*?\*\//g, ' ')
+    .replace(/^\s*\/\/.*$/gm, ' ');
+
+  const strings = [];
+  for (const m of codeWithoutComments.matchAll(/'((?:\\.|[^'\\])*)'|"((?:\\.|[^"\\])*)"|`((?:\\.|[^`\\])*)`/g)) {
+    strings.push(m[1] ?? m[2] ?? m[3] ?? '');
+  }
+  for (const text of strings) {
+    const pseudo = [...text.matchAll(PSEUDO_PLURAL_RE)].map((m) => m[0]);
+    if (pseudo.length > 0) {
+      failures.push(`Pseudo-plural (s) in ${label}: ${[...new Set(pseudo)].join(', ')}`);
+    }
+    if (RAW_ROUTE_RE.test(text)) {
+      failures.push(`Raw route path in ${label}: "${text.match(RAW_ROUTE_RE)[0]}"`);
+    }
+  }
+  return { failures };
 }
 
 export function extractInboundHrefs(cleanedHtml) {
@@ -134,6 +209,21 @@ function main() {
     }
 
     const mainHtml = cleanedHtml.match(/<main\b[\s\S]*?<\/main>/i)?.[0] ?? cleanedHtml;
+    const proseAudit = auditProseCopy(stripForProseAudit(mainHtml), pathname);
+    failures.push(...proseAudit.failures);
+    warnings.push(...proseAudit.warnings);
+
+    const isToolPage =
+      !pathname.startsWith('/guides/') && !NON_TOOL_PATHS.has(pathname);
+    if (isToolPage) {
+      const toolProse = stripForProseAudit(mainHtml);
+      const toolWords = toolProse ? toolProse.split(/\s+/).length : 0;
+      if (toolWords < TOOL_STATIC_WORDS_WARN) {
+        warnings.push(
+          `Tool page under ${TOOL_STATIC_WORDS_WARN} static words (${toolWords} w) on ${pathname}`,
+        );
+      }
+    }
     const headings = [...mainHtml.matchAll(/<h([1-6])\b/gi)].map((m) => Number(m[1]));
     const h1Count = headings.filter((h) => h === 1).length;
     if (h1Count !== 1) {
@@ -180,6 +270,15 @@ function main() {
       failures.push(`Orphan page (0 inbound internal links): ${pathname}`);
     } else if (count < INBOUND_WARN) {
       warnings.push(`Low inbound links (${count} < ${INBOUND_WARN}): ${pathname}`);
+    }
+  }
+
+  const copyDir = join(root, 'src', 'copy');
+  if (existsSync(copyDir)) {
+    for (const name of readdirSync(copyDir)) {
+      if (!name.endsWith('.ts')) continue;
+      const src = readFileSync(join(copyDir, name), 'utf8');
+      failures.push(...auditCopyModuleSource(src, `src/copy/${name}`).failures);
     }
   }
 
