@@ -32,17 +32,17 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'watermark-id-online',
     title: 'Watermark ID Card Online Free (No Uploads) — ReadyDoc',
     description:
-      'Watermark an ID card copy free in your browser: add the recipient, purpose and date with a cross-line, tiled or corner mark. No uploads, no sign-up.',
+      'Watermark an ID card copy free in your browser: add the recipient, purpose, and date with a cross-line, tiled, or corner mark. No uploads, no sign-up.',
     badge: 'Watermark ID Card',
     headline: 'Watermark an ID card copy without uploading it.',
     updatedAt: '2026-12-18',
     stepsHeading: 'How to watermark an ID card',
     steps: [
-      'Tap Choose files and pick a photo or PDF of your ID card (JPG, PNG, HEIC or PDF). It opens in your browser and is never uploaded.',
-      'In the Watermark tab, pick a style: Cross-line, Tiled grid, Diagonal banner or Corner seal.',
+      'Choose files and pick a photo or PDF of your ID card (JPG, PNG, HEIC, or PDF). It opens in your browser and is never uploaded.',
+      'In the Watermark tab, pick a style: Cross-line, Tiled grid, Diagonal banner, or Corner seal.',
       'Type who the copy is for, why, and today\'s date, for example "TENANCY APPLICATION ONLY · ACME REALTY · [DATE]".',
-      'Drag the mark so it crosses the card but leaves your photo, name and ID number readable.',
-      'Open the Export tab, leave File Size on Original or pick a size limit, and press Download.',
+      'Drag the mark so it crosses the card but leaves your photo, name, and ID number readable.',
+      'Open the Export tab, leave File size on Original or pick a size limit, and select Download.',
     ],
     initialTab: 'watermark',
     initialToolMode: 'preview',
@@ -60,7 +60,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       {
         question: 'Does ReadyDoc upload my passport or national ID to a server?',
         answer:
-          'No. Every file is decoded, watermarked, redacted, and exported locally in volatile browser memory.',
+          'No. Every file is decoded, watermarked, redacted, and exported locally in browser memory.',
       },
       {
         question: 'Can I customize watermark text, recipient, opacity, and angle?',
@@ -85,7 +85,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     slug: 'compress-pdf-under-1mb',
     title: 'Compress PDF Under 1 MB Free Offline — ReadyDoc',
     description:
-      'Shrink multi-page PDFs and photos strictly under 1 MB, 500 KB, or 2 MB upload caps in your browser. Crop edges first, zero uploads.',
+      'Shrink multi-page PDFs and photos strictly under 1 MB, 500 KB, or 2 MB upload caps in your browser. Crop edges first, zero file uploads.',
     badge: 'Compress < 1 MB',
     headline: 'Compress PDFs and scans strictly under 1 MB.',
     updatedAt: '2026-12-18',
@@ -175,7 +175,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     updatedAt: '2026-12-18',
     stepsHeading: 'How to black out text in a PDF permanently',
     steps: [
-      'Tap Choose files and pick your PDF, statement or scan.',
+      'Choose files and pick your PDF, statement, or scan.',
       'In the Hide & Crop tab, keep Fill on Colour (Black, White, Slate, or Navy) and draw a box over each number or name you want gone.',
       'Open the Export tab and press Download. Every page is rebuilt as a flat image, so the text under each box is removed, not just hidden.',
       'Note that the exported PDF has no selectable text at all. Run it through Check PDF Redaction on this site if you want to confirm nothing leaked.',
@@ -252,8 +252,8 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     updatedAt: '2026-12-18',
     stepsHeading: 'How to watermark a passport copy',
     steps: [
-      'Tap Choose files and pick a photo, scan or PDF of your passport bio page.',
-      'In the Watermark tab, keep Cross-line or pick Corner seal, then type the recipient, purpose and date.',
+      'Choose files and pick a photo, scan, or PDF of your passport bio page.',
+      'In the Watermark tab, keep Cross-line or pick Corner seal, then type the recipient, purpose, and date.',
       'Drag the mark into the upper margin, clear of your face photo and the two lines of <<< text at the bottom (the MRZ).',
       'If you attached visa pages too, mute the mark on pages that do not need it.',
       'Open the Export tab and press Download. The copy is built on your device.',
@@ -301,13 +301,13 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialTargetBytes: null,
     visual: 'front-back',
     highlights: [
-      { label: 'Drop & reorder', detail: 'Upload front, back, or supporting PDFs together and swap page order in one click.' },
+      { label: 'Drop & reorder', detail: 'Choose front, back, or supporting PDFs together and swap page order in one click.' },
       { label: 'Mute back barcodes', detail: 'Toggle the eye icon on page 2 to keep rear magnetic stripes or QR codes clear.' },
       { label: 'Single PDF cap', detail: 'Packs all pages into one upload-ready PDF under 1 MB or 500 KB.' },
     ],
     faqs: [
       {
-        question: 'Can I upload a JPG front and a PNG or HEIC back together?',
+        question: 'Can I add a JPG front and a PNG or HEIC back together?',
         answer:
           'Yes. ReadyDoc accepts mixed JPG, PNG, HEIC, and PDF files in one batch and exports them together as a single PDF.',
       },
@@ -348,7 +348,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       {
         question: 'Does ReadyDoc preserve readable sharpness after stripping metadata?',
         answer:
-          'Yes. Leave File Size on Original (or pick PNG) for lossless pixel clarity with all camera headers removed.',
+          'Yes. Leave File size on Original (or pick PNG) for lossless pixel clarity with all camera headers removed.',
       },
     ],
     relatedGuideSlug: 'strip-exif-gps-from-id-photos',
@@ -372,7 +372,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     highlights: [
       { label: 'PNG, JPG, WebP & HEIC', detail: 'Drop one image or a whole batch; each image becomes its own PDF page.' },
       { label: 'Reorder & tidy pages', detail: 'Drag pages into order, rotate sideways shots, and crop away desk edges.' },
-      { label: 'Optional size cap', detail: 'Turn on File Size to fit the PDF under 1 MB, 500 KB, or any KB limit.' },
+      { label: 'Optional size cap', detail: 'Turn on File size to fit the PDF under 1 MB, 500 KB, or any KB limit.' },
     ],
     faqs: [
       {
@@ -404,7 +404,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialTargetBytes: null,
     visual: 'rotate-crop',
     highlights: [
-      { label: 'Per-page rotation', detail: 'Pick a page in the strip and turn it -90° or +90° under Rotate & Crop.' },
+      { label: 'Per-page rotation', detail: 'Pick a page in the strip and turn it -90° or +90° under Rotate & crop.' },
       { label: 'Mix files', detail: 'Rotate pages from PDFs and phone photos together, then save one PDF.' },
       { label: 'Stays on your device', detail: 'Pages are rendered and rotated in browser memory, never on a server.' },
     ],
@@ -412,7 +412,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       {
         question: 'How do I rotate just one page of a PDF?',
         answer:
-          'Open the PDF, select the page in the page strip, press -90° or +90° under Rotate & Crop, then export. Other pages stay as they were.',
+          'Open the PDF, select the page in the page strip, select -90° or +90° under Rotate & crop, then export. Other pages stay as they were.',
       },
       {
         question: 'Will the text in my rotated PDF still be selectable?',
@@ -438,7 +438,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
     initialTargetBytes: null,
     visual: 'rotate-crop',
     highlights: [
-      { label: 'Drag the crop box', detail: 'Press Crop under Rotate & Crop, then drag the handles around the part you keep.' },
+      { label: 'Drag the crop box', detail: 'Select Crop under Rotate & crop, then drag the handles around the part you keep.' },
       { label: 'Page by page', detail: 'Each page keeps its own crop, so front and back scans can be trimmed separately.' },
       { label: 'Smaller files too', detail: 'Cutting away empty margins leaves more of the file size for sharp text.' },
     ],
@@ -480,7 +480,7 @@ export const TOOL_LANDINGS: ToolLandingConfig[] = [
       {
         question: 'Does resizing a PDF here change the paper size?',
         answer:
-          'No. It shrinks the file size in KB or MB. To change what is on the page, use Crop under Rotate & Crop before you export.',
+          'No. It shrinks the file size in KB or MB. To change what is on the page, use Crop under Rotate & crop before you export.',
       },
       {
         question: 'Will the text in my smaller PDF still be selectable?',

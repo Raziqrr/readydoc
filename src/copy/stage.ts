@@ -10,9 +10,9 @@ export const STAGE_COPY = {
   hint: {
     layerElsewhere: (range: string | undefined, page: number) => `Active layer targets "${range || 'custom'}", not page ${page}.`,
     tiled: 'Tiled grid repeats automatically across the sheet.',
-    lockedClick: 'Export preview locked — click Watermark above to move or adjust it.',
-    pageLoading: 'Page still loading — click once ready.',
-    moveMark: 'Tap Move mark above to drag watermark with touch.',
+    lockedClick: 'Export preview locked. Select Watermark to move or adjust it.',
+    pageLoading: 'Page still loading. Select once ready.',
+    moveMark: 'Select Move mark to drag the watermark with touch.',
     widerBox: 'Drag slightly wider to place a cover box (use Zoom + for small text).',
     eyedropper: 'Eyedropper active — click any pixel on the document to sample its colour.',
     lockedSwitch: 'Export preview locked — switch to Watermark to adjust.',
@@ -34,7 +34,7 @@ export const STAGE_COPY = {
   },
   tools: {
     watermarkTitle: 'Watermark mode — drag to reposition (W)',
-    hideTitle: 'Hide details — draw black-out or blur cover boxes (H)',
+    hideTitle: 'Hide details — draw cover or blur boxes (H)',
     cropTitle: 'Crop page area (C)',
     moveMark: 'Move mark',
     moveMarkTitle: 'Toggle touch dragging watermark on mobile screens',

@@ -14,7 +14,7 @@ export const WORKSPACE_COPY = {
     under1mbHint: 'Tax, bank & govt portals',
     under2mbHint: 'Visa & university portals',
     under5mbHint: 'High-detail multi-page pack',
-    headline: 'Watermark, redact and compress IDs and PDFs for free.',
+    headline: 'Watermark, redact, and compress IDs and PDFs for free.',
     chooseDocuments: 'Choose documents',
     redact: 'Redact',
     compress: 'Compress',

@@ -75,10 +75,10 @@ function wrapText(ctx, text, maxWidth, maxLines) {
   const usedWords = lines.join(' ').split(/\s+/).filter(Boolean).length;
   if (usedWords < words.length && lines.length > 0) {
     let last = lines[lines.length - 1].replace(/[.,;:]+$/, '');
-    while (last.length > 1 && ctx.measureText(`${last}...`).width > maxWidth) {
+    while (last.length > 1 && ctx.measureText(`${last}…`).width > maxWidth) {
       last = last.slice(0, -1).trimEnd().replace(/[.,;:]+$/, '');
     }
-    lines[lines.length - 1] = `${last}...`;
+    lines[lines.length - 1] = `${last}…`;
   }
 
   return lines;
@@ -156,7 +156,7 @@ function drawIllustration(ctx, variant) {
 
     ctx.fillStyle = '#0f172a';
     ctx.font = '700 20px WorkSansOG, sans-serif';
-    ctx.fillText('8.4 MB -> < 1 MB', dx + 28, dy + 346);
+    ctx.fillText('8.4 MB → < 1 MB', dx + 28, dy + 346);
   } else {
     // Permanent black-out bar + subtle lines
     roundRect(ctx, dx + 28, dy + 228, 224, 34, 8);
@@ -200,7 +200,7 @@ function drawIllustration(ctx, variant) {
     ctx.font = '700 18px SoraOG, sans-serif';
     ctx.textAlign = 'center';
     ctx.fillText(
-      variant === 'redact' ? 'PIXELS ONLY' : variant === 'guide' ? 'LOCAL RAM GUIDE' : 'VERIFICATION ONLY',
+      variant === 'redact' ? 'PIXELS ONLY' : variant === 'guide' ? 'LOCAL GUIDE' : 'VERIFICATION ONLY',
       0,
       6
     );
