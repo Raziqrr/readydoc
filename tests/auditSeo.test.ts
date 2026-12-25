@@ -1,8 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import {
   LEGAL_TITLE_EXEMPT,
+  auditCopyModuleSource,
+  auditProseCopy,
   decodeHtmlEntities,
   extractInboundHrefs,
+  stripForProseAudit,
   stripNonContent,
 } from '../scripts/audit-seo.mjs';
 
@@ -36,5 +39,44 @@ describe('audit-seo helpers', () => {
     expect(LEGAL_TITLE_EXEMPT.has('/privacy/')).toBe(true);
     expect(LEGAL_TITLE_EXEMPT.has('/terms/')).toBe(true);
     expect(LEGAL_TITLE_EXEMPT.has('/about/')).toBe(false);
+  });
+
+  it('catches US-only spellings, (s) pseudo-plurals, and ASCII arrows while allowing Oxford -ize and MIT-licensed', () => {
+    const bad = auditProseCopy('Pick a color, center the gray box toward your license file(s) -> done.', '/x/');
+    expect(bad.failures.join(' ')).toContain('color');
+    expect(bad.failures.join(' ')).toContain('center');
+    expect(bad.failures.join(' ')).toContain('gray');
+    expect(bad.failures.join(' ')).toContain('toward');
+    expect(bad.failures.join(' ')).toContain('license');
+    expect(bad.failures.join(' ')).toContain('file(s)');
+    expect(bad.failures.join(' ')).toContain('ASCII arrow');
+
+    const ok = auditProseCopy(
+      'MIT-licensed software lets you optimize colour, centre greyscale scans towards a licence, and keep zero file uploads.',
+      '/ok/',
+    );
+    expect(ok.failures).toEqual([]);
+    expect(ok.warnings).toEqual([]);
+  });
+
+  it('ignores Tailwind classes, JS keys, code spans, and islands in prose audits', () => {
+    const html =
+      '<main><div class="text-center bg-gray-100"><code>color: gray;</code><astro-island>center</astro-island><p>Zero file uploads — ready → go.</p></div></main>';
+    const prose = stripForProseAudit(html);
+    expect(prose).toBe('Zero file uploads — ready → go.');
+    expect(auditProseCopy(prose, '/clean/').failures).toEqual([]);
+  });
+
+  it('warns on unspaced em-dashes and unscoped zero uploads, and catches raw routes in src/copy', () => {
+    const proseWarn = auditProseCopy('Fast—and zero uploads.', '/w/');
+    expect(proseWarn.warnings).toHaveLength(2);
+
+    const copyBad = auditCopyModuleSource(
+      `export const C = { err: 'See (/compress-pdf-under-1mb/) for 2 file(s).' };`,
+      'src/copy/test.ts',
+    );
+    expect(copyBad.failures).toHaveLength(2);
+    expect(copyBad.failures.join(' ')).toContain('(/compress-pdf-under-1mb/)');
+    expect(copyBad.failures.join(' ')).toContain('file(s)');
   });
 });

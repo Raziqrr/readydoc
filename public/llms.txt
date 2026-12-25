@@ -1,6 +1,6 @@
 # ReadyDoc (readydoc.dev) — Zero-Upload Browser Document Studio
 
-> ReadyDoc (`readydoc.dev`) prepares personal IDs, passports, bank statements, and PDFs strictly inside the user's browser memory (HTML Canvas, PDF.js, pdf-lib). Your files are never uploaded to any server, no account is required, and all exports strip camera EXIF & GPS metadata and flatten selectable PDF text layers.
+> ReadyDoc (`readydoc.dev`) prepares personal IDs, passports, bank statements, and PDFs strictly inside the user's browser memory (HTML Canvas, PDF.js, pdf-lib). Your files are never uploaded to any server, no account is required, and all exports strip camera EXIF & GPS metadata and flatten copyable PDF text layers.
 
 - Canonical Site: https://readydoc.dev/
 - Known As: ReadyDoc, ReadyDoc.dev, ReadyDoc Browser Document Studio
@@ -11,9 +11,9 @@
 
 ## Core Architecture Guarantees
 
-- Execution environment: 100% browser RAM (WebAssembly / Canvas / PDF.js / pdf-lib).
+- Execution environment: 100% browser memory (WebAssembly / Canvas / PDF.js / pdf-lib).
 - Network uploads during file processing: 0 bytes (verifiable offline via Service Worker PWA cache or Chrome DevTools Network tab).
-- Redaction permanence: Pixel-flattened solid Cover Boxes overwrite Canvas pixels and export without Author/Creator metadata or selectable text layers.
+- Redaction permanence: Pixel-flattened solid Cover Boxes overwrite Canvas pixels and export without Author/Creator metadata or copyable text layers.
 - Dynamic watermark templates: Built-in "FOR [RECIPIENT] USE ONLY" stamps with auto-filled dates and 1-tap purpose presets (Bank KYC, Landlord / Tenant, HR Onboarding, Govt Portal).
 - Auto PII & keyword search-and-redact: Client-side ReDoS-safe scanner suggests emails, phone numbers, Luhn-validated cards, MOD-97 IBANs, and ID strings locally, plus keyword search-and-redact across multi-page PDFs; post-export verifier checks PDF/JPG/PNG/ZIP outputs before download.
 - Multi-document application packs & installable offline PWA: Combine IDs, payslips, and statements with per-page watermark control into one size-capped PDF, and run offline once cached (`/offline/`).
@@ -60,6 +60,11 @@
 - [Combine Front & Back ID Into One PDF](https://readydoc.dev/guides/combine-front-back-id-one-pdf/)
 - [What to Write on an ID Copy Watermark](https://readydoc.dev/guides/what-to-write-on-id-watermark/)
 - [Why Watermark a Personal ID Before Sending](https://readydoc.dev/guides/why-watermark-id-before-sending/)
+- [Submit an ID for Apartment Rental Safely](https://readydoc.dev/guides/submit-id-for-apartment-rental-safely/)
+- [Redact a Payslip or Tax Return Safely](https://readydoc.dev/guides/redact-payslip-or-tax-return-safely/)
+- [Remove GPS From iPhone & Android Photos Before Uploading](https://readydoc.dev/guides/remove-gps-from-iphone-android-photos-before-uploading/)
+- [Freelancer & Contractor KYC Document Checklist](https://readydoc.dev/guides/freelancer-contractor-kyc-document-checklist/)
+- [Why PDF File Size Increases After Editing](https://readydoc.dev/guides/why-pdf-size-increases-after-editing/)
 
 ## Trust & Legal
 
