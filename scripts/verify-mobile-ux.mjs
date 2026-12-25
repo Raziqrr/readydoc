@@ -214,6 +214,7 @@ async function run() {
     await waitForStudioReady(page);
     await auditOverflow(page, '360px studio hide');
 
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     const chromeMetrics = await page.evaluate(() => {
       const header = document.querySelector('header')?.getBoundingClientRect();
       const canvas = document.querySelector('canvas')?.getBoundingClientRect();

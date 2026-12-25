@@ -76,6 +76,7 @@ function SafeSecurityGraphic({ strongPassword }: { strongPassword: boolean }) {
 export function LeakChecker() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const runLeakyRef = useRef<() => void>(() => {});
+  const handleFileSelectRef = useRef<(fileList: FileList | File[]) => Promise<void>>(async () => {});
   const ramVaultRef = useRef<SessionRamVault>(new SessionRamVault());
   const [checking, setChecking] = useState(false);
   const [dragOver, setDragOver] = useState(false);
@@ -101,9 +102,15 @@ export function LeakChecker() {
     const win = window as Window & {
       __rdLeakHydrated?: boolean;
       __rdPendingSample?: string | null;
+      __rdPendingFiles?: { target: string; files: File[] } | null;
     };
     win.__rdLeakHydrated = true;
-    if (win.__rdPendingSample === 'leak-check') {
+    const pendingFiles = win.__rdPendingFiles;
+    if (pendingFiles?.target === 'leak-check' && pendingFiles.files.length > 0) {
+      win.__rdPendingFiles = null;
+      win.__rdPendingSample = null;
+      void handleFileSelectRef.current(pendingFiles.files);
+    } else if (win.__rdPendingSample === 'leak-check') {
       win.__rdPendingSample = null;
       runLeakyRef.current();
     }
@@ -234,6 +241,7 @@ export function LeakChecker() {
     ramVaultRef.current.clearAll();
     await runInspection(first);
   }
+  handleFileSelectRef.current = handleFileSelect;
 
   async function handleRunLeakySample() {
     setChecking(true);
@@ -321,6 +329,7 @@ export function LeakChecker() {
   return (
     <div className="space-y-5">
       <section
+        data-rd-dropzone="leak-check"
         onDragOver={(e) => {
           e.preventDefault();
           setDragOver(true);
@@ -336,6 +345,7 @@ export function LeakChecker() {
         <input
           ref={fileInputRef}
           type="file"
+          data-rd-file-input="leak-check"
           accept=".pdf,.jpg,.jpeg,.png,.webp,.heic,.heif,application/pdf,image/*"
           className="hidden"
           aria-label={LEAK_CHECKER_COPY.intake.choose}

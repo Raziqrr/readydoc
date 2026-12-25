@@ -28,6 +28,7 @@ import type {
   MaskChar,
   NormalizedRect,
   PatternVariant,
+  PerFileExportSummary,
   RedactionBox,
   RedactionMode,
   WatermarkLayer,
@@ -237,6 +238,7 @@ export function Workspace({
     toolMode: initialToolMode === 'crop' ? 'preview' : initialToolMode,
   });
   const handleTrySampleRef = useRef<(skipSampleLayers?: boolean) => void>(() => {});
+  const handleIncomingFilesRef = useRef<(fileList: FileList | File[]) => void>(() => {});
   const pointerOverCanvasRef = useRef<boolean>(false);
   const latestShortcutDispatchRef = useRef<(e: KeyboardEvent) => void>(() => {});
   const lastCoalesceRef = useRef<{ key: string; at: number } | null>(null);
@@ -385,6 +387,11 @@ export function Workspace({
   const [pendingBlockedExport, setPendingBlockedExport] = useState<{
     artifact?: ExportArtifact;
     sealedBlob?: SealedPayload | Blob;
+    bundleFiles?: Array<{ filename: string; blob: Blob }>;
+    sealedBundleFiles?: Array<{ filename: string; mime: string; sealed: SealedPayload | Blob }>;
+    perFileSummaries?: PerFileExportSummary[];
+    isPerDocument?: boolean;
+    edits?: number;
     filename: string;
     mime: string;
     totalBytes: number;
@@ -416,6 +423,13 @@ export function Workspace({
   }
   /** Set from the click until the export ends, so a second click cannot start another one. */
   const exportInFlightRef = useRef(false);
+  /** Set while unsealing a paused export so concurrent clicks cannot race IV zeroing. */
+  const unsealInFlightRef = useRef(false);
+  const pendingBlockedExportRef = useRef(pendingBlockedExport);
+  pendingBlockedExportRef.current = pendingBlockedExport;
+  const zeroSealedIv = useCallback((sealed: SealedPayload | Blob | undefined) => {
+    if (sealed && !(sealed instanceof Blob)) sealed.iv.fill(0);
+  }, []);
   const [pdfPasswordEnabled, setPdfPasswordEnabled] = useState<boolean>(initialPdfPasswordEnabled);
   const [pdfPassword, setPdfPassword] = useState<string>('');
   const [lockedPdfFiles, setLockedPdfFiles] = useState<LockedPdfPromptFile[]>([]);
@@ -425,13 +439,15 @@ export function Workspace({
     []
   );
   const clearPendingExport = useCallback(() => {
+    pendingBlockedExportRef.current = null;
     setPendingBlockedExport((prev) => {
-      if (prev?.sealedBlob && !(prev.sealedBlob instanceof Blob)) {
-        prev.sealedBlob.iv.fill(0);
+      zeroSealedIv(prev?.sealedBlob);
+      if (prev?.sealedBundleFiles) {
+        for (const item of prev.sealedBundleFiles) zeroSealedIv(item.sealed);
       }
       return null;
     });
-  }, []);
+  }, [zeroSealedIv]);
 
   const piiScans = usePiiScans(ramVaultRef);
   const piiScansByPage = piiScans.scansByPage;
@@ -671,8 +687,13 @@ export function Workspace({
   }, []);
 
   const applyHashPreset = (fromHashChange: boolean): boolean => {
+    const win = window as Window & { __rdPendingPresetHash?: string };
+    const pendingHash = fromHashChange ? undefined : win.__rdPendingPresetHash;
+    if (!fromHashChange && pendingHash !== undefined) {
+      delete win.__rdPendingPresetHash;
+    }
     if (initialFiles?.length) return false;
-    const preset = parseWatermarkPresetFromHash(window.location.hash);
+    const preset = parseWatermarkPresetFromHash(pendingHash ?? window.location.hash);
     if (!preset) return false;
     const base = buildLayerForStyle(preset.style ?? initialWatermarkStyle, formatDefaultDate());
     const presetLayer: WatermarkLayer = {
@@ -723,6 +744,7 @@ export function Workspace({
     const win = window as Window & {
       __rdWorkspaceHydrated?: boolean;
       __rdPendingSample?: string | null;
+      __rdPendingFiles?: { target: string; files: File[] } | null;
     };
     win.__rdWorkspaceHydrated = true;
 
@@ -731,10 +753,17 @@ export function Workspace({
       hashPresetCheckedRef.current = true;
       skipSampleLayers = applyHashPresetRef.current(false);
     }
-    const pending = win.__rdPendingSample;
-    if (pending === 'dropzone' || pending === 'specimen') {
+    const pendingFiles = win.__rdPendingFiles;
+    if (pendingFiles?.target === 'workspace' && pendingFiles.files.length > 0) {
+      win.__rdPendingFiles = null;
       win.__rdPendingSample = null;
-      handleTrySampleRef.current(skipSampleLayers);
+      handleIncomingFilesRef.current(pendingFiles.files);
+    } else {
+      const pending = win.__rdPendingSample;
+      if (pending === 'dropzone' || pending === 'specimen') {
+        win.__rdPendingSample = null;
+        handleTrySampleRef.current(skipSampleLayers);
+      }
     }
 
     const onHashChange = () => {
@@ -959,6 +988,7 @@ export function Workspace({
     },
     [handleFilesConfirmed, pages.length]
   );
+  handleIncomingFilesRef.current = handleIncomingFiles;
 
   useEffect(() => {
     if (!initialFiles || initialFiles.length === 0) return;
@@ -1431,7 +1461,7 @@ export function Workspace({
       triggerBlobDownload(artifact.blob, artifact.filename);
     }
 
-    setPendingBlockedExport(null);
+    clearPendingExport();
     showReceipt(
       {
         filename: artifact.filename,
@@ -1460,40 +1490,107 @@ export function Workspace({
   }
 
   async function handleDownloadBlockedAnyway() {
-    if (!pendingBlockedExport) return;
-    let artifact = pendingBlockedExport.artifact;
-    if (!artifact && pendingBlockedExport.sealedBlob) {
-      try {
-        const blob = await ramVaultRef.current.unsealBlob(
-          pendingBlockedExport.sealedBlob,
-          pendingBlockedExport.mime
+    const blocked = pendingBlockedExportRef.current;
+    if (!blocked || unsealInFlightRef.current) return;
+    const startSession = contentRevisionRef.current.session;
+    unsealInFlightRef.current = true;
+    try {
+      if (blocked.isPerDocument) {
+        let files = blocked.bundleFiles;
+        if (!files && blocked.sealedBundleFiles) {
+          try {
+            files = await Promise.all(
+              blocked.sealedBundleFiles.map(async (item) => ({
+                filename: item.filename,
+                blob: await ramVaultRef.current.unsealBlob(item.sealed, item.mime),
+              }))
+            );
+          } catch (err) {
+            clearPendingExport();
+            setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.errors.unsealFailed]);
+            return;
+          } finally {
+            for (const item of blocked.sealedBundleFiles) zeroSealedIv(item.sealed);
+          }
+        }
+        // Abort if user dismissed, changed options, or reset while unsealing.
+        if (
+          pendingBlockedExportRef.current !== blocked ||
+          contentRevisionRef.current.session !== startSession
+        ) {
+          return;
+        }
+        if (!files || files.length === 0) return;
+        const isOverride = Boolean(blocked.isVerificationBlocked);
+        clearPendingExport();
+        showReceipt(
+          {
+            filename: COMMON_COPY.files(files.length),
+            fileCount: files.length,
+            totalBytes: blocked.totalBytes,
+            targetBytes: blocked.targetBytes,
+            lowRes: blocked.lowResolutionWarning,
+            unverifiedOverride: isOverride,
+            readableSecrets: blocked.readableSecrets,
+            files,
+            perFileSummaries: blocked.perFileSummaries,
+          },
+          blocked.edits ?? contentRevisionRef.current.edits
         );
-        artifact = {
-          filename: pendingBlockedExport.filename,
-          blob,
-          mime: pendingBlockedExport.mime,
-          totalBytes: pendingBlockedExport.totalBytes,
-          lowResolutionWarning: pendingBlockedExport.lowResolutionWarning,
-          usedMaxEdge: pendingBlockedExport.usedMaxEdge,
-          verification: pendingBlockedExport.verification,
-        };
-      } catch (err) {
-        setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.errors.unsealFailed]);
+        setActiveTab('export');
+        trackToolEvent('export_downloaded', {
+          format: blocked.resolvedFormat,
+          page_count: pagesRef.current.length,
+          per_document: true,
+          unverified_override: isOverride,
+        });
+        showStatusToast(
+          isOverride
+            ? WORKSPACE_COPY.export.filesReadyOverride(files.length)
+            : WORKSPACE_COPY.export.filesReady(files.length)
+        );
         return;
       }
+
+      let artifact = blocked.artifact;
+      if (!artifact && blocked.sealedBlob) {
+        try {
+          const blob = await ramVaultRef.current.unsealBlob(blocked.sealedBlob, blocked.mime);
+          artifact = {
+            filename: blocked.filename,
+            blob,
+            mime: blocked.mime,
+            totalBytes: blocked.totalBytes,
+            lowResolutionWarning: blocked.lowResolutionWarning,
+            usedMaxEdge: blocked.usedMaxEdge,
+            verification: blocked.verification,
+          };
+        } catch (err) {
+          clearPendingExport();
+          setErrors([err instanceof Error ? err.message : WORKSPACE_COPY.errors.unsealFailed]);
+          return;
+        } finally {
+          zeroSealedIv(blocked.sealedBlob);
+        }
+      }
+      if (
+        !artifact ||
+        pendingBlockedExportRef.current !== blocked ||
+        contentRevisionRef.current.session !== startSession
+      ) {
+        return;
+      }
+      deliverExportArtifact(
+        artifact,
+        blocked.targetBytes,
+        blocked.resolvedFormat,
+        Boolean(blocked.isVerificationBlocked),
+        blocked.edits,
+        blocked.readableSecrets
+      );
+    } finally {
+      unsealInFlightRef.current = false;
     }
-    if (!artifact) return;
-    if (pendingBlockedExport.sealedBlob && !(pendingBlockedExport.sealedBlob instanceof Blob)) {
-      pendingBlockedExport.sealedBlob.iv.fill(0);
-    }
-    deliverExportArtifact(
-      artifact,
-      pendingBlockedExport.targetBytes,
-      pendingBlockedExport.resolvedFormat,
-      Boolean(pendingBlockedExport.isVerificationBlocked),
-      undefined,
-      pendingBlockedExport.readableSecrets
-    );
   }
 
   async function handleSaveSummaryAsZip() {
@@ -1656,7 +1753,11 @@ export function Workspace({
       const snap = await ramVaultRef.current.exportPasswordSnapshot(sourceBlobs);
 
       if (exportMode === 'per-document' && uniqueSourceCount > 1) {
-        const { exportDocumentBundles } = await import('../lib/exporter');
+        const {
+          exportDocumentBundles,
+          formatBlockedBundleReason,
+          inferMimeFromFilename,
+        } = await import('../lib/exporter');
         let bundle;
         try {
           bundle = await exportDocumentBundles(
@@ -1679,6 +1780,58 @@ export function Workspace({
         } finally {
           snap.clear();
         }
+        const isBundleVerificationBlocked = bundle.anyVerificationFailed;
+        const isBundleOverBudget = Boolean(targetBytes !== null && bundle.anyOverBudget);
+        if (isBundleVerificationBlocked || isBundleOverBudget) {
+          setLastExportSummary(null);
+          const reason = formatBlockedBundleReason(bundle.summaries, targetBytes);
+          let sealedBundleFiles:
+            | Array<{ filename: string; mime: string; sealed: SealedPayload | Blob }>
+            | undefined;
+          let bundleFiles: Array<{ filename: string; blob: Blob }> | undefined = bundle.files;
+          if (activePdfPassword) {
+            const sealedList: Array<{
+              filename: string;
+              mime: string;
+              sealed: SealedPayload | Blob;
+            }> = [];
+            try {
+              for (const f of bundle.files) {
+                const sealed = await ramVaultRef.current.sealBlob(f.blob);
+                sealedList.push({
+                  filename: f.filename,
+                  mime: f.blob.type || inferMimeFromFilename(f.filename),
+                  sealed,
+                });
+              }
+            } catch (err) {
+              for (const item of sealedList) zeroSealedIv(item.sealed);
+              throw err;
+            }
+            sealedBundleFiles = sealedList;
+            bundleFiles = undefined;
+          }
+          setPendingBlockedExport({
+            bundleFiles,
+            sealedBundleFiles,
+            perFileSummaries: bundle.summaries,
+            isPerDocument: true,
+            edits,
+            filename: COMMON_COPY.files(bundle.files.length),
+            mime: 'application/octet-stream',
+            totalBytes: bundle.totalBytes,
+            lowResolutionWarning: bundle.lowResolutionWarning,
+            usedMaxEdge: bundle.usedMaxEdge,
+            reason: reason || WORKSPACE_COPY.export.safetyFlag,
+            targetBytes,
+            resolvedFormat: exportFormat,
+            isOverBudget: isBundleOverBudget,
+            isVerificationBlocked: isBundleVerificationBlocked,
+            readableSecrets,
+          });
+          setActiveTab('export');
+          return;
+        }
         showReceipt(
           {
             filename: COMMON_COPY.files(bundle.files.length),
@@ -1686,7 +1839,7 @@ export function Workspace({
             totalBytes: bundle.totalBytes,
             targetBytes,
             lowRes: bundle.lowResolutionWarning,
-            unverifiedOverride: bundle.anyVerificationFailed,
+            unverifiedOverride: false,
             readableSecrets,
             files: bundle.files,
             perFileSummaries: bundle.summaries,
@@ -1766,6 +1919,7 @@ export function Workspace({
           isOverBudget,
           isVerificationBlocked,
           readableSecrets,
+          edits,
         });
         return;
       }
@@ -1967,7 +2121,7 @@ export function Workspace({
       case 'dismiss-blocking-modal':
         if (mobilePagesOpen) closeMobilePages();
         else if (confirmResetOpen) setConfirmResetOpen(false);
-        else if (pendingBlockedExport) setPendingBlockedExport(null);
+        else if (pendingBlockedExport) clearPendingExport();
         else if (pendingLargeFiles) setPendingLargeFiles(null);
         return;
     }
@@ -1978,6 +2132,7 @@ export function Workspace({
       <input
         ref={fileInputRef}
         type="file"
+        data-rd-file-input="workspace"
         multiple
         accept=".jpg,.jpeg,.png,.webp,.heic,.heif,.pdf,image/*,application/pdf"
         className="hidden"
@@ -2143,6 +2298,7 @@ export function Workspace({
       {pages.length === 0 ? (
         /* Pop-Collectible Sky Studio Intake */
         <section
+          data-rd-dropzone="workspace"
           onMouseEnter={preloadStudioChunks}
           onFocus={preloadStudioChunks}
           onDragOver={(e) => {
