@@ -341,7 +341,7 @@ async function run() {
     await page.waitForTimeout(250);
     await auditOverflow(page, '320px studio watermark');
     await auditTouchTargets(page, '320px studio watermark');
-    await page.getByText('Add Watermark Layer').scrollIntoViewIfNeeded();
+    await page.getByText('Add watermark layer').scrollIntoViewIfNeeded();
     await saveShot(page, '06-320-watermark-tiles.png');
 
     // Export tab: compact bottom Download hides cleanly so no duplicate Download button

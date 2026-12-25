@@ -14,7 +14,7 @@ export const READYDOC_ALTERNATE_NAMES = [
 ];
 
 export const READYDOC_DISAMBIGUATING_DESCRIPTION =
-  'ReadyDoc (readydoc.dev) is a free, open-source (MIT) browser-local PDF and ID document watermarking, flattened redaction, EXIF-stripping, and compression web utility with zero server uploads—separate from enterprise cloud DMS products.';
+  'ReadyDoc (readydoc.dev) is a free, open-source (MIT) browser-local PDF and ID document watermarking, flattened redaction, EXIF-stripping, and compression web utility with zero file uploads (separate from enterprise cloud DMS products).';
 
 export function buildOrganizationJsonLd(withContext = false): Record<string, unknown> {
   return {

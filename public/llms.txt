@@ -1,6 +1,6 @@
 # ReadyDoc (readydoc.dev) — Zero-Upload Browser Document Studio
 
-> ReadyDoc (`readydoc.dev`) prepares personal IDs, passports, bank statements, and PDFs strictly inside the user's browser memory (HTML Canvas, PDF.js, pdf-lib). Nothing is uploaded to any server, no account is required, and all exports strip camera EXIF/GPS metadata and flatten selectable PDF text layers.
+> ReadyDoc (`readydoc.dev`) prepares personal IDs, passports, bank statements, and PDFs strictly inside the user's browser memory (HTML Canvas, PDF.js, pdf-lib). Your files are never uploaded to any server, no account is required, and all exports strip camera EXIF & GPS metadata and flatten selectable PDF text layers.
 
 - Canonical Site: https://readydoc.dev/
 - Known As: ReadyDoc, ReadyDoc.dev, ReadyDoc Browser Document Studio
@@ -22,7 +22,7 @@
 ## Core Tools
 
 - [Full Document Studio](https://readydoc.dev/): Watermark, redact, crop, rotate, flatten, strip EXIF, merge pages, and compress PDFs or images locally.
-- [PDF Redaction & Metadata Leak Checker](https://readydoc.dev/check-pdf-redaction/): Inspect any PDF, JPEG, or PNG in RAM for remaining hidden text characters, unflattened annotations, Author metadata, or JPEG GPSInfo (tag `0x8825`).
+- [PDF Redaction & Metadata Leak Checker](https://readydoc.dev/check-pdf-redaction/): Inspect any PDF, JPEG, or PNG in browser memory for remaining copyable text characters, unflattened annotations, Author metadata, or JPEG GPSInfo (tag `0x8825`).
 
 ## Single-Intent Tool Pages
 

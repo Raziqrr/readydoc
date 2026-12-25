@@ -573,7 +573,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
   test('says so when the selected watermark has no words left to print', async ({ page }) => {
     await openPdfInStudio(page, ['My own file']);
-    const hint = page.getByText('This watermark is empty. Add text to show it.');
+    const hint = page.getByText('Add text to show this watermark.');
     const style = page.getByLabel('Type', { exact: true });
     const properties = page.locator('aside[aria-label="Properties"]');
     await properties.getByRole('button', { name: /^Tiled grid$/i }).click();
@@ -819,7 +819,7 @@ test.describe('ReadyDoc Real-Browser Zero-Upload, Security & Interactive UI Suit
 
     await expect(page.getByText('AES-256 VAULT VERIFIED')).toBeVisible();
     await expect(page.getByRole('img', { name: /AES-256 Encrypted & Verified Safe Shield/i })).toBeVisible();
-    await expect(page.getByText(/Blank \/ empty user-password bypass/i)).toBeVisible();
+    await expect(page.getByText(/Blank user-password bypass & weak default check/i)).toBeVisible();
 
     // 2. Permissions-only (empty user password) bypassable PDF -> click "Open without password" -> enters Studio directly with lock pre-checked
     const bypassPdf = await buildBlankPasswordOwnerLockedPdf();

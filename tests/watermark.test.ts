@@ -214,7 +214,7 @@ describe('Streaming memory lifecycle & modular SOLID compositor', () => {
     };
     expect(() =>
       renderPageToCanvas({ width: 800, height: 600, getContext: () => null }, page, [], 800, brokenFactory)
-    ).toThrow(/2D context/);
+    ).toThrow(/Unable to draw this page/);
     expect(holder.canvas?.width).toBe(0);
     expect(holder.canvas?.height).toBe(0);
   });

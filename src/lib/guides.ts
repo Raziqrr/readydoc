@@ -130,12 +130,12 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'How do I watermark an ID card for free?',
         answer:
-          'Open the ReadyDoc Watermark ID Card tool, pick the photo of your card, type the recipient, purpose and date, place the mark clear of your photo and number, and download the copy. It is free and needs no sign-up.',
+          'Open the ReadyDoc Watermark ID Card tool, pick the photo of your card, type the recipient, purpose, and date, place the mark clear of your photo and number, and download the copy. It is free and needs no sign-up.',
       },
       {
         question: 'Does a watermark stop someone misusing my ID copy?',
         answer:
-          'Not completely. It ties the copy to one recipient, purpose and date, so reuse elsewhere is easier to spot and harder to pass off as a fresh copy.',
+          'Not completely. It ties the copy to one recipient, purpose, and date, so reuse elsewhere is easier to spot and harder to pass off as a fresh copy.',
       },
       {
         question: 'Will a watermark get my ID rejected for manual verification?',
@@ -169,7 +169,7 @@ export const GUIDES: GuideEntry[] = [
           'Two parallel diagonal lines at roughly -38° communicate single-use authorization immediately without blocking your face, date of birth, or document number. Drag the mark into the upper-left corner or light margin space on the canvas.',
         copyTemplate: 'LOAN VERIFICATION ONLY · METRO BANK · [DATE]',
         bullets: [
-          'In Watermark → Position & Lines, keep Corner selected next to Parallel lines for a tidy angled band, or switch to Full sheet when you want lines spanning the entire scan.',
+          'In Watermark → Position & lines, keep Corner selected next to Parallel lines for a tidy angled band, or switch to Full sheet when you want lines spanning the entire scan.',
           'In Style, adjust Angle between -35° and -45° so the parallel lines sit cleanly across corner margins without cutting across printed numbers.',
           'Set Stroke between 2 and 3.5 px and widen Line gap enough to frame your purpose text, recipient, and date comfortably.',
         ],
@@ -323,7 +323,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '1. Why Normal PDF Boxes Leak Account Numbers',
         summary:
-          'Standard PDF annotation tools layer a vector shape on top of live characters. Anyone who receives the file can press Ctrl+F, drag-select behind the rectangle, or delete the overlay in a PDF viewer to read the hidden digits.',
+          'If you draw a black rectangle over a bank statement in Preview, the digits underneath stay right there in the file. Most PDF viewers only layer a shape on top of the text, which looks finished on screen and fails the moment someone presses Ctrl+F. It is a frustrating trap because the tool gives no warning. ReadyDoc avoids it by redrawing every page as flat pixels, so there is no copyable text layer left behind.',
         bullets: [
           'Keep your full name, bank logo, issue date, and home address visible when a landlord or embassy asks for proof of address or income.',
           'Cover full IBANs, routing numbers, account numbers, and unrelated spending lines you do not need to share.',
@@ -354,7 +354,7 @@ export const GUIDES: GuideEntry[] = [
           rows: [
             ['Solid Colour (Black, White, Slate, Navy, or custom)', 'Account numbers, IBANs, balances, IDs, signatures', 'Overwrites pixels completely and discards underlying vector text'],
             ['Large-block pixel Blur (Mosaic, Smooth, Scanlines)', 'Non-sensitive background photos or visual context', 'Replaces region with coarse blocks; avoid for short digits or words'],
-            ['Standard PDF marker or rectangle overlay', 'Draft comments only', 'Unsafe for redaction: hidden text stays searchable and copyable'],
+            ['Standard PDF marker or rectangle overlay', 'Draft comments only', 'Unsafe for redaction: copyable text stays searchable behind the shape'],
           ],
         },
       },
@@ -406,7 +406,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '1. Know Which Passport Zones Must Stay Clear',
         summary:
-          'Hotels, car rental counters, and booking systems often scan the bottom two lines of letters, digits, and "<<<" chevrons—the Machine Readable Zone (MRZ). Placing dark ink over the MRZ, your face photo, or the document number causes instant check-in or OCR rejections.',
+          'Hotels, car rental counters, and booking systems often scan the bottom two lines of letters, digits, and "<<<" chevrons: the Machine Readable Zone (MRZ). Placing dark ink over the MRZ, your face photo, or the document number causes instant check-in or OCR rejections.',
         table: {
           caption: 'Passport bio-page safe zones for watermarks',
           headers: ['Bio-page zone', 'OK to cover?', 'Reason'],
@@ -479,7 +479,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '1. Why iPhone HEIC Photos Fail Web Upload Forms',
         summary:
-          'iPhones save camera photos in HEIC/HEIF containers to save storage space. Many banking, HR, and government portals still accept only PDF, JPG, or PNG. Public converter sites ask you to upload private scans first; ReadyDoc checks container magic bytes (ISO BMFF ftyp brands heic, heix, hevc, hevx, plus mif1/msf1 containers excluding AVIF-only files) and decodes right inside your browser.',
+          'iPhones save camera photos in HEIC/HEIF containers to save storage space, while many banking, HR, and government portals still accept only PDF, JPG, or PNG. Public converter sites ask you to upload private scans first. ReadyDoc verifies the container bytes locally (HEIC/HEIF brands heic, heix, hevc, hevx, mif1, and msf1, excluding AVIF-only files) and decodes right inside your browser.',
         links: [
           { label: 'Compare local browser tools vs. cloud upload sites', href: '/guides/readydoc-vs-cloud-pdf-tools/' },
         ],
@@ -506,7 +506,7 @@ export const GUIDES: GuideEntry[] = [
             ['HEIC fails while offline', 'Fallback heic-to/csp chunk is excluded from the Service Worker precache', 'Reconnect briefly to load the decoder chunk (or use a browser with native HEIC support)'],
             ['File rejected as unsupported', 'mif1/msf1 file contains AVIF instead of HEIC', 'Export the photo as JPG or PNG from your device Photos app first'],
             ['Page shows sideways', 'Photo lacked a camera orientation tag', 'Select the page in Hide & Crop and tap -90° or +90°'],
-            ['Output PDF exceeds portal limit', 'Large 12 MP camera frames with wide desk borders', 'Crop tightly to the paper edges, then set a 500 KB or 1 MB File Size limit'],
+            ['Output PDF exceeds portal limit', 'Large 12 MP camera frames with wide desk borders', 'Crop tightly to the paper edges, then set a 500 KB or 1 MB File size limit'],
             ['Need front & back in one file', 'Portal offers only one upload box', 'Drop both HEIC photos together, reorder in the page rail, and export one PDF'],
           ],
         },
@@ -565,9 +565,9 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: '2. How Canvas Re-Encoding Removes Every Header',
         summary:
-          'Instead of trying to edit individual metadata tags and risking missed blocks, ReadyDoc applies camera orientation first and then redraws only pixel colour values onto a fresh HTML Canvas buffer. Original EXIF, XMP, and GPS blocks are never copied into the exported file.',
+          'Instead of editing individual metadata tags and risking missed blocks, ReadyDoc applies camera orientation first. It then redraws only pixel colour values onto a fresh HTML Canvas buffer, so original EXIF, XMP, and GPS blocks are never copied into the exported file.',
         bullets: [
-          'Leave File Size on Original (or export as PNG) if you want maximum pixel clarity with metadata removed.',
+          'Leave File size on Original (or export as PNG) if you want maximum pixel clarity with metadata removed.',
           'Export JPG or PDF with a KB cap when a portal also requires a smaller upload size.',
           'Every export runs a verification scan on the output bytes before download to confirm zero GPS tags and zero camera metadata headers remain.',
         ],
@@ -582,7 +582,7 @@ export const GUIDES: GuideEntry[] = [
           'Even after stripping a file, two simple habits can re-expose your original photo.',
         bullets: [
           'Attaching the raw camera-roll photo by accident instead of the newly exported ReadyDoc copy.',
-          'Assuming messaging apps always strip metadata—some email attachments, cloud drives, and "send as file" options preserve full EXIF and GPS tags.',
+          'Assuming messaging apps always strip metadata. Some email attachments, cloud drives, and "send as file" options preserve full EXIF and GPS tags.',
         ],
         links: [
           { label: 'Permanent redaction vs. blur & overlays', href: '/guides/permanent-redaction-vs-pdf-blur-or-overlays/' },
@@ -599,7 +599,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Does stripping metadata reduce sharpness?',
         answer:
-          'Exporting PNG or leaving File Size on Original preserves visual sharpness cleanly while discarding all metadata blocks.',
+          'Exporting PNG or leaving File size on Original preserves visual sharpness cleanly while discarding all metadata blocks.',
       },
       {
         question: 'How can I confirm GPS coordinates are actually gone?',
@@ -630,7 +630,7 @@ export const GUIDES: GuideEntry[] = [
           'Drop the front and back photos (or existing PDFs) together into the Combine ID tool.',
           'Check the top page strip and use the reorder controls so the front side is page 1 and the back side is page 2.',
           'Open Hide & Crop to rotate sideways shots 90° and crop each card tightly to its edges.',
-          'Open Export with PDF selected, leave File Size on Original or pick a portal limit (500 KB or 1 MB), and download the single merged PDF.',
+          'Open Export with PDF selected, leave File size on Original or pick a portal limit (500 KB or 1 MB), and download the single merged PDF.',
         ],
       },
       {
@@ -655,7 +655,7 @@ export const GUIDES: GuideEntry[] = [
           headers: ['Mistake', 'What happens', 'Fix'],
           rows: [
             ['Uncropped desk table behind both cards', 'File balloons past 1–2 MB portal limits', 'Crop each card separately to trim table background before exporting'],
-            ['Sideways back card', 'Reviewers or OCR cannot read address/expiry', 'Select page 2 and tap -90° or +90° under Rotate & Crop'],
+            ['Sideways back card', 'Reviewers or OCR cannot read address/expiry', 'Select page 2 and select -90° or +90° under Rotate & crop'],
             ['Watermark crossing rear barcode', 'Automated card reader rejects the scan', 'Limit the watermark to page 1 or move it into clear margin space'],
             ['Sending raw phone photos instead of merged PDF', 'GPS coordinates stay attached and form takes 1 file only', 'Export the combined PDF from ReadyDoc so EXIF headers are stripped'],
           ],
@@ -680,7 +680,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'How do I fit both sides under 500 KB without blurry text?',
         answer:
-          'Crop away all empty table background around each card first, then pick 500 KB in Export → File Size. Cropping frees up the byte budget for printed characters.',
+          'Crop away all empty table background around each card first, then pick 500 KB in Export → File size. Cropping frees up the byte budget for printed characters.',
       },
     ],
   },
@@ -692,7 +692,7 @@ export const GUIDES: GuideEntry[] = [
     title: 'What to Write on an ID Copy Watermark: Templates by Purpose',
     seoTitle: 'What to Write on an ID Copy Watermark — ReadyDoc',
     description:
-      'Ready-made watermark lines for rentals, bank accounts, job applications and online seller checks, each with the recipient and the date.',
+      'Ready-made watermark lines for rentals, bank accounts, job applications, and online seller checks, each with the recipient and the date.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-24',
     readMinutes: 4,
@@ -852,7 +852,7 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: 'What PDF file size limits do visa, banking, and HR portals require?',
         summary:
-          'Most official web portals enforce per-file caps between 100 KB and 2 MB. Single-page ID slots typically cap at 100 KB–200 KB, visa and HR packets at 500 KB–1 MB, and multi-page bank statements at 1 MB–2 MB.',
+          'Most official web portals enforce per-file caps between 100 KB and 2 MB. Single-page ID slots typically stop at 100–200 KB. Visa and HR packets usually allow 500 KB–1 MB, and multi-page bank statements often stretch to 1–2 MB.',
         table: {
           caption: 'Common Portal File Cap Brackets & Recommended ReadyDoc Presets',
           headers: ['Portal Cap', 'Typical Form Type', 'Recommended Scope', 'Target Preset'],
@@ -929,14 +929,14 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: 'How does ReadyDoc differ from cloud PDF tools like Smallpdf or iLovePDF?',
         summary:
-          'Cloud PDF editors upload your file to remote servers to convert, merge, or compress pages. ReadyDoc runs PDF rendering, watermarking, pixel-flattened cover boxes, EXIF stripping, and byte-budget compression locally in browser RAM with zero uploads and no login.',
+          'Cloud PDF editors upload your file to remote servers to convert, merge, or compress pages. ReadyDoc runs PDF rendering, watermarking, pixel-flattened cover boxes, EXIF stripping, and byte-budget compression locally in browser memory with zero file uploads and no account.',
         table: {
           caption: 'Browser-Local Architecture vs. Server-Upload PDF Editors',
           headers: ['Capability / Safeguard', 'ReadyDoc (Client-Side Browser RAM)', 'Typical Cloud PDF Tools (Server-Side)'],
           rows: [
             ['Where files are processed', '100% locally in your browser via HTML Canvas, PDF.js & pdf-lib', 'Uploaded over HTTPS to vendor cloud servers for processing'],
             ['File bytes uploaded', '0 bytes uploaded during editing or export', 'Full PDF or photo transferred to external server storage'],
-            ['Redaction safety', 'Pixel-flattened cover boxes overwrite raster pixels; 0 text layer left', 'Drawing shapes or highlights often keeps hidden text selectable unless paid redaction flattens it'],
+            ['Redaction safety', 'Pixel-flattened cover boxes overwrite raster pixels; 0 text layer left', 'Drawing shapes or highlights often keeps copyable text selectable unless paid redaction flattens it'],
             ['Camera EXIF / GPS stripping', 'Automatic on every export via Canvas bitmap re-encoding', 'Varies by tool; compressed downloads can retain metadata unless explicitly stripped'],
             ['Task caps & account walls', 'Unlimited free tasks, no account or email required', 'Commonly enforces daily free task caps, queues, or sign-up gates'],
             ['Offline capability', 'Works with Wi-Fi off or in airplane mode after the first load (PWA cache)', 'Requires active internet connection for upload and download'],
@@ -951,11 +951,11 @@ export const GUIDES: GuideEntry[] = [
       {
         heading: 'When should you avoid uploading a document to an online PDF site?',
         summary:
-          'Avoid remote upload tools whenever a file proves identity or financial standing—national IDs, passports, bank statements, payslips, tax filings, and medical forms. Using a local browser tool eliminates server retention windows and third-party storage breach exposure completely.',
+          'Avoid remote upload tools whenever a file proves identity or financial standing (national IDs, passports, bank statements, payslips, tax filings, and medical forms). Using a local browser tool eliminates server retention windows and third-party storage breach exposure.',
         bullets: [
           'Identity cards & passports: prevent raw scans from entering third-party logs or CDNs.',
           'Bank statements & payslips: eliminate account-number and IBAN exposure in transit.',
-          'Verification check: open browser DevTools (Network tab) before exporting—no document payload leaves the tab.',
+          'Verification check: open browser DevTools (Network tab) before exporting to confirm no document payload leaves the tab.',
         ],
       },
     ],
@@ -968,7 +968,7 @@ export const GUIDES: GuideEntry[] = [
       {
         question: 'Is ReadyDoc free without daily file limits?',
         answer:
-          'Yes. All core tools—watermarking, permanent cover boxes, cropping, HEIC conversion, leak inspection, and KB-target compression—run free in your browser without accounts or daily quotas.',
+          'Yes. All core tools (watermarking, permanent cover boxes, cropping, HEIC conversion, leak inspection, and KB-target compression) run free in your browser without accounts or daily quotas.',
       },
     ],
   },
@@ -980,7 +980,7 @@ export const GUIDES: GuideEntry[] = [
     title: 'Permanent PDF Redaction vs. Blur, Black Shapes, and Annotation Overlays',
     seoTitle: 'Permanent PDF Redaction vs Blur & Black Overlays — ReadyDoc',
     description:
-      'Why black boxes and blur in a PDF can still leak ID or account numbers, and how flattening each page to pixels removes the hidden text for good.',
+      'Why black boxes and blur in a PDF can still leak ID or account numbers, and how flattening each page to pixels removes the copyable text for good.',
     publishedAt: '2026-12-16',
     updatedAt: '2026-12-23',
     readMinutes: 4,
@@ -1000,7 +1000,7 @@ export const GUIDES: GuideEntry[] = [
           ],
         },
         links: [
-          { label: 'Check Any PDF for Hidden Text Leaks', href: '/check-pdf-redaction/' },
+          { label: 'Check Any PDF for Copyable Text Leaks', href: '/check-pdf-redaction/' },
           { label: 'Black Out a PDF Permanently', href: '/black-out-pdf-permanently/' },
         ],
       },
@@ -1010,7 +1010,7 @@ export const GUIDES: GuideEntry[] = [
           'ReadyDoc overwrites covered coordinates onto a fresh HTML Canvas before encoding exported PDFs without Author or Creator metadata. After building the file, ReadyDoc checks it for copyable text, annotations, and EXIF tags. If anything is left, it warns you and lets you decide before you download.',
         bullets: [
           '1. Automatic PII scan highlights emails, phone numbers, Luhn card digits, IBANs, and ID numbers locally for one-click covering.',
-          '2. Export flattens every page to raster pixels—removing selectable text and camera GPS coordinates.',
+          '2. Export flattens every page to raster pixels, removing selectable text and camera GPS coordinates.',
           '3. Post-export self-verification confirms 0 copyable text characters, 0 annotations, and 0 GPS/EXIF headers unless you choose to export anyway.',
         ],
       },

@@ -23,7 +23,7 @@ export default defineConfig({
         name: 'ReadyDoc — Private Local Document Prep',
         short_name: 'ReadyDoc',
         description:
-          'Watermark, redact, crop, and shrink IDs and PDFs in your browser. Zero uploads.',
+          'Watermark, redact, crop, and shrink IDs and PDFs in your browser. Zero file uploads.',
         theme_color: '#55abff',
         background_color: '#eef5ff',
         display: 'standalone',
