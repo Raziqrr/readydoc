@@ -24,9 +24,9 @@ export const GET: APIRoute = () => {
       priority: '0.8',
       lastmod: g.updatedAt,
     })),
-    { loc: `${origin}/about/`, priority: '0.5', lastmod: '2026-12-16' },
-    { loc: `${origin}/privacy/`, priority: '0.4', lastmod: '2026-12-16' },
-    { loc: `${origin}/terms/`, priority: '0.4', lastmod: '2026-12-16' },
+    { loc: `${origin}/about/`, priority: '0.5', lastmod: '2026-12-26' },
+    { loc: `${origin}/privacy/`, priority: '0.4', lastmod: '2026-12-26' },
+    { loc: `${origin}/terms/`, priority: '0.4', lastmod: '2026-12-26' },
   ];
 
   const body = `<?xml version="1.0" encoding="UTF-8"?>
