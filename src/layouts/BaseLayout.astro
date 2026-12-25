@@ -15,6 +15,7 @@ interface Props {
   ogType?: 'website' | 'article';
   ogImage?: string;
   noindex?: boolean;
+  hasHashPresets?: boolean;
   jsonLd?: Record<string, unknown> | Array<Record<string, unknown>>;
 }
 
@@ -24,6 +25,7 @@ const {
   ogType = 'website',
   ogImage = '/og-card.png',
   noindex = false,
+  hasHashPresets = false,
   jsonLd,
 } = Astro.props;
 
@@ -71,7 +73,43 @@ const googleTagBootstrap =
     <link rel="manifest" href="/manifest.webmanifest" />
     {measurementId && <link rel="preconnect" href="https://www.googletagmanager.com" crossorigin />}
     {headScriptUrl && <link rel="preconnect" href="https://pagead2.googlesyndication.com" crossorigin />}
+    {
+      hasHashPresets && (
+        <script is:inline>
+          try {
+            var rawHash = window.location.hash || '';
+            if (rawHash.length > 1) {
+              var hp = new URLSearchParams(rawHash.slice(1));
+              var hasPreset =
+                (hp.get('purpose') || '').trim() !== '' ||
+                (hp.get('recipient') || '').trim() !== '';
+              if (hasPreset) {
+                window.__rdPendingPresetHash = rawHash;
+                window.history.replaceState(null, '', window.location.pathname + window.location.search);
+              }
+            }
+          } catch {}
+        </script>
+      )
+    }
     <script is:inline>
+      function queuePendingFiles(target, fileList) {
+        var incoming = Array.from(fileList);
+        if (!incoming.length) return;
+        if (
+          target === 'workspace' &&
+          window.__rdPendingFiles &&
+          window.__rdPendingFiles.target === 'workspace' &&
+          Array.isArray(window.__rdPendingFiles.files)
+        ) {
+          window.__rdPendingFiles = {
+            target: target,
+            files: window.__rdPendingFiles.files.concat(incoming),
+          };
+        } else {
+          window.__rdPendingFiles = { target: target, files: incoming };
+        }
+      }
       document.addEventListener(
         'click',
         function (ev) {
@@ -82,6 +120,47 @@ const googleTagBootstrap =
           if ((kind === 'dropzone' || kind === 'specimen') && window.__rdWorkspaceHydrated) return;
           window.__rdPendingSample = kind;
           t.style.opacity = '0.7';
+        },
+        true
+      );
+      document.addEventListener(
+        'change',
+        function (ev) {
+          var t = ev.target;
+          if (!t || t.tagName !== 'INPUT' || t.type !== 'file') return;
+          if (!t.files || !t.files.length) return;
+          var kind = t.getAttribute('data-rd-file-input');
+          if (kind === 'leak-check' && window.__rdLeakHydrated) return;
+          if (kind === 'workspace' && window.__rdWorkspaceHydrated) return;
+          if (!kind) return;
+          queuePendingFiles(kind, t.files);
+          t.value = '';
+        },
+        true
+      );
+      document.addEventListener(
+        'dragover',
+        function (ev) {
+          var dz = ev.target && ev.target.closest ? ev.target.closest('[data-rd-dropzone]') : null;
+          if (!dz) return;
+          var kind = dz.getAttribute('data-rd-dropzone');
+          if (kind === 'leak-check' && window.__rdLeakHydrated) return;
+          if (kind === 'workspace' && window.__rdWorkspaceHydrated) return;
+          ev.preventDefault();
+        },
+        true
+      );
+      document.addEventListener(
+        'drop',
+        function (ev) {
+          var dz = ev.target && ev.target.closest ? ev.target.closest('[data-rd-dropzone]') : null;
+          if (!dz) return;
+          var kind = dz.getAttribute('data-rd-dropzone');
+          if (kind === 'leak-check' && window.__rdLeakHydrated) return;
+          if (kind === 'workspace' && window.__rdWorkspaceHydrated) return;
+          if (!ev.dataTransfer || !ev.dataTransfer.files || !ev.dataTransfer.files.length) return;
+          ev.preventDefault();
+          queuePendingFiles(kind, ev.dataTransfer.files);
         },
         true
       );

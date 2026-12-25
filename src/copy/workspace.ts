@@ -95,11 +95,12 @@ export const WORKSPACE_COPY = {
     preparing: 'Preparing files in browser…',
     preparingFile: (current: number, total: number) => `Preparing file ${current}/${total}…`,
     filesReady: (count: number) => `${count} files ready to download`,
+    filesReadyOverride: (count: number) => `${count} files ready to download (safety override)`,
     processing: (current: number, total: number) => `Processing ${current}/${total} in browser…`,
     safetyFlag: 'Safety check flagged copyable text or camera metadata headers in the exported file.',
     overLimit: (actualKb: number, capKb: number) => `Smallest readable export (${actualKb} KB) exceeded your ${capKb} KB limit.`,
     failed: 'Export failed.',
-    safetyPaused: 'Safety check paused automatic download',
+    safetyPaused: 'Safety check paused download',
     inspectHide: 'Inspect & hide',
   },
   password: {

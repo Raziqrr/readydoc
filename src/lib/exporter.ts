@@ -540,3 +540,38 @@ export async function exportDocumentBundles(
     anyVerificationFailed,
   };
 }
+
+export function inferMimeFromFilename(filename: string): string {
+  const lower = filename.toLowerCase();
+  if (lower.endsWith('.zip')) return 'application/zip';
+  if (lower.endsWith('.png')) return 'image/png';
+  if (lower.endsWith('.jpg') || lower.endsWith('.jpeg')) return 'image/jpeg';
+  return 'application/pdf';
+}
+
+export function formatBlockedBundleReason(
+  summaries: readonly PerFileExportSummary[],
+  targetBytes: number | null
+): string {
+  const reasons: string[] = [];
+  for (const s of summaries) {
+    if (!s.verificationPassed) {
+      reasons.push(
+        EXPORTING_COPY.failed.bundleSafetyFlag(
+          s.filename,
+          s.failureReason ?? EXPORTING_COPY.failed.bundleSafetyDefault
+        )
+      );
+    }
+    if (s.overBudget && targetBytes !== null) {
+      reasons.push(
+        EXPORTING_COPY.failed.bundleOverLimit(
+          s.filename,
+          Math.ceil(s.bytes / 1000),
+          Math.floor(targetBytes / 1000)
+        )
+      );
+    }
+  }
+  return reasons.join(' ');
+}

@@ -40,6 +40,9 @@ export const EXPORTING_COPY = {
     zipUnverified: (reason: string) => `Unable to verify ZIP archive: ${reason}.`,
     imageCount: (actual: number, expected: number) => `Export contains ${actual} image(s), expected ${expected}.`,
     fileUnverified: (file: string, reason: string) => `Unable to verify ${file}: ${reason}.`,
+    bundleSafetyFlag: (file: string, reason: string) => `${file}: ${reason}`,
+    bundleSafetyDefault: 'Safety check flagged copyable text or camera metadata headers.',
+    bundleOverLimit: (file: string, actualKb: number, capKb: number) => `${file} (${actualKb} KB) exceeded your ${capKb} KB limit.`,
   },
   exportedPdf: 'Exported PDF',
   passed: {

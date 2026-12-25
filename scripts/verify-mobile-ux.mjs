@@ -36,7 +36,16 @@ async function saveShot(page, filename) {
 
 async function waitForStudioReady(page) {
   await page.waitForSelector('canvas', { timeout: 15000 });
-  await page.waitForTimeout(350);
+  await page.waitForFunction(
+    () => {
+      const c = document.querySelector('canvas');
+      return Boolean(c && c.width > 300 && c.height > 0);
+    },
+    { timeout: 15000 }
+  );
+  await page.evaluate(
+    () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))
+  );
 }
 
 async function auditOverflow(page, label) {
@@ -214,6 +223,7 @@ async function run() {
     await waitForStudioReady(page);
     await auditOverflow(page, '360px studio hide');
 
+    await page.evaluate(() => window.scrollTo({ top: 0, behavior: 'instant' }));
     const chromeMetrics = await page.evaluate(() => {
       const header = document.querySelector('header')?.getBoundingClientRect();
       const canvas = document.querySelector('canvas')?.getBoundingClientRect();
