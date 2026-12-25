@@ -62,7 +62,7 @@ describe('OWASP magic-byte sniffing & filename sanitization', () => {
     const bombResult = await ingestFiles([bombFile]);
     expect(bombResult.pages).toHaveLength(0);
     expect(bombResult.errors[0]).toMatch(/100 megapixels/i);
-    expect(bombResult.errors[0]).toContain('/compress-pdf-under-1mb/');
+    expect(bombResult.errors[0]).toContain('Compress PDF tool (under 1 MB)');
 
     // Packed 14-bit VP8L 12000x9000 WebP (>100 MP)
     const wMinus1 = 12000 - 1;

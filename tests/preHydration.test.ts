@@ -159,7 +159,7 @@ describe('per-document blocked bundle helpers', () => {
       bytes: 250_000,
       overBudget: false,
       verificationPassed: false,
-      failureReason: '02-leaky.pdf still contains 5 copyable character(s).',
+      failureReason: '02-leaky.pdf still contains 5 copyable characters.',
     };
     expect(formatBlockedBundleReason([clean, failing], 500_000)).toBe(
       EXPORTING_COPY.failed.bundleSafetyFlag(failing.filename, failing.failureReason!)

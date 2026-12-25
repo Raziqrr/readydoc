@@ -10,6 +10,7 @@ export const SPECIMEN_ID = {
   cardNumber: 'RD-8492-0194',
   holderName: 'HANNAH TAN',
   validThru: '14 AUG 2031',
+  stampDate: '18 DEC 2026',
   address: '42 SAMPLE AVENUE · DISTRICT 04',
   mrz: 'IDMYS880412145921<<<<<TAN<<HANNAH<<<<<',
   portraitUrl: '/specimen-portrait.jpg',

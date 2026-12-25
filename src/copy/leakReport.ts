@@ -1,3 +1,5 @@
+import { plural } from './plural';
+
 /** Findings of the leak check: what was found, what it means and which attacks were tried. */
 export const LEAK_REPORT_COPY = {
   errors: {
@@ -7,14 +9,14 @@ export const LEAK_REPORT_COPY = {
     unsupported: (name: string) => `"${name}" is not a supported PDF, JPG, PNG, WebP, or HEIC file.`,
   },
   pdf: {
-    overlays: (annotations: number, chars: string) => `${annotations} annotation overlay(s) over ${chars} copyable characters`,
+    overlays: (annotations: number, chars: string) => `${plural(annotations, 'annotation overlay', 'annotation overlays')} over ${chars} copyable characters`,
     overlaysDetail: 'Viewers can move or delete PDF annotations/shapes or press Ctrl+F to extract text hidden underneath.',
-    selectable: (pages: number, total: number) => `Selectable text layer found on ${pages}/${total} page(s)`,
+    selectable: (pages: number, total: number) => `Selectable text layer found on ${pages}/${plural(total, 'page', 'pages')}`,
     sampleText: (page: number, excerpt: string) => `Sample extracted text (p.${page}): "${excerpt}"`,
-    copyable: (chars: string) => `${chars} characters remain copy-pasteable.`,
+    copyable: (chars: string) => `${chars} characters can still be copied.`,
     noText: 'Zero selectable text layer detected',
     noTextDetail: 'Pages appear rasterized/flattened, so covered digits cannot be copied or searched with Ctrl+F.',
-    annotations: (count: number) => `${count} unflattened PDF annotation(s)`,
+    annotations: (count: number) => plural(count, 'unflattened PDF annotation', 'unflattened PDF annotations'),
     annotationsDetail: 'Stamps, comments, or markups sit as separate objects. Flatten to lock visual appearance.',
     metadataUnreadable: 'Unable to read PDF document metadata stream',
     metadataUnreadableDetail: 'Metadata verification failed on this stream; re-export through ReadyDoc to strip hidden info.',
@@ -77,7 +79,7 @@ export const LEAK_REPORT_COPY = {
     exifHeaders: 'EXIF/IPTC headers',
     xmpPacket: 'XMP packet',
     comment: 'COM text comment (0xFE)',
-    segments: (count: number) => `${count} JPEG application metadata segment(s)`,
+    segments: (count: number) => plural(count, 'JPEG application metadata segment', 'JPEG application metadata segments'),
     commentFound: 'Embedded JPEG comment (COM) metadata detected',
     headersFound: 'Camera EXIF, XMP, or metadata blocks detected',
     headersFoundDetail: (found: string) => `Found ${found} remaining inside this JPEG.`,

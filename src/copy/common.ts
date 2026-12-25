@@ -1,3 +1,5 @@
+import { plural } from './plural';
+
 /** Wording that more than one part of the tool shows. A word belongs here once a second file needs it. */
 export const COMMON_COPY = {
   styles: {
@@ -33,7 +35,7 @@ export const COMMON_COPY = {
     blur: 'Blur',
     blockBlur: 'Block Blur',
   },
-  boxColor: (name: string) => `Box color ${name}`,
+  boxColor: (name: string) => `Box colour ${name}`,
   password: {
     hide: 'Hide password',
     show: 'Show password',
@@ -46,7 +48,7 @@ export const COMMON_COPY = {
     under5mb: 'Under 5 MB',
   },
   linkCopied: 'Link copied',
-  files: (count: number) => `${count} files`,
+  files: (count: number) => plural(count, 'file', 'files'),
   downloadTitle: 'Download exported file (Ctrl+S)',
   mutedOnPage: (page: number) => `Watermarks muted on page ${page}.`,
   layerHidden: 'Selected watermark layer is hidden.',
