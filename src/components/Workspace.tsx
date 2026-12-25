@@ -1921,6 +1921,7 @@ export function Workspace({
           readableSecrets,
           edits,
         });
+        setActiveTab('export');
         return;
       }
 

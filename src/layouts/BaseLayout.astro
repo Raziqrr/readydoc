@@ -93,6 +93,23 @@ const googleTagBootstrap =
       )
     }
     <script is:inline>
+      function queuePendingFiles(target, fileList) {
+        var incoming = Array.from(fileList);
+        if (!incoming.length) return;
+        if (
+          target === 'workspace' &&
+          window.__rdPendingFiles &&
+          window.__rdPendingFiles.target === 'workspace' &&
+          Array.isArray(window.__rdPendingFiles.files)
+        ) {
+          window.__rdPendingFiles = {
+            target: target,
+            files: window.__rdPendingFiles.files.concat(incoming),
+          };
+        } else {
+          window.__rdPendingFiles = { target: target, files: incoming };
+        }
+      }
       document.addEventListener(
         'click',
         function (ev) {
@@ -116,7 +133,7 @@ const googleTagBootstrap =
           if (kind === 'leak-check' && window.__rdLeakHydrated) return;
           if (kind === 'workspace' && window.__rdWorkspaceHydrated) return;
           if (!kind) return;
-          window.__rdPendingFiles = { target: kind, files: Array.from(t.files) };
+          queuePendingFiles(kind, t.files);
           t.value = '';
         },
         true
@@ -143,7 +160,7 @@ const googleTagBootstrap =
           if (kind === 'workspace' && window.__rdWorkspaceHydrated) return;
           if (!ev.dataTransfer || !ev.dataTransfer.files || !ev.dataTransfer.files.length) return;
           ev.preventDefault();
-          window.__rdPendingFiles = { target: kind, files: Array.from(ev.dataTransfer.files) };
+          queuePendingFiles(kind, ev.dataTransfer.files);
         },
         true
       );

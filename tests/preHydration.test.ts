@@ -5,9 +5,8 @@ import { EXPORTING_COPY } from '../src/copy/exporting';
 import { formatBlockedBundleReason, inferMimeFromFilename } from '../src/lib/exporter';
 import type { PerFileExportSummary } from '../src/lib/types';
 
-function extractEarlyHashScript(): string {
+function extractInlineScript(marker: string): string {
   const layout = readFileSync('src/layouts/BaseLayout.astro', 'utf8');
-  const marker = 'window.__rdPendingPresetHash';
   const idx = layout.indexOf(marker);
   expect(idx).toBeGreaterThan(-1);
   const start = layout.lastIndexOf('<script is:inline>', idx);
@@ -18,7 +17,7 @@ function extractEarlyHashScript(): string {
 }
 
 function runEarlyHashScript(hash: string) {
-  const code = extractEarlyHashScript();
+  const code = extractInlineScript('window.__rdPendingPresetHash');
   const replaced: string[] = [];
   const win: {
     location: { hash: string; pathname: string; search: string };
@@ -66,6 +65,73 @@ describe('BaseLayout early hash preset strip', () => {
     expect(win.__rdPendingPresetHash).toBeUndefined();
     expect(win.location.hash).toBe(hash);
     expect(replaced).toEqual([]);
+  });
+});
+
+describe('BaseLayout pre-hydration file queue', () => {
+  function setupFileQueue() {
+    const code = extractInlineScript('window.__rdPendingFiles');
+    const listeners = new Map<string, (ev: unknown) => void>();
+    const win: {
+      __rdPendingFiles?: { target: string; files: Array<{ name: string }> } | null;
+      __rdWorkspaceHydrated?: boolean;
+      __rdLeakHydrated?: boolean;
+      addEventListener: () => void;
+    } = { addEventListener: () => {} };
+    const doc = {
+      addEventListener: (type: string, fn: (ev: unknown) => void) => {
+        listeners.set(type, fn);
+      },
+    };
+    runInNewContext(code, { window: win, document: doc, navigator: {} });
+    const fireChange = (target: string, files: Array<{ name: string }>) => {
+      const el = {
+        tagName: 'INPUT',
+        type: 'file',
+        files,
+        value: 'fakepath',
+        getAttribute: (name: string) => (name === 'data-rd-file-input' ? target : null),
+      };
+      listeners.get('change')?.({ target: el });
+      return el;
+    };
+    const fireDrop = (target: string, files: Array<{ name: string }>) => {
+      const dz = {
+        getAttribute: (name: string) => (name === 'data-rd-dropzone' ? target : null),
+      };
+      let prevented = false;
+      listeners.get('drop')?.({
+        target: { closest: (sel: string) => (sel === '[data-rd-dropzone]' ? dz : null) },
+        dataTransfer: { files },
+        preventDefault: () => {
+          prevented = true;
+        },
+      });
+      return prevented;
+    };
+    return { win, fireChange, fireDrop };
+  }
+
+  it('appends pre-hydration workspace files across change and drop without losing earlier files', () => {
+    const { win, fireChange, fireDrop } = setupFileQueue();
+    const el = fireChange('workspace', [{ name: 'front.png' }]);
+    expect(el.value).toBe('');
+    const prevented = fireDrop('workspace', [{ name: 'back.png' }]);
+    expect(prevented).toBe(true);
+    expect(win.__rdPendingFiles).toEqual({
+      target: 'workspace',
+      files: [{ name: 'front.png' }, { name: 'back.png' }],
+    });
+  });
+
+  it('keeps only the latest file selection for single-file leak-check', () => {
+    const { win, fireChange, fireDrop } = setupFileQueue();
+    fireChange('leak-check', [{ name: 'first.pdf' }]);
+    fireDrop('leak-check', [{ name: 'second.pdf' }]);
+    expect(win.__rdPendingFiles).toEqual({
+      target: 'leak-check',
+      files: [{ name: 'second.pdf' }],
+    });
   });
 });
 
