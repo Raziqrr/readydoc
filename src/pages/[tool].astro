@@ -3,7 +3,6 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 import AdSlot from '../components/AdSlot.astro';
 import Breadcrumb from '../components/Breadcrumb.astro';
 import GuideVisual from '../components/GuideVisual.astro';
-import OfflineProofTest from '../components/OfflineProofTest.astro';
 import { Workspace } from '../components/Workspace';
 import { isAdSlotConfigured } from '../lib/ads/adapter';
 import { shouldShowOfflineProofForSlug } from '../lib/offlineProof';
@@ -151,7 +150,7 @@ const jsonLd = [
     aria-label="Tool highlights"
     class={`mt-8 grid gap-6 ${hasRailAd ? 'lg:grid-cols-[minmax(0,1fr)_320px]' : ''}`}
   >
-    <div class="pop-card space-y-5 rounded-2xl p-5 sm:p-7">
+    <div class="min-w-0 pop-card space-y-5 rounded-2xl p-5 sm:p-7">
       <Breadcrumb items={[{ label: 'Home', href: '/' }, { label: tool.badge }]} />
 
       <div class="grid gap-4 md:grid-cols-[260px_minmax(0,1fr)] md:items-center">
@@ -191,7 +190,94 @@ const jsonLd = [
         </div>
       </div>
 
-      {showOfflineProof && <OfflineProofTest variant="redact" compact />}
+      {tool.editorialSections && tool.editorialSections.length > 0 && (
+        <div class="space-y-6 border-t border-[#dcebfa] pt-5">
+          {tool.editorialSections.map((section) => (
+            <section class="space-y-2.5">
+              <h2 class="font-display text-lg font-bold text-slate-950 sm:text-xl">
+                {section.heading}
+              </h2>
+              {section.paragraphs.map((paragraph) => (
+                <p class="max-w-[65ch] text-[15px] leading-[1.65] text-slate-700">{paragraph}</p>
+              ))}
+              {section.bullets && section.bullets.length > 0 && (
+                <ul class="max-w-[65ch] list-disc space-y-1.5 pl-5 text-[15px] leading-[1.6] text-slate-700">
+                  {section.bullets.map((bullet) => (
+                    <li>{bullet}</li>
+                  ))}
+                </ul>
+              )}
+              {section.table && (
+                <div class="mt-3.5 overflow-x-auto rounded-xl border border-[#cfe2fb] bg-white">
+                  <table class="w-full min-w-[32rem] border-collapse text-left text-xs text-slate-700 sm:text-[13px]">
+                    {section.table.caption && (
+                      <caption class="border-b border-[#e4efff] bg-[#f5f9ff] px-3.5 py-2 text-left text-[11px] font-bold uppercase tracking-wider text-[#155ec2]">
+                        {section.table.caption}
+                      </caption>
+                    )}
+                    <thead>
+                      <tr class="border-b border-[#dcebfa] bg-[#eff6ff] text-slate-950">
+                        {section.table.headers.map((header) => (
+                          <th scope="col" class="px-3.5 py-2.5 font-display text-xs font-bold">
+                            {header}
+                          </th>
+                        ))}
+                      </tr>
+                    </thead>
+                    <tbody class="divide-y divide-[#eef5fd]">
+                      {section.table.rows.map((row) => (
+                        <tr class="odd:bg-white even:bg-[#fafcff]">
+                          {row.map((cell, cellIdx) => (
+                            <td
+                              class={
+                                cellIdx === 0
+                                  ? 'px-3.5 py-2.5 font-bold text-slate-900 align-top'
+                                  : 'px-3.5 py-2.5 leading-relaxed text-slate-700 align-top'
+                              }
+                            >
+                              {cell}
+                            </td>
+                          ))}
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+            </section>
+          ))}
+        </div>
+      )}
+
+      {showOfflineProof && tool.verificationTip && (
+        <aside
+          aria-label={tool.verificationTip.heading}
+          class="border-t border-[#dcebfa] pt-5"
+        >
+          <div class="rounded-xl border border-[#cfe2fb] bg-[#f5f9ff] p-4 sm:p-5">
+            <h2 class="font-display text-base font-bold text-slate-950">
+              {tool.verificationTip.heading}
+            </h2>
+            <p class="mt-1.5 max-w-[65ch] text-sm leading-relaxed text-slate-700">
+              {tool.verificationTip.text}
+            </p>
+            <div class="mt-2.5 flex flex-wrap gap-3 text-xs font-bold">
+              <a
+                href="/about/#offline-proof-test"
+                class="inline-flex min-h-[32px] items-center text-[#155ec2] hover:underline"
+              >
+                Full offline test steps →
+              </a>
+              <a
+                href="/check-pdf-redaction/"
+                class="inline-flex min-h-[32px] items-center text-slate-700 hover:text-[#155ec2] hover:underline"
+              >
+                Inspect exported file →
+              </a>
+            </div>
+          </div>
+        </aside>
+      )}
 
       <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#dcebfa] pt-4 text-xs">
         <div class="flex flex-col gap-1.5">

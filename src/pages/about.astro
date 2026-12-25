@@ -84,7 +84,51 @@ const aboutJsonLd = [
       </div>
     </dl>
 
-    <OfflineProofTest variant="about" compact />
+    <section class="space-y-3 border-t border-[#dcebfa] pt-5">
+      <h2 class="font-display text-lg font-bold text-slate-950 sm:text-xl">
+        How ReadyDoc processes a file locally
+      </h2>
+      <p class="max-w-[65ch] text-[15px] leading-[1.65] text-slate-700">
+        When you choose a PDF, JPG, PNG, WebP, or HEIC photo, the browser reads those bytes directly into memory without posting a form to a server. PDF pages decode through a local PDF.js worker, and iPhone HEIC files use your browser's native <code>createImageBitmap</code> decoder first before falling back to a lazy, CSP-safe <code>heic-to/csp</code> module on browsers that need it.
+      </p>
+      <p class="max-w-[65ch] text-[15px] leading-[1.65] text-slate-700">
+        Every crop, rotation, solid cover box, blur region, and watermark is painted onto an HTML canvas. On export, ReadyDoc rebuilds the file from those flat pixels — creating a fresh PDF without <code>Creator</code>, <code>Producer</code>, or timestamp headers, or a clean image with camera EXIF and GPS tags left behind. Before saving, an automated byte check inspects the finished file for copyable text, annotation overlays, leftover metadata, and unencrypted streams on password-protected PDFs.
+      </p>
+    </section>
+
+    <section class="space-y-3 border-t border-[#dcebfa] pt-5">
+      <h2 class="font-display text-lg font-bold text-slate-950 sm:text-xl">
+        Honest trade-offs &amp; browser limits
+      </h2>
+      <ul class="max-w-[65ch] list-disc space-y-2 pl-5 text-[15px] leading-[1.6] text-slate-700">
+        <li>
+          <strong>Flattened pages cannot be searched or selected:</strong> Turning PDF pages into pixels guarantees hidden text under a cover box cannot be copied with Ctrl+F, though it also means exported files lose selectable text. Keep your original whenever you need searchable archives.
+        </li>
+        <li>
+          <strong>Device memory ceilings apply:</strong> ReadyDoc steps down rendering resolution along a fixed ladder (<code>3200</code>, <code>2400</code>, <code>1800</code>, <code>1400</code>, and <code>1000 px</code>) to keep tabs responsive, and blocks individual raster images above <code>100,000,000</code> pixels so a malformed scan cannot crash your browser.
+        </li>
+        <li>
+          <strong>Offline HEIC caveat:</strong> Core app files and the PDF worker are cached by the Service Worker after first load. On Safari and other browsers with native HEIC support, offline conversion works with zero extra download; browsers requiring the fallback <code>heic-to/csp</code> decoder need a connection or cached copy of that chunk.
+        </li>
+      </ul>
+    </section>
+
+    <section class="space-y-3 border-t border-[#dcebfa] pt-5">
+      <h2 class="font-display text-lg font-bold text-slate-950 sm:text-xl">
+        How ReadyDoc stays free
+      </h2>
+      <p class="max-w-[65ch] text-[15px] leading-[1.65] text-slate-700">
+        There are no user accounts, file-size paywalls, or forced brand stamps on exported documents. To cover hosting and ongoing maintenance while keeping the code open under the MIT licence, public pages outside an open document may show advertising slots and collect aggregate usage counts as described in the{' '}
+        <a href="/privacy/" class="font-semibold text-[#155ec2] underline hover:text-slate-950">
+          Privacy Policy
+        </a>
+        . Neither analytics nor ad tags ever receive document bytes, filenames, watermark text, or cover-box coordinates.
+      </p>
+    </section>
+
+    <div id="offline-proof-test" class="scroll-mt-6">
+      <OfflineProofTest variant="about" compact />
+    </div>
 
     <div class="flex flex-wrap items-center justify-between gap-3 border-t border-[#dcebfa] pt-5">
       <a
