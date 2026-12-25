@@ -223,8 +223,9 @@ test.describe('Pre-hydration capture, early hash strip & per-document pause', ()
     await expect(page.getByText('doc-b.png').first()).toBeAttached({ timeout: 15_000 });
 
     await page.getByRole('tab', { name: /^Export$/i }).click();
-    await page.getByLabel(/Protect PDF with password/i).check();
-    await page.getByLabel(/PDF export password/i).fill('Pass-1234');
+    await page.getByRole('button', { name: /^PDF$/i }).click();
+    await page.getByLabel('Protect PDF with password').check();
+    await page.getByLabel('PDF export password').fill('Pass-1234');
     await page.getByRole('button', { name: /^Per document$/i }).click();
     await page.getByRole('button', { name: /^Cap size$/i }).click();
     await page.locator('#custom-kb').fill('15');
