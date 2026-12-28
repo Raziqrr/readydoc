@@ -31,15 +31,15 @@
     "domutils": "^4.1.2"
   },
   "dependencies": {
-    "@astrojs/react": "^7.1.10",
+    "@astrojs/react": "^7.1.11",
     "@fontsource-variable/work-sans": "^5.3.1",
     "@fontsource/sora": "^5.3.1",
     "@tailwindcss/vite": "^4.3.5",
     "@vite-pwa/astro": "^2.0.5",
-    "astro": "^7.5.2",
+    "astro": "^7.5.3",
     "fflate": "^0.8.4",
     "heic-to": "^1.6.7",
-    "lucide-react": "^1.94.0",
+    "lucide-react": "^1.96.0",
     "pdf-lib": "^1.17.1",
     "pdfjs-dist": "^6.5.438",
     "react": "^19.0.0",
@@ -61,6 +61,6 @@
     "typescript": "^5.8.0",
     "unpdf": "^3.1.0",
     "vitest": "^5.1.2",
-    "wrangler": "^4.176.0"
+    "wrangler": "^4.177.0"
   }
 }
